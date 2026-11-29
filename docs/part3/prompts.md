@@ -22,5 +22,21 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 
 ## Constitution
 
+### constitution — 2026-11-28 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-constitution @docs/process.md @docs/aws-environment.md @docs/vision.md @docs/personas.md @docs/diagrams/architecture.drawio @docs/diagrams/architecture-aws.jpg @docs/diagrams/architecture.md
+
+**Context**
+
+- `docs/process.md` — the team's spec-kit rules (branches, commits, tests-first, Definition of Done)
+- `docs/aws-environment.md` — AWS account limits every plan must respect
+- `docs/vision.md` — product invariants (currencies kept distinct, own-account transfers excluded, fee-net valuation)
+- `docs/personas.md` — the users the principles must serve, including use with no linked account and no configuration
+- `docs/diagrams/architecture.drawio` — the fixed stack and AWS architecture
+- `docs/diagrams/architecture-aws.jpg` — the fixed stack and AWS architecture
+- `docs/diagrams/architecture.md` — the fixed stack and AWS architecture
+
 ## Features
 

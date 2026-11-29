@@ -41,3 +41,8 @@ yarn-error.log*
 next-env.d.ts
 
 /templates
+
+# mise (local tool versions)
+mise.toml
+mise.local.toml
+.mise.toml

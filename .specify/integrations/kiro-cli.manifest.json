@@ -1,0 +1,16 @@
+{
+  "integration": "kiro-cli",
+  "version": "1.4.5",
+  "installed_at": "2026-11-29T00:45:53.828167+00:00",
+  "files": {
+    ".kiro/prompts/speckit.analyze.md": "ddaf94c565fe3064b06d423ad9f3935a9efab87eb075ba4587589a1a4bade5eb",
+    ".kiro/prompts/speckit.clarify.md": "314687b1a97aaba0ec10853a0e117db61300d8361aeeb01ff100031789917d72",
+    ".kiro/prompts/speckit.constitution.md": "05c8e35cdc393af1467b6a2d6694eec7ffdf546575b3219e0eb778ab7c050f1f",
+    ".kiro/prompts/speckit.implement.md": "81b4fd09c66dc38126148db5a03c74fda35cce3e60fb012ac7d6947b06add451",
+    ".kiro/prompts/speckit.converge.md": "383e1bc0f9e947e723cf3df3326cb6aed583841e0c8ef7c9efdb1d0b69d81cf9",
+    ".kiro/prompts/speckit.plan.md": "9667055c6a00688297252693599d807eccbe981feef0e5d4592a18d9a1f81b9d",
+    ".kiro/prompts/speckit.checklist.md": "9af0e3138959b1101f3da7e0c4c62aebc2d49b4320c07e71d63aa28638ce44ff",
+    ".kiro/prompts/speckit.specify.md": "75aebd8342fe59cff728dbff796a5b2a02483d5f6786d537c2d208281a0b0046",
+    ".kiro/prompts/speckit.tasks.md": "234a5ac1b31dd45940d1c461226b45cb7b9016abb5d163a0800c40029cc55b35"
+  }
+}

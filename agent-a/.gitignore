@@ -1,9 +1,0 @@
-node_modules/
-.next/
-out/
-api/dist/
-infra/cdk.out/
-.logs/
-*.tsbuildinfo
-.env*.local
-.DS_Store

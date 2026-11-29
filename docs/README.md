@@ -1,9 +1,8 @@
 # Finance App — Product Documentation
 
 This directory holds the documents that define what Finance App is for and who it
-serves. The rules governing how these documents are written, read, and updated live in
-`openspec/specs/documentation/`. Read the relevant capability there before authoring or
-revising anything here.
+serves, the Part 2 design, and the rules for building it in Part 3. Read
+[`process.md`](process.md) before authoring or revising anything here.
 
 The product is called **Finance App**. It is a working name: earlier versions of these
 documents used a placeholder, which was replaced everywhere in one pass for the third
@@ -19,6 +18,12 @@ design iteration so that the generated application and its documents use the sam
 | [`one-pagers/`](one-pagers/) | One document per initiative: the situation it addresses, the assumptions behind it, its stories, its non-functional requirements, and its sizing |
 | [`requirements-changes.md`](requirements-changes.md) | Where the design departs from the 1-pagers, and which stories were removed from scope |
 | [`backlog.md`](backlog.md) | The ordered product backlog for the next phase, and the items selected for a first sprint |
+| [`diagrams/`](diagrams/) | The Part 2 design: context model, architecture, sequence diagrams, class diagram, and bank formats |
+| [`samples/`](samples/) | Real bank alerts and statements, used by the golden tests |
+| [`aws-environment.md`](aws-environment.md) | What the AWS account allows, the deploy credentials, and known deploy issues |
+| [`process.md`](process.md) | How Part 3 is worked: branches, pull requests, commits, and the Definition of Done |
+| [`part3/prompts.md`](part3/prompts.md) | Every spec-kit prompt run in Part 3, with the context added |
+| [`assignment/`](assignment/) | The course briefs for Parts 2 and 3 |
 | [`drafts/`](drafts/) | Superseded versions of documents, retained with a note of what changed and why |
 
 ### 1-Pagers
@@ -43,26 +48,7 @@ design iteration so that the generated application and its documents use the sam
 
 ## Implementation Status
 
-Status is **derived**, never hand-maintained. A story is *implemented* when a requirement
-in `openspec/specs/` cites its identifier, *in progress* when only a requirement in an
-active change under `openspec/changes/` cites it, and *not started* when nothing cites it.
-If this table and the specs disagree, the specs are correct and this table is stale.
-
-Refresh it whenever a change is archived.
-
-| 1-Pager | Initiative | Stories | Not started | In progress | Implemented |
-|---|---|---|---|---|---|
-| [`01-accounts-and-transaction-ingestion.md`](one-pagers/01-accounts-and-transaction-ingestion.md) | Accounts and Transaction Ingestion | 8 | 8 | 0 | 0 |
-| [`02-categorization-and-rules.md`](one-pagers/02-categorization-and-rules.md) | Categorization and Rules | 7 | 7 | 0 | 0 |
-| [`03-budgets-and-limits.md`](one-pagers/03-budgets-and-limits.md) | Budgets and Limits | 11 | 11 | 0 | 0 |
-| [`04-dashboard-and-insights.md`](one-pagers/04-dashboard-and-insights.md) | Dashboard and Insights | 6 | 6 | 0 | 0 |
-| [`05-multi-currency-and-fx.md`](one-pagers/05-multi-currency-and-fx.md) | Multi-Currency and Account Roles | 6 | 6 | 0 | 0 |
-| [`06-security-and-data-control.md`](one-pagers/06-security-and-data-control.md) | Security and Data Control | 6 | 6 | 0 | 0 |
-| [`07-investments-and-net-worth.md`](one-pagers/07-investments-and-net-worth.md) | Investments and Net Worth | 6 | 6 | 0 | 0 |
-| | **Total** | **50** | **50** | **0** | **0** |
-
-2 further stories (`01-S01`, `03-S05`) were split and carry no estimate; they are
-tracked through the stories that replaced them, not on their own.
-
-No product capability specs exist yet, so every story is correctly reported as not
-started. `openspec list` shows what is currently in flight.
+Status is **derived** from spec-kit, never maintained by hand. A story is *in progress* when
+a feature under [`../specs/`](../specs/) has a user story with its ID, and *implemented* when
+that feature's tasks are all checked and its pull request is merged into `main`. A story that
+no feature names is *not started*.

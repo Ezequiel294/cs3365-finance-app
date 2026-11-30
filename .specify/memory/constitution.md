@@ -1,24 +1,3 @@
-<!--
-Sync Impact Report
-- Version change: template (unversioned) → 1.0.0
-- Principles (template placeholders → defined):
-  - [PRINCIPLE_1_NAME] → I. Every Requirement Traces to a 1-Pager Story
-  - [PRINCIPLE_2_NAME] → II. Behavior in the Spec, Structure in the Plan
-  - [PRINCIPLE_3_NAME] → III. The Stack and the Diagrams Are Fixed
-  - [PRINCIPLE_4_NAME] → IV. Test-First, and Every Story Phase Leaves the App Working
-    (NON-NEGOTIABLE)
-  - [PRINCIPLE_5_NAME] → V. Nothing Is Built Ahead of Need
-  - Added: VI. Money Is Described Honestly
-  - Added: VII. Secrets and User Data Stay Protected
-- Added sections: AWS Environment Constraints; Development Workflow and Quality Gates
-- Removed sections: none
-- Templates reviewed (not modified by this command; they read the constitution at runtime):
-  - .specify/templates/plan-template.md: "Constitution Check" gate applies principles I–VII
-  - .specify/templates/spec-template.md: user stories carry 1-pager IDs (Principle I)
-  - .specify/templates/tasks-template.md: tests-first per story phase (Principle IV)
-- Follow-up TODOs: none
--->
-
 # Finance App Constitution
 
 ## Core Principles

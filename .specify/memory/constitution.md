@@ -110,7 +110,9 @@ These are product invariants from `docs/vision.md`, `docs/personas.md`, and
   rate, labeled as an estimate with that rate and its date, and never stored.
 - Every amount MUST be stored and computed in integer minor units (cents and céntimos),
   never as a floating-point number.
-- Money moved between a person's own accounts MUST NOT be counted as income or spending.
+- A transaction recognized as a transfer between the user's own accounts MUST NOT be counted
+  as income or spending. How transfers are recognized, and whether their two sides are
+  paired, is decided by the features.
 - An investment's value MUST be shown net of the fees it would take to cash it out, where
   those fees are known.
 - The app MUST be fully usable without linking any bank account. Manual statement import is

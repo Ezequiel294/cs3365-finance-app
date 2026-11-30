@@ -193,7 +193,7 @@ repository. A leaked secret or a cross-user read cannot be undone.
   code goes beyond it. `/speckit-converge` MUST be run before a feature is called done.
 - **Definition of Done.** A feature is done when every task in its `tasks.md` is checked and
   every automated test passes; `/speckit-analyze` reports no CRITICAL findings; every diagram
-  affected by a structural decision is updated; it is deployed to AWS and its stories'
+  affected by a structural decision is updated, and every changed Mermaid block renders; it is deployed to AWS and its stories'
   scenarios were checked on the deployed app; and its pull request is approved and merged
   with a merge commit.
 

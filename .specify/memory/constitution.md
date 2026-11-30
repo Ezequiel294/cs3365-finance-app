@@ -64,7 +64,8 @@ does not.
 - Every page MUST have loading, empty, and error states, and MUST work in a phone browser
   at 360 px wide.
 - Every create, edit, and delete from the UI MUST go through a Server Action that calls the
-  back-end API with the signed-in user's token.
+  back-end API with the signed-in user's token. The one direct write from the browser is a
+  statement upload, sent to storage with a short-lived presigned POST that the API issues.
 
 **Rationale:** the design was finished before Part 3 began. Holding the stack and the
 diagrams fixed keeps every feature consistent with the others and keeps the design

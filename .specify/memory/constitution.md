@@ -61,6 +61,8 @@ does not.
   and no chart library is added. Client components are limited to what needs the browser
   (navigation menu, dialogs and their forms, pickers, copy buttons, toasts, the import
   wizard).
+- Every page MUST have loading, empty, and error states, and MUST work in a phone browser
+  at 360 px wide.
 - Every create, edit, and delete from the UI MUST go through a Server Action that calls the
   back-end API with the signed-in user's token.
 
@@ -106,6 +108,8 @@ These are product invariants from `docs/vision.md`, `docs/personas.md`, and
 - Totals and budgets MUST be kept per currency. A figure that combines both currencies MUST
   appear only where it is needed (such as net worth), converted at the latest reference
   rate, labeled as an estimate with that rate and its date, and never stored.
+- Every amount MUST be stored and computed in integer minor units (cents and céntimos),
+  never as a floating-point number.
 - Money moved between a person's own accounts MUST NOT be counted as income or spending.
 - An investment's value MUST be shown net of the fees it would take to cash it out, where
   those fees are known.
@@ -129,6 +133,7 @@ wrong, and getting them wrong once is enough for the people it serves to stop tr
   a person or an agent.
 - AWS credential files MUST NOT be opened, printed, copied, or changed, and no profile other
   than the one named in `docs/aws-environment.md` may be used.
+- Logs MUST NOT contain amounts, merchants, account numbers, or email bodies.
 - Every API request on behalf of a user MUST be authenticated, and every read and write MUST
   be scoped to that user's data.
 

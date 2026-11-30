@@ -96,12 +96,16 @@ needed, and it hides which story each part of the code belongs to.
 
 ### VI. Money Is Described Honestly
 
-These are product invariants from `docs/vision.md` and `docs/personas.md`. Every feature
-MUST preserve them:
+These are product invariants from `docs/vision.md`, `docs/personas.md`, and
+`docs/requirements-changes.md`. Every feature MUST preserve them:
 
-- Amounts in colones and US dollars MUST be kept distinct. The app MUST NOT convert between
-  currencies silently. Any converted figure MUST be labeled as converted and state its rate
-  source.
+- Every amount MUST be stored in the currency it happened in. A conversion between colones
+  and US dollars MUST be recorded only when money actually changes currency (an exchange,
+  or a transfer between accounts in different currencies), at the rate actually applied.
+  Money MUST NOT be converted when it is received or spent.
+- Totals and budgets MUST be kept per currency. A figure that combines both currencies MUST
+  appear only where it is needed (such as net worth), converted at the latest reference
+  rate, labeled as an estimate with that rate and its date, and never stored.
 - Money moved between a person's own accounts MUST NOT be counted as income or spending.
 - An investment's value MUST be shown net of the fees it would take to cash it out, where
   those fees are known.

@@ -136,8 +136,9 @@ wrong, and getting them wrong once is enough for the people it serves to stop tr
 - AWS credential files MUST NOT be opened, printed, copied, or changed, and no profile other
   than the one named in `docs/aws-environment.md` may be used.
 - Logs MUST NOT contain amounts, merchants, account numbers, or email bodies.
-- Every API request on behalf of a user MUST be authenticated, and every read and write MUST
-  be scoped to that user's data.
+- Every API request on behalf of a user MUST be authenticated, and every read and write of
+  user data MUST be scoped to that user. The one shared exception is the global category
+  catalog: it is written only at deploy time and is read-only to users.
 
 **Rationale:** the product handles personal financial data and runs from a public
 repository. A leaked secret or a cross-user read cannot be undone.

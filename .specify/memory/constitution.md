@@ -159,8 +159,10 @@ repository. A leaked secret or a cross-user read cannot be undone.
   1-pager unless both team members agree to split or merge them. Each person has at most one
   active feature at a time.
 - **Pull requests.** Each unit has one pull request into `main`, opened as a draft once its
-  first artifact is committed. The other team member MUST approve it, and it MUST be merged
-  with a merge commit; squash and rebase merges are not used.
+  first artifact is committed. The other team member reviews it before it is merged,
+  preferably with an approving review in GitHub; approval given elsewhere, such as in the
+  team chat, also counts. It MUST be merged with a merge commit; squash and rebase merges
+  are not used.
 - **Commits.** Every spec-kit command's raw output MUST be committed before any edit, as
   `speckit(<step>): generated <artifact>`, and the same commit appends the exact prompt and
   context files to `docs/part3/prompts.md`. Every later change is its own commit,
@@ -173,7 +175,7 @@ repository. A leaked secret or a cross-user read cannot be undone.
 - **Definition of Done.** A feature is done when every task in its `tasks.md` is checked and
   every automated test passes; `/speckit-analyze` reports no CRITICAL findings; every diagram
   affected by a structural decision is updated, and every changed Mermaid block renders; it is deployed to AWS and its stories'
-  scenarios were checked on the deployed app; and its pull request is approved and merged
+  scenarios were checked on the deployed app; and its pull request is reviewed and merged
   with a merge commit.
 
 ## Governance
@@ -183,7 +185,8 @@ repository. A leaked secret or a cross-user read cannot be undone.
   guidance for agents. A change to either document that alters a rule stated here MUST be
   accompanied by an amendment to this constitution in the same pull request.
 - **Amendments** are made on a branch with its own pull request, follow the raw-then-revise
-  commit rules above, and MUST be approved by the other team member before merging.
+  commit rules above, and are reviewed by the other team member before merging, like any
+  pull request.
 - **Versioning** follows semantic versioning: MAJOR for removing or redefining a principle,
   MINOR for adding a principle or section or materially expanding guidance, PATCH for
   clarifications and wording.
@@ -192,4 +195,4 @@ repository. A leaked secret or a cross-user read cannot be undone.
   Complexity Tracking table or removed. `/speckit-analyze` treats a conflict with a MUST in
   this constitution as CRITICAL. The reviewer of each pull request checks compliance.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-28 | **Last Amended**: 2026-11-28
+**Version**: 1.1.0 | **Ratified**: 2026-11-28 | **Last Amended**: 2026-11-30

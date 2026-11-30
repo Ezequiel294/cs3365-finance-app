@@ -25,7 +25,8 @@ because every other feature reads transactions.
 - Each unit has **one pull request** into `main`.
 - Open it as a **draft** once the first artifact (`spec.md`, or the constitution) is
   committed, so the other person can follow along and review early.
-- The other team member approves it before it is merged.
+- The other team member reviews it before it is merged, preferably with an approving review
+  in GitHub. Approval given elsewhere, such as in our chat, also counts.
 - Merge with a **merge commit**. Squash and rebase merges are not used, because they would
   collapse the per-step commits that the grade is based on.
 
@@ -111,7 +112,7 @@ A feature is done when:
 - `/speckit-analyze` reports no CRITICAL findings;
 - any diagram affected by a structural decision is updated;
 - it is deployed to AWS and its stories' scenarios were checked on the deployed app;
-- its pull request is approved and merged with a merge commit.
+- its pull request is reviewed and merged with a merge commit.
 
 ## 9. Not adopted
 

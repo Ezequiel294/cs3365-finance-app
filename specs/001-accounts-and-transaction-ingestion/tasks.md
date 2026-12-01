@@ -270,7 +270,7 @@ on the account holding the card; the golden tests cover both sample alerts.
 - [ ] T111 [US6] Implement `app/actions/connections.ts` (`connectGmail`, `listConnections`, `rotateGmail`, `revokeConnection`)
 - [ ] T112 [US6] Build `app/(app)/connections/page.tsx`, `loading.tsx`, `error.tsx`, `ConnectionCard.tsx`, and `GmailSetupPanel.tsx` (client) per class diagram 2d "Connections", without the last-7-days tiles: status badge, last contact, "Replace the key" and "Disconnect" with confirmations, key shown once, three steps, script, past connections
 - [ ] T113 [US6] Add Connections under More in `app/(app)/layout.tsx`
-- [ ] T114 [US6] Build, run all tests, deploy, run the 01-S08 scenarios of quickstart.md with a real alert, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [ ] T114 [US6] Build, run all tests, deploy, run the 01-S08 scenarios of quickstart.md with a real alert, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`; for scenario 9, record that the email is stored as not understood (the review inbox that lists it arrives in US7, where T123 demonstrates it)
 
 **Checkpoint**: Card alerts arrive by themselves
 
@@ -296,7 +296,7 @@ understood"; after adding the card, "Try again" records it.
 - [ ] T120 [P] [US7] Add `Tabs` to `app/ui/`
 - [ ] T121 [US7] Build `app/(app)/review/page.tsx`, `loading.tsx`, `error.tsx`, and `ReviewInbox.tsx` (client) with the "Emails not understood" tab: date received, reason in words (data-model.md reasons table), "Try again"; "All caught up" when empty
 - [ ] T122 [US7] Add Review with its count badge as a primary item in `app/(app)/layout.tsx`
-- [ ] T123 [US7] Build, run all tests, deploy, run the 01-S08c scenario of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [ ] T123 [US7] Build, run all tests, deploy, run the 01-S08c scenario of quickstart.md and 01-S08 scenario 9 (the email listed under "Emails not understood" with its reason), and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: Unread alerts can be recovered
 

@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,8 +31,8 @@
 
 ## Notes
 
-- One [NEEDS CLARIFICATION] marker remains (Assumptions): whether 01-S06 (account balances)
-  joins this feature. Awaiting the user's answer.
+- The one [NEEDS CLARIFICATION] marker (whether 01-S06, account balances, joins this
+  feature) was resolved on 2026-12-01: 01-S06 stays in the backlog.
 - Technology scan found no framework, library, table, or AWS service names. "Gmail" and
   "SINPE" are named because they are user-facing (the mailbox the user connects, and the
   Costa Rican payment type printed on statements).

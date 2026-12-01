@@ -556,10 +556,9 @@ issued and the old one refused.
 - Feature 001 is the first feature: no categories, budgets, or dashboards exist yet.
   Transactions are left uncategorized; filing them is feature 02. Figures that 01-S09 and
   01-S10 refer to are, in this feature, the transaction list and the import result.
-- The account balances of 01-S06 stay out of scope as recorded in
-  `docs/requirements-changes.md`, even though `docs/backlog.md` ranks 01-S06 third.
-  [NEEDS CLARIFICATION: Should 01-S06 (every account and its balance, re-estimated at 5
-  points in the backlog) be added back into this feature, or kept for a later feature?]
+- The account balances of 01-S06 stay out of scope, as recorded in
+  `docs/requirements-changes.md`, and remain in `docs/backlog.md` (rank 3) for a later
+  feature, as they did after Part 2.
 - The near-duplicate window is 3 days, following the 1-pager's "a date within a short
   window"; the exact value is a design choice for the plan.
 - No exchange rate is needed in this feature: per `docs/requirements-changes.md` and the

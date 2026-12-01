@@ -58,7 +58,7 @@ the `Reference` table, and the three stacks. Nothing else (constitution V).
 
 ### Tests for the foundation (write first, must fail)
 
-- [ ] T012 [P] Write `infra/test/synth.test.ts`: no template contains `AWS::SSM::Parameter`; no function has `CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME`; no resource sets a physical name; every stack name starts with `FinanceAppP3` (research R15)
+- [ ] T012 [P] Write `infra/test/synth.test.ts`: no template contains `AWS::SSM::Parameter`; no function has `CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME`; no resource sets a physical name; every stack name starts with `FinanceAppP3` (research R15); the CloudFront distribution redirects HTTP to HTTPS (FR-042)
 - [ ] T013 [P] Write `api/test/unit/error-handler.test.ts`: `ValidationError` 400 with `fields`, `UnauthorizedError` 401, `NotFoundError` 404, `ConflictError` 409, unknown 500, always `{code, message}` (contracts/api.md); and `api/test/unit/logger.test.ts`: the logger of `api/src/logger.ts` drops amount, merchant, IBAN, card, and email-body fields, and the error log of a failed request contains none of its body (constitution VII)
 - [ ] T014 [P] Write `api/test/unit/auth-context.test.ts`: `userId` comes from the JWT `sub` claim only, never from the body or query
 - [ ] T015 [P] Write `app/lib/session.test.ts` and `app/lib/api-client.test.ts`: tokens kept in `HttpOnly`, `Secure`, `SameSite=Strict` cookies; refresh when expired; `ApiClient` sends the ID token as bearer and returns `{ok, data}` or `{ok: false, code, message, fields}` (Cognito and `fetch` mocked)

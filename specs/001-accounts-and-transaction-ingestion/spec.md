@@ -500,8 +500,8 @@ issued and the old one refused.
 - **FR-040**: Users MUST be able to see their transactions with date, account, amount,
   currency, merchant or description, money in or out, and type.
 - **FR-041**: All data MUST be visible only to the signed-in user who owns it.
-- **FR-042**: All traffic between the user's browser, the script, and the product MUST be
-  encrypted, and connections presenting an invalid certificate MUST be refused.
+- **FR-042**: All traffic between the user's browser, the script, and the product MUST use
+  TLS 1.3 or later, and connections presenting an invalid certificate MUST be refused.
 
 ### Key Entities
 

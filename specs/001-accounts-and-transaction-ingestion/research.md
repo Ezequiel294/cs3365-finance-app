@@ -47,6 +47,9 @@ and the design disagree. Format: decision, rationale, alternatives considered.
     appears in the review inbox.
   - **none**: anything else.
   Two rows of the same statement never match each other (they share the `csv` source).
+  Within one import, each existing transaction is matched to at most one row: rows are
+  matched in file order, and a row whose match was already taken by an earlier row is
+  matched against the remaining transactions, or saved as new when none is left.
   Manual entries take part as a source (`manual`), so a typed purchase followed by its alert
   is proposed, never merged automatically.
 - **Rationale**: Spec FR-027 to FR-030 and Clarification 1 (3 days). The class diagram's
@@ -137,7 +140,8 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 
 - **Decision**: `processCsv` parses and validates all rows first, loads every transaction of
   the account between the statement's first date − 3 days and last date + 3 days in one
-  paginated query, matches duplicates in memory, then writes rows with a concurrency of 16
+  paginated query, matches duplicates in memory (each existing transaction to at most one
+  row, R3), then writes rows with a concurrency of 16
   `TransactWriteItems`. No two row writes touch the same item: the account counter is
   updated once at the end (R6). `ImportWorkerFn`: 1,024 MB memory, 60 s timeout. The browser polls
   `GET /api/imports/{id}` every 2 s.

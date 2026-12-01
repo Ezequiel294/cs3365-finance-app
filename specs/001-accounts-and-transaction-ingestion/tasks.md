@@ -161,13 +161,13 @@ is listed as money in, in USD, on that date, and is absent from spending.
 ### Tests for User Story 3 ⚠️
 
 - [ ] T060 [P] [US3] Extend `api/test/unit/transaction-service.create.test.ts`: money in saved as `income`; a currency other than the account's is kept as entered; the entered date is stored unchanged
-- [ ] T061 [P] [US3] Write `app/(app)/transactions/summary.test.ts` for the summary helper: income adds to money in, never to spent, per currency
+- [ ] T061 [P] [US3] Write `app/lib/transaction-summary.test.ts` for the summary helper: income adds to money in, never to spent, per currency
 
 ### Implementation for User Story 3
 
 - [ ] T062 [US3] Handle `direction = in` → `kind = income` in `api/src/services/transaction-service.ts` (`data-model.md Transaction.direction`, `Transaction.kind`)
 - [ ] T063 [US3] Add the "Money out / Money in" choice and an editable currency field to `app/(app)/QuickAddTransaction.tsx`
-- [ ] T064 [US3] Implement `app/(app)/transactions/summary.ts` and show money in as `signed` with positive tone in `TransactionTable.tsx`
+- [ ] T064 [US3] Implement `app/lib/transaction-summary.ts` and show money in as `signed` with positive tone in `TransactionTable.tsx`
 - [ ] T065 [US3] Build, run all tests, deploy, run the 01-S05 scenario of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: Money in and out are both recorded

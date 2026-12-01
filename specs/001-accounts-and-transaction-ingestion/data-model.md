@@ -117,7 +117,9 @@ the permanent record that an email was processed (FR-026, research R7). Conditio
 ### Unparsed entry — `SK = UNPARSED#<receivedAt>#<messageId>` **Δ**
 
 `{messageId, reason, receivedAt, ttl}` with `ttl = receivedAt + 30 days`. Listed under
-"Emails not understood"; deleted on a successful retry or by TTL (FR-024, FR-025a).
+"Emails not understood"; deleted on a successful retry or by TTL (FR-024, FR-025a). Because
+TTL deletion lags, an entry with `receivedAt` more than 30 days old is treated as gone by the
+list and by retry, even if it still exists.
 
 Reasons and their wording:
 

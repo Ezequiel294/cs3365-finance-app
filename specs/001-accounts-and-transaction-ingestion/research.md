@@ -113,6 +113,9 @@ and the design disagree. Format: decision, rationale, alternatives considered.
     with a DynamoDB TTL of `receivedAt + 30 days`. The review inbox lists these items; retry
     deletes the item and reprocesses the stored object. A retry whose object has expired
     returns `410` and the item is removed.
+  - DynamoDB TTL and S3 lifecycle rules delete with a delay (TTL typically within 48 hours),
+    so `listUnparsed` and `retry` treat every entry whose `receivedAt` is more than 30 days
+    old as gone, whatever the TTL has done: it is not listed, and a retry returns `410`.
 - **Rationale**: The design's `IngestMessage.ttl` would have deleted the claim itself and
   allowed duplicates; listing unparsed emails by scanning every `MSG#` grows without bound.
 - **Alternatives considered**: A sparse GSI on `MSG#` status (rejected: needs its own

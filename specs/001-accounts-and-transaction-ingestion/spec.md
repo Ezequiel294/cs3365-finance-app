@@ -345,7 +345,8 @@ issued and the old one refused.
 
 1. **Given** the Gmail script has not contacted the product for more than 24 hours, **When**
    the user opens any page, **Then** a notice on every page says the connection stopped, with
-   the date bank emails last arrived (for example "Bank emails stopped arriving on Oct 29.").
+   the date of the script's last contact (for example "Bank emails stopped arriving on
+   Oct 29.").
 2. **Given** the script contacts the product on every run even when no new alert exists,
    **When** a week passes with no card purchases, **Then** the connection is not marked as
    stopped.
@@ -476,8 +477,9 @@ issued and the old one refused.
 
 - **FR-031**: The system MUST mark a connection as stopped when its script has not made
   contact for more than 24 hours, independently of whether any purchase occurred.
-- **FR-032**: While a connection is stopped, every page MUST show a notice with the date bank
-  emails last arrived and a Reconnect action that issues a new key and invalidates the old.
+- **FR-032**: While a connection is stopped, every page MUST show a notice with the date of
+  the script's last contact and a Reconnect action that issues a new key and invalidates the
+  old.
 - **FR-033**: Figures that include a stopped connection's accounts MUST state the age of
   their latest email data.
 
@@ -515,8 +517,8 @@ issued and the old one refused.
   failed), the reason when failed, the counts of its result, whether its totals matched, and
   its unreadable rows with line numbers and reasons. A file is imported at most once.
 - **Gmail connection**: The link to the user's mailbox. Status (waiting for first contact,
-  working, stopped, disconnected), the start of its key for recognition, the time of last
-  contact, and the time of the last email received.
+  working, stopped, disconnected), the start of its key for recognition, and the time of its
+  last contact.
 - **Received email**: One alert email the script sent. Its outcome (recorded, rejected, not
   understood), the reason when not understood, and the transaction it produced. Kept so it
   can be retried and never recorded twice.

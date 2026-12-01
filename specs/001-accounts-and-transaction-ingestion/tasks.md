@@ -59,7 +59,7 @@ the `Reference` table, and the three stacks. Nothing else (constitution V).
 ### Tests for the foundation (write first, must fail)
 
 - [ ] T012 [P] Write `infra/test/synth.test.ts`: no template contains `AWS::SSM::Parameter`; no function has `CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME`; no resource sets a physical name; every stack name starts with `FinanceAppP3` (research R15)
-- [ ] T013 [P] Write `api/test/unit/error-handler.test.ts`: `ValidationError` 400 with `fields`, `UnauthorizedError` 401, `NotFoundError` 404, `ConflictError` 409, unknown 500, always `{code, message}` (contracts/api.md)
+- [ ] T013 [P] Write `api/test/unit/error-handler.test.ts`: `ValidationError` 400 with `fields`, `UnauthorizedError` 401, `NotFoundError` 404, `ConflictError` 409, unknown 500, always `{code, message}` (contracts/api.md); and `api/test/unit/logger.test.ts`: the logger of `api/src/logger.ts` drops amount, merchant, IBAN, card, and email-body fields, and the error log of a failed request contains none of its body (constitution VII)
 - [ ] T014 [P] Write `api/test/unit/auth-context.test.ts`: `userId` comes from the JWT `sub` claim only, never from the body or query
 - [ ] T015 [P] Write `app/lib/session.test.ts` and `app/lib/api-client.test.ts`: tokens kept in `HttpOnly`, `Secure`, `SameSite=Strict` cookies; refresh when expired; `ApiClient` sends the ID token as bearer and returns `{ok, data}` or `{ok: false, code, message, fields}` (Cognito and `fetch` mocked)
 
@@ -68,7 +68,7 @@ the `Reference` table, and the three stacks. Nothing else (constitution V).
 - [ ] T016 [P] Implement `api/src/errors.ts` (`AppError` and subclasses) and the central handler in `api/src/error-handler.ts`
 - [ ] T017 [P] Implement `api/src/config.ts` (`getRequired`, `getOptional`; table and bucket names from environment) and `api/src/clock.ts` (`Clock`, `SystemClock`, `today('America/Costa_Rica')`)
 - [ ] T018 [P] Implement `api/src/repositories/dynamo-store.ts` (`get`, `query`, `put`, `update`, `transactWrite`, typed `TransactItem`) and `api/src/repositories/keys.ts` with `user()` (other keys are added by the stories that use them)
-- [ ] T019 Implement `api/src/auth-context.ts` and `api/src/handlers/api.ts`: Powertools HTTP router, error handler, and Powertools `Logger` configured so no amount, merchant, account number, or email body is logged (research R12)
+- [ ] T019 Implement `api/src/auth-context.ts`, `api/src/logger.ts` (Powertools `Logger` configured so no amount, merchant, account number, or email body is logged), and `api/src/handlers/api.ts` (Powertools HTTP router and error handler) (research R12)
 - [ ] T020 Implement `api/src/factory.ts` (`ServiceFactory`, singletons per container)
 - [ ] T021 Implement `infra/lib/data-stack.ts` with the `Reference` table (on-demand, PITR, `RETAIN`, no physical name) and `infra/bin/app.ts` creating `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`
 - [ ] T022 Implement `infra/lib/api-stack.ts`: Cognito user pool (self sign-up, email username, email verification) and app client without secret, HTTP API with a JWT authorizer on `/api/*`, `ApiFn` (`NodejsFunction`, local esbuild) with read/write on `Reference`; outputs API URL, pool id, client id (research R11, R15)

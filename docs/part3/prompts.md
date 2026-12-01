@@ -67,3 +67,18 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution
+
+#### plan — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-plan @docs/diagrams/architecture.md @docs/diagrams/class-diagram.md @docs/diagrams/context.md @docs/diagrams/sequences/README.md @docs/aws-environment.md @docs/samples/
+
+**Context**
+
+- `docs/diagrams/architecture.md` — the fixed stack and AWS architecture
+- `docs/diagrams/class-diagram.md` — the classes, routes, and pages the plan builds
+- `docs/diagrams/context.md` — module boundaries and shared services
+- `docs/diagrams/sequences/README.md` — conventions, keys, and the stories in scope
+- `docs/aws-environment.md` — the AWS account's limits
+- `docs/samples/` — the bank samples for the golden tests

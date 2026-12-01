@@ -32,6 +32,16 @@ Stories of 1-pager 01 not in this feature: 01-S01 (split into 01-S07 to 01-S09),
 01-S07 (removed from scope in `docs/requirements-changes.md`). 01-S11 (colones statements) is
 in the backlog awaiting samples.
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: How many days apart can two transactions with the same amount, currency, and account, from different routes, be and still be proposed as a possible duplicate? → A: Up to 3 days apart.
+- Q: Can a user change a transaction's amount, date, account, or description after saving it, within this feature? → A: No. A transaction opens to a detail view with Delete; a typo is fixed by deleting and re-entering, and editing category and tags comes with feature 02.
+- Q: How long should the product keep each bank alert email it receives? → A: 30 days, then the email is deleted.
+- Q: Can a user have more than one Gmail connection working at the same time? → A: No, one at a time. Connecting again replaces the current connection, whose key stops working; past connections are listed as disconnected.
+- Q: What happens when someone who hasn't registered any account tries to add a transaction by hand? → A: They are asked to add an account first, in a short form opened from the entry form; then the entry continues with that account selected.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 01-S02a Register an account (Priority: P1)
@@ -99,6 +109,10 @@ in the account's currency.
    field in error is marked.
 5. **Given** the save cannot reach the service, **When** the user saves, **Then** nothing is
    recorded, the form stays open with its values, and the user is told they can retry.
+6. **Given** a user with no registered account, **When** they open "Add transaction",
+   **Then** they are asked to add an account first, the account form opens from there, and
+   once it is saved the entry continues with the new account selected and anything already
+   typed kept.
 
 ---
 
@@ -205,8 +219,8 @@ and see it not reappear.
 
 **Acceptance Scenarios**:
 
-1. **Given** a recorded transaction, **When** the user chooses to delete it, **Then** a
-   confirmation names its amount, merchant or description, and date before anything is
+1. **Given** a recorded transaction, **When** the user opens its detail view and chooses
+   Delete, **Then** a confirmation names its amount, merchant or description, and date before anything is
    deleted.
 2. **Given** the user confirms, **When** the deletion completes, **Then** the transaction
    no longer appears in any list or total it counted in, without a page reload.
@@ -267,6 +281,9 @@ deliver the two sample alert emails; see a ₡2,000.00 purchase at `FM ESC AVENI
     it, **Then** the script tries it again on its next run, so no alert is lost.
 11. **Given** the authorisation fails or the user never completes setup, **When** they use
     the account, **Then** statement import and manual entry work exactly as before.
+12. **Given** a connection that is waiting, working, or stopped, **When** the user chooses
+    "Connect Gmail" again, **Then** the new connection replaces it, the old key stops working
+    at once, and the old connection is listed under past connections as disconnected.
 
 ---
 
@@ -291,6 +308,9 @@ the purchase recorded and the email leave the inbox.
    email stays in the inbox with its current reason.
 3. **Given** an email that is not in the "not understood" state, **When** a retry is
    requested, **Then** the product says there is nothing to retry and records nothing.
+4. **Given** an email under "Emails not understood" received more than 30 days ago, **When**
+   the user looks for it, **Then** it is no longer stored or listed, and the purchase can
+   still be entered by hand or imported from a statement.
 
 ---
 
@@ -304,7 +324,7 @@ charges; until then there is nothing to match.
 
 **Independent Test**: Receive an alert for a purchase, then import a statement containing
 the same purchase on the same date, and see one transaction; then record the same amount on
-the same account on different dates within the window, from two routes and see the pair proposed in the review
+the same account two days apart, from two routes and see the pair proposed in the review
 inbox.
 
 **Acceptance Scenarios**:
@@ -315,7 +335,7 @@ inbox.
    summary counts it as merged. *(Replaces "nothing is merged without him confirming it" for
    exact matches, per `docs/requirements-changes.md`.)*
 2. **Given** two transactions from different routes on the same account with the same amount
-   and currency and dates within a short window of each other, but not an exact match,
+   and currency and dates up to 3 days apart, but not an exact match,
    **When** the second is recorded, **Then** it is recorded and the pair is proposed under
    "Possible duplicates" in the review inbox, side by side with amount, currency, date,
    account, and source.
@@ -366,7 +386,8 @@ issued and the old one refused.
 ### Edge Cases
 
 - A user with no registered account opens "Add transaction" or "Import a statement": they
-  are asked to add an account first, and the account form is reachable from there.
+  are asked to add an account first, the account form opens from there, and once it is saved
+  they continue with the new account selected (Story 2, scenario 6).
 - A statement file larger than the size limit (1 MiB) or empty is refused before upload with
   a message saying why.
 - A statement row has no time of day; its time is left empty and only its date is shown.
@@ -384,7 +405,7 @@ issued and the old one refused.
 - The connection key is lost after it was shown: the user reconnects to get a new one; the
   old key is never shown again.
 - An alert arrives for a card that is later added to an account: it waits under "Emails not
-  understood" until retried (Story 7).
+  understood" until retried, for up to 30 days (Story 7).
 
 ## Requirements *(mandatory)*
 
@@ -407,6 +428,8 @@ issued and the old one refused.
 
 - **FR-005**: Users MUST be able to add a transaction from any page without leaving it, with
   amount and date as the only required entries.
+- **FR-005a**: A user with no account who starts a manual entry MUST be asked to add one
+  first, from the entry itself, and MUST then continue the entry with that account selected.
 - **FR-006**: The date MUST default to today in Costa Rica local time, and the currency to
   the chosen account's currency; when the user has one account it MUST be preselected.
 - **FR-007**: Users MUST be able to mark an entry as money out or money in; money in MUST be
@@ -449,6 +472,9 @@ issued and the old one refused.
 - **FR-019**: Users MUST be able to connect their Gmail mailbox by installing a script the
   product provides, authorised by a connection key shown exactly once; the product MUST NOT
   ask for or hold any bank or email password.
+- **FR-019a**: A user MUST have at most one Gmail connection that is not disconnected.
+  Connecting again MUST replace it and invalidate its key; earlier connections MUST be listed
+  as disconnected.
 - **FR-020**: The product MUST keep the connection key only in a form from which it cannot be
   read back, and users MUST be able to revoke the connection at any time, after which the key
   is refused.
@@ -463,7 +489,11 @@ issued and the old one refused.
   review inbox under "Emails not understood" with a reason the user can act on.
 - **FR-025**: Users MUST be able to retry an email that was not understood; a retry processes
   the same stored email again.
-- **FR-026**: The system MUST NOT record the same email twice.
+- **FR-025a**: The system MUST delete each received email 30 days after it arrives, whatever
+  its outcome; an email not understood can be retried only within that time.
+- **FR-026**: The system MUST NOT record the same email twice, including after the email
+  itself has been deleted: the fact that an email was processed is kept, without its
+  content.
 
 **Duplicates (01-S04)**
 
@@ -471,7 +501,7 @@ issued and the old one refused.
   same amount, currency, and date MUST be merged automatically into one transaction that
   keeps both sources.
 - **FR-028**: Transactions from different routes on the same account with the same amount and
-  currency, dated within a short window of each other but not an exact match, MUST be
+  currency, dated up to 3 days apart but not an exact match, MUST be
   proposed as possible duplicates in the review inbox and MUST NOT be merged without the
   user's confirmation.
 - **FR-029**: Merging a proposed pair MUST keep one transaction with both sources, the richer
@@ -492,8 +522,12 @@ issued and the old one refused.
 
 **Deleting (01-S10)**
 
-- **FR-034**: Users MUST be able to delete a transaction after a confirmation that names its
-  amount, merchant or description, and date.
+- **FR-034**: Users MUST be able to delete a transaction from its detail view, after a
+  confirmation that names its amount, merchant or description, and date.
+- **FR-034a**: Users MUST be able to open any transaction to a detail view showing its date,
+  account, amount, currency, merchant or description, money in or out, type, and sources. Its
+  fields MUST NOT be editable in this feature: a mistake is fixed by deleting the transaction
+  and entering it again.
 - **FR-035**: A deleted transaction MUST disappear from every list and total it counted in,
   without a page reload.
 - **FR-036**: A deleted transaction that came from an email or a statement row MUST NOT be
@@ -525,10 +559,11 @@ issued and the old one refused.
   its unreadable rows with line numbers and reasons. A file is imported at most once.
 - **Gmail connection**: The link to the user's mailbox. Status (waiting for first contact,
   working, stopped, disconnected), the start of its key for recognition, and the time of its
-  last contact.
+  last contact. A user has at most one connection that is not disconnected.
 - **Received email**: One alert email the script sent. Its outcome (recorded, rejected, not
-  understood), the reason when not understood, and the transaction it produced. Kept so it
-  can be retried and never recorded twice.
+  understood), the reason when not understood, and the transaction it produced. Its content
+  is kept for 30 days so it can be retried; the record that it was processed is kept longer,
+  so it is never recorded twice.
 - **Possible duplicate pair**: Two transactions proposed as the same purchase, and the user's
   decision (pending, merged, declined).
 
@@ -562,17 +597,20 @@ issued and the old one refused.
 
 - Users are signed in; how they sign up and sign in is provided by the product's account
   sign-in and is not specified here.
+- Editing a saved transaction is out of scope for this feature (Clarifications,
+  2026-12-01). The detail view that hosts Delete becomes the edit dialog when feature 02 adds
+  category and tags, which is the only editing the design provides.
 - Feature 001 is the first feature: no categories, budgets, or dashboards exist yet.
   Transactions are left uncategorized; filing them is feature 02. The figures 01-S10 refers
   to are, in this feature, the transaction list and the import result.
 - The account balances of 01-S06 stay out of scope, as recorded in
   `docs/requirements-changes.md`, and remain in `docs/backlog.md` (rank 3) for a later
   feature, as they did after Part 2.
-- The length of the near-duplicate window follows the 1-pager's "a date within a short
-  window" and is decided in the plan. The design disagrees with itself there: the class
-  diagram matches on "a date window of the same day when a statement gives the transaction
-  date", and the 01-S04 sequence describes near matches as having a "different amount". The
-  plan reconciles both with FR-028 and updates those diagrams.
+- The near-duplicate window is 3 days (Clarifications, 2026-12-01), which makes the
+  1-pager's "a date within a short window" concrete. The design disagrees with itself there:
+  the class diagram matches on "a date window of the same day when a statement gives the
+  transaction date", and the 01-S04 sequence describes near matches as having a "different
+  amount". The plan reconciles both with FR-028 and updates those diagrams.
 - No exchange rate is needed in this feature: per `docs/requirements-changes.md` and the
   constitution, amounts are not converted when received or spent, so the "rate not yet
   available" path in the 01 sequence diagrams does not apply.

@@ -57,3 +57,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/diagrams/sequences/01-accounts-and-ingestion.md` — defines the supporting stories 01-S02a, 01-S08a–c, and 01-S09 (Gmail staleness)
 - `docs/diagrams/bank-formats.md` — the two supported banks and the expected results for each sample
 - `docs/personas.md` — the people the stories name
+
+#### clarify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution

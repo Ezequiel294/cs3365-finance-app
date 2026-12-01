@@ -183,16 +183,20 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 
 ## R13. The `raw-ingest` CORS rule without a stack cycle
 
-- **Decision**: The Api stack creates the bucket with a CORS rule for
-  `http://localhost:3000` only. The Web stack, which knows the CloudFront domain, adds the
-  CloudFront origin with an `AwsCustomResource` that calls `s3:PutBucketCors` (both origins)
-  after the distribution exists. The Api stack's outputs flow to the Web stack only.
+- **Decision**: The Api stack creates the bucket with **no** CORS configuration, so
+  CloudFormation never manages it. The Web stack, which knows the CloudFront domain, owns the
+  whole rule: an `AwsCustomResource` calls `s3:PutBucketCors` with `POST` allowed from the
+  CloudFront origin and from `http://localhost:3000`, after the distribution exists. Both
+  origins are in its parameters, so it runs again whenever either changes, and on delete it
+  calls `s3:DeleteBucketCors`. The Api stack's outputs flow to the Web stack only.
 - **Rationale**: The Web stack needs the API URL and the Api stack would need the CloudFront
   domain, a cross-stack cycle. Custom resources are Lambda-backed and allowed; their role
   name starts with the stack name.
 - **Alternatives considered**: CORS `*` (rejected: wider than the architecture's "POST from
   app origin"). Two-pass deploy with a context value (rejected: a manual step that a fresh
-  deploy can forget, the failure mode TECH-07 describes).
+  deploy can forget, the failure mode TECH-07 describes). A localhost rule declared in the
+  Api stack as well (rejected: `PutBucketCors` replaces the whole configuration, and
+  CloudFormation would restore its own rule whenever it updates the bucket).
 
 ## R14. Transport security (FR-042: TLS 1.3 or later)
 

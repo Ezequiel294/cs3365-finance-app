@@ -301,7 +301,7 @@ charges; until then there is nothing to match.
 
 **Independent Test**: Receive an alert for a purchase, then import a statement containing
 the same purchase on the same date, and see one transaction; then record the same amount on
-the same account two days apart from two routes and see the pair proposed in the review
+the same account on different dates within the window, from two routes and see the pair proposed in the review
 inbox.
 
 **Acceptance Scenarios**:
@@ -564,8 +564,11 @@ issued and the old one refused.
 - The account balances of 01-S06 stay out of scope, as recorded in
   `docs/requirements-changes.md`, and remain in `docs/backlog.md` (rank 3) for a later
   feature, as they did after Part 2.
-- The near-duplicate window is 3 days, following the 1-pager's "a date within a short
-  window"; the exact value is a design choice for the plan.
+- The length of the near-duplicate window follows the 1-pager's "a date within a short
+  window" and is decided in the plan. The design disagrees with itself there: the class
+  diagram matches on "a date window of the same day when a statement gives the transaction
+  date", and the 01-S04 sequence describes near matches as having a "different amount". The
+  plan reconciles both with FR-028 and updates those diagrams.
 - No exchange rate is needed in this feature: per `docs/requirements-changes.md` and the
   constitution, amounts are not converted when received or spent, so the "rate not yet
   available" path in the 01 sequence diagrams does not apply.

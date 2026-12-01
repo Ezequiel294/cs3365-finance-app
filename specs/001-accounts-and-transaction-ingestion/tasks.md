@@ -145,7 +145,7 @@ amount, save, and see it on today's date in the account's currency.
 - [ ] T056 [US2] Build `app/(app)/QuickAddTransaction.tsx` (client) opened by "Add transaction" in `app/(app)/layout.tsx`: amount required, date today, account preselected when there is one, currency follows the account, optional merchant or description; closes on the same page with toast "Transaction saved"; keeps values and shows the error when the save fails; with no account, asks to add one first and opens `AccountDialog`, then continues with the new account selected and typed values kept (FR-005a)
 - [ ] T057 [US2] Build `app/(app)/transactions/page.tsx`, `loading.tsx`, `error.tsx`, and `TransactionTable.tsx`: grouped by day newest first, with columns merchant or description, account, type, and amount marked money in or out (FR-040), summary of count, spent, and money in **per currency** (no USD), transfers in secondary text with "Not counted", empty-month and no-transactions states (class diagram 2d "Transactions", without the USD line under CRC amounts)
 - [ ] T058 [US2] Add Transactions as the first primary item in `app/(app)/layout.tsx` and make `app/page.tsx` redirect to `/transactions`
-- [ ] T059 [US2] Build, run all tests, deploy, run the 01-S03 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [ ] T059 [US2] Build, run all tests, deploy, run the 01-S03 scenarios of quickstart.md, measure SC-001 (opening the form to the confirmation, amount only, under 10 s) and SC-002 (save confirmed within 1 s) on a phone, and record the demo steps and both measurements in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: US1 and US2 work on the deployed app
 

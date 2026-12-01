@@ -143,7 +143,7 @@ amount, save, and see it on today's date in the account's currency.
 - [ ] T054 [US2] Implement `app/actions/transactions.ts` (`createTransaction`, `listTransactions`)
 - [ ] T055 [P] [US2] Add `Money`, `MonthPicker`, and `Badge` to `app/ui/`
 - [ ] T056 [US2] Build `app/(app)/QuickAddTransaction.tsx` (client) opened by "Add transaction" in `app/(app)/layout.tsx`: amount required, date today, account preselected when there is one, currency follows the account, optional merchant or description; closes on the same page with toast "Transaction saved"; keeps values and shows the error when the save fails; with no account, asks to add one first and opens `AccountDialog`, then continues with the new account selected and typed values kept (FR-005a)
-- [ ] T057 [US2] Build `app/(app)/transactions/page.tsx`, `loading.tsx`, `error.tsx`, and `TransactionTable.tsx`: grouped by day newest first, summary of count, spent, and money in **per currency** (no USD), transfers in secondary text with "Not counted", empty-month and no-transactions states (class diagram 2d "Transactions", without the USD line under CRC amounts)
+- [ ] T057 [US2] Build `app/(app)/transactions/page.tsx`, `loading.tsx`, `error.tsx`, and `TransactionTable.tsx`: grouped by day newest first, with columns merchant or description, account, type, and amount marked money in or out (FR-040), summary of count, spent, and money in **per currency** (no USD), transfers in secondary text with "Not counted", empty-month and no-transactions states (class diagram 2d "Transactions", without the USD line under CRC amounts)
 - [ ] T058 [US2] Add Transactions as the first primary item in `app/(app)/layout.tsx` and make `app/page.tsx` redirect to `/transactions`
 - [ ] T059 [US2] Build, run all tests, deploy, run the 01-S03 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
@@ -207,7 +207,7 @@ results of `bank-formats.md` §5.
 - [ ] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
 - [ ] T084 [P] [US4] Add `Stepper`, `StatTile`, and `StatusBadge` to `app/ui/`
 - [ ] T085 [US4] Implement `app/actions/imports.ts` (`startImport`, `getImport`)
-- [ ] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank
+- [ ] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases)
 - [ ] T087 [US4] Add "Import a statement" under More in `app/(app)/layout.tsx`
 - [ ] T088 [US4] Build, run all tests, deploy, run the 01-S02 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
@@ -251,10 +251,10 @@ on the account holding the card; the golden tests cover both sample alerts.
 ### Tests for User Story 6 ⚠️
 
 - [ ] T097 [P] [US6] Write `api/test/unit/connection-service.test.ts`: `createGmail` revokes any non-revoked connection first and returns the key once; only its SHA-256 is stored; `authenticate` accepts a valid key and refuses unknown or revoked ones; first contact moves `pending` → `active`; every call updates `lastSeenAt`; `rotate` and `revoke` invalidate the old key at once
-- [ ] T098 [P] [US6] Write `api/test/unit/ingest/html-text.test.ts` and `email-template-parser.test.ts` (fields of bank-formats.md §6a–§6b; BN decimal comma; `FIELD_MISSING`, `UNKNOWN_TYPE`)
+- [ ] T098 [P] [US6] Write `api/test/unit/ingest/html-text.test.ts` and `email-template-parser.test.ts` (fields of bank-formats.md §6a–§6b; BN decimal comma; BAC `DEVOLUCION` → `refund`; `FIELD_MISSING`, `UNKNOWN_TYPE`)
 - [ ] T099 [P] [US6] Write `api/test/unit/ingest/dkim-verifier.test.ts` with a stubbed DNS resolver: a valid `d=baccredomatic.cr` or subdomain passes; an `amazonses.com` signature alone does not
 - [ ] T100 [P] [US6] Write `api/test/golden/alerts.test.ts`: both sample emails give exactly the rows of bank-formats.md §6c
-- [ ] T101 [P] [US6] Write `api/test/unit/ingest/process-email.test.ts`: raw stored under `raw/<userId>/<messageId>.eml`; repeated Message-ID → `duplicate`; disallowed sender or failed DKIM → `rejected`; `NO_TEMPLATE`, `FIELD_MISSING`, `UNKNOWN_TYPE`, `UNKNOWN_CARD` → `unparsed` with an `UNPARSED#` entry; routed by card → `imported`
+- [ ] T101 [P] [US6] Write `api/test/unit/ingest/process-email.test.ts`: raw stored under `raw/<userId>/<messageId>.eml`; repeated Message-ID → `duplicate`, including after its transaction was deleted (FR-036); disallowed sender or failed DKIM → `rejected`; `NO_TEMPLATE`, `FIELD_MISSING`, `UNKNOWN_TYPE`, `UNKNOWN_CARD` → `unparsed` with an `UNPARSED#` entry; routed by card → `imported`
 - [ ] T102 [P] [US6] Write `api/test/unit/connections-router.test.ts` and `ingest-router.test.ts` per contracts/api.md "Connections" and contracts/gmail-ingest.md (config, email statuses, heartbeat, `401`)
 
 ### Implementation for User Story 6

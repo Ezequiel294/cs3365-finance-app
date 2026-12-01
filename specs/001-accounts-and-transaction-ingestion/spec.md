@@ -568,8 +568,8 @@ issued and the old one refused.
   the network; with offline entry removed, the target becomes SC-002 (1 second), as recorded
   in `docs/requirements-changes.md`.
 - The 1-pager's import durability ("all readable rows or none") is met instead by an import
-  that can be re-run safely (FR-017): rows already saved are skipped, the rest are recorded.
-  This needs a row in `docs/requirements-changes.md`.
+  that can be re-run safely (FR-017): rows already saved are skipped, the rest are recorded,
+  as recorded in `docs/requirements-changes.md`.
 - The 1-pager's 12-hour freshness target is tightened by the script's few-minute schedule
   (SC-006).
 - Only USD statement samples exist; colones statement import is 01-S11 in the backlog.

@@ -157,7 +157,8 @@ and the design disagree. Format: decision, rationale, alternatives considered.
   verification codes sent by Cognito's default email. Custom pages `/sign-up`,
   `/sign-up/confirm`, and `/sign-in` call Server Actions that use
   `@aws-sdk/client-cognito-identity-provider` (`SignUp`, `ConfirmSignUp`, `InitiateAuth` with
-  `USER_PASSWORD_AUTH`, `REFRESH_TOKEN_AUTH`). An app client with no secret. `SessionService`
+  `USER_PASSWORD_AUTH`, `REFRESH_TOKEN_AUTH`). An app client with no secret. The pool and the app client are created
+  in `FinanceAppP3Api` (R15). `SessionService`
   stores the ID, access, and refresh tokens in `HttpOnly`, `Secure`, `SameSite=Strict`
   cookies. `proxy.ts` (Next.js 16's renamed middleware) redirects requests without a session
   cookie to `/sign-in`; every Server Action still verifies the session.
@@ -222,7 +223,10 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 - **Decision**: Prefix `FinanceAppP3`: stacks `FinanceAppP3Data`, `FinanceAppP3Api`,
   `FinanceAppP3Web`. Data holds `Transactions`, `Reference`, and `Ingestion` (on-demand,
   PITR, `RETAIN`); the other two tables of the architecture arrive with the features that use
-  them. No physical names. The Web stack uses `cdk-nextjs` with the full workaround of
+  them. Api holds the Cognito user pool and app client, the HTTP API with its JWT authorizer,
+  `ApiFn`, `ImportWorkerFn`, and the `raw-ingest` bucket. Web holds the Next.js app and the
+  CORS custom resource (R13). Outputs flow Data → Api → Web only: the Web stack reads the API
+  URL, the pool and client ids, and the bucket name. No physical names. The Web stack uses `cdk-nextjs` with the full workaround of
   `docs/aws-environment.md`: `DistributionIdParameter` and `InvalidationPolicy` removed right
   after the construct is created, and a property deletion override of
   `Environment.Variables.CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME` on the function of every

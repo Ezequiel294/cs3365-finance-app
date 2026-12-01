@@ -82,3 +82,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/diagrams/sequences/README.md` — conventions, keys, and the stories in scope
 - `docs/aws-environment.md` — the AWS account's limits
 - `docs/samples/` — the bank samples for the golden tests
+
+#### tasks — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution

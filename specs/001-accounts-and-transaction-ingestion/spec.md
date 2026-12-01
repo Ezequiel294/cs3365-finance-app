@@ -350,8 +350,10 @@ issued and the old one refused.
 2. **Given** the script contacts the product on every run even when no new alert exists,
    **When** a week passes with no card purchases, **Then** the connection is not marked as
    stopped.
-3. **Given** a stopped connection, **When** the user views figures that include that
-   connection's accounts, **Then** those figures say how old their latest email data is.
+3. **Given** a stopped connection, **When** the user opens any page that shows transactions
+   or totals, **Then** the notice appears on that page, so every figure on it is read
+   together with the date the email data stopped. *(The notice is how totals state their
+   age, per `docs/requirements-changes.md`.)*
 4. **Given** the notice is shown, **When** the user chooses Reconnect in it, **Then** a new
    key and the setup steps are shown, the old key stops working, and the connection waits
    for the script's first contact as in Story 6.
@@ -480,8 +482,9 @@ issued and the old one refused.
 - **FR-032**: While a connection is stopped, every page MUST show a notice with the date of
   the script's last contact and a Reconnect action that issues a new key and invalidates the
   old.
-- **FR-033**: Figures that include a stopped connection's accounts MUST state the age of
-  their latest email data.
+- **FR-033**: The stopped-connection notice MUST appear on every page that shows
+  transactions or totals, as the statement of how old their email data is; individual
+  figures carry no age of their own.
 
 **Deleting (01-S10)**
 
@@ -556,8 +559,8 @@ issued and the old one refused.
 - Users are signed in; how they sign up and sign in is provided by the product's account
   sign-in and is not specified here.
 - Feature 001 is the first feature: no categories, budgets, or dashboards exist yet.
-  Transactions are left uncategorized; filing them is feature 02. Figures that 01-S09 and
-  01-S10 refer to are, in this feature, the transaction list and the import result.
+  Transactions are left uncategorized; filing them is feature 02. The figures 01-S10 refers
+  to are, in this feature, the transaction list and the import result.
 - The account balances of 01-S06 stay out of scope, as recorded in
   `docs/requirements-changes.md`, and remain in `docs/backlog.md` (rank 3) for a later
   feature, as they did after Part 2.

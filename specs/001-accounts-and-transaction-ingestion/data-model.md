@@ -37,7 +37,7 @@ diagrams in this pull request.
 | `currency` | `Currency` | Required. Same lock as `bank` |
 | `iban` | string? | `CR` + 20 digits after removing spaces and upper-casing (FR-002) |
 | `cardLast4s` | string[] | Each exactly 4 digits, no repeats; a card on another of the user's accounts is refused with "Card {last4} is already on {account}." (FR-003) |
-| `transactionCount` | number | **Δ** Incremented in the same write as every transaction put, decremented on delete and on a merge's dropped side (research R6) |
+| `transactionCount` | number | **Δ** Incremented with each manual or alert transaction, by an import's saved-row count once at its end, and decremented on delete and on a merge's dropped side (research R6) |
 | `version` | number | Optimistic lock for edits |
 
 `type` from the class diagram is not used in 001 (account roles are backlog 05-S04).

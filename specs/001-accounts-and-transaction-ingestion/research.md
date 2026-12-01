@@ -81,10 +81,16 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 ## R6. Account bank and currency lock
 
 - **Decision**: `Account.transactionCount` is incremented in the same `TransactWriteItems` as
-  every transaction put, and decremented on delete and on the dropped side of a merge.
-  `AccountService.update` refuses a change of `bank` or `currency` while it is above 0.
+  each manual entry and each alert's transaction, and decremented on delete and on the
+  dropped side of a merge. A statement import does not write the account item per row: after
+  its rows are written, `processCsv` adds the number of rows it saved to the counter in one
+  update. `AccountService.update` refuses a change of `bank` or `currency` while it is
+  above 0.
 - **Rationale**: Spec FR-004 (from class diagram 5c). There is no index of transactions by
-  account, so a counter on the account is the cheapest way to know.
+  account, so a counter on the account is the cheapest way to know. Writing the account item
+  in every row's transaction would make the import's concurrent writes (R10) conflict on that
+  one item. If a worker stops between its rows and the final update, the counter misses those
+  rows until a later write; the lock then guards less, but no transaction is lost.
 - **Alternatives considered**: A GSI on `accountId` (rejected: a new index for one check).
   Querying a month of transactions (rejected: incomplete).
 
@@ -132,7 +138,8 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 - **Decision**: `processCsv` parses and validates all rows first, loads every transaction of
   the account between the statement's first date − 3 days and last date + 3 days in one
   paginated query, matches duplicates in memory, then writes rows with a concurrency of 16
-  `TransactWriteItems`. `ImportWorkerFn`: 1,024 MB memory, 60 s timeout. The browser polls
+  `TransactWriteItems`. No two row writes touch the same item: the account counter is
+  updated once at the end (R6). `ImportWorkerFn`: 1,024 MB memory, 60 s timeout. The browser polls
   `GET /api/imports/{id}` every 2 s.
 - **Rationale**: One write per row is required so a bad row cannot stop the file and a
   re-run is safe (`requirements-changes.md`, Import durability). Sequential writes at

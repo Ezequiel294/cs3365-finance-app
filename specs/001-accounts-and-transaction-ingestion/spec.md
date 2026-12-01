@@ -544,7 +544,9 @@ issued and the old one refused.
   currency, merchant or description, money in or out, and type.
 - **FR-041**: All data MUST be visible only to the signed-in user who owns it.
 - **FR-042**: All traffic between the user's browser, the script, and the product MUST use
-  TLS 1.3 or later, and connections presenting an invalid certificate MUST be refused.
+  HTTPS only, with TLS 1.3 negotiated wherever the client supports it, and connections
+  presenting an invalid certificate MUST be refused. The lowest TLS version accepted is
+  recorded in `docs/requirements-changes.md`.
 
 ### Key Entities
 

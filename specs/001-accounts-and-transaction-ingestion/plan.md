@@ -99,6 +99,7 @@ specs/001-accounts-and-transaction-ingestion/
 ├── contracts/
 │   ├── api.md           # /api/* routes
 │   └── gmail-ingest.md  # Apps Script ↔ /ingest/gmail*
+├── demo.md              # demo steps and measurements recorded at the end of each phase
 └── tasks.md             # /speckit-tasks (not created here)
 ```
 
@@ -139,6 +140,7 @@ api/
 │   ├── repositories/    # DynamoStore, keys.ts, Transaction/Reference/Ingestion repos, RawObjectStore
 │   ├── config.ts  factory.ts  errors.ts  clock.ts
 │   └── gmail-script/Code.gs   # template served by createGmail with the API URL filled in
+├── scripts/             # generate-statement.ts: a 5,000-row BAC file for the SC-004 check
 └── test/
     ├── unit/            # services, parsers, matcher, routers (SDK mocked)
     └── golden/          # docs/samples/* → bank-formats.md expected results

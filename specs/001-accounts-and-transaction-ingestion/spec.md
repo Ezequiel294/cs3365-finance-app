@@ -64,6 +64,9 @@ forms.
    Nacional, a currency other than CRC or USD, an IBAN that is not `CR` followed by 20
    digits, or a card that is not exactly 4 digits, **Then** the save is refused and the
    invalid field is marked.
+5. **Given** an account that already has transactions, **When** the user tries to change its
+   bank or currency, **Then** the change is refused with a message saying why, and its other
+   fields (name, IBAN, cards) can still be edited.
 
 ---
 
@@ -397,7 +400,8 @@ issued and the old one refused.
 - **FR-003**: The system MUST refuse a card that already belongs to another of the user's
   accounts, naming that account.
 - **FR-004**: Users MUST be able to edit an account, including adding or removing cards,
-  under the same checks.
+  under the same checks. An account's bank and currency MUST NOT change once it has
+  transactions.
 
 **Manual entry (01-S03, 01-S05)**
 

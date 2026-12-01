@@ -200,16 +200,21 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 
 ## R14. Transport security (FR-042: TLS 1.3 or later)
 
-- **Decision**: Not enforceable on this platform; recorded as a follow-up. With the default
-  `*.cloudfront.net` certificate, CloudFront's minimum protocol cannot be raised above its
-  default policy, and API Gateway's default endpoint accepts TLS 1.2. Both negotiate TLS 1.3
-  with clients that support it, and both refuse plain HTTP (CloudFront redirects to HTTPS;
-  API Gateway serves HTTPS only). The Gmail script's `UrlFetchApp` validates certificates by
-  default, so invalid certificates are refused.
+- **Decision**: TLS 1.3 as a minimum is not enforceable on this platform. With the default
+  `*.cloudfront.net` certificate, CloudFront's security policy cannot be chosen, and it is
+  believed to be its `TLSv1` policy, which also accepts TLS 1.0 and 1.1; API Gateway's
+  default endpoint is believed to accept TLS 1.2 and up. Neither belief has been checked yet.
+  What the platform does guarantee: both endpoints negotiate TLS 1.3 with clients that
+  support it, plain HTTP never reaches the app (CloudFront redirects to HTTPS; API Gateway
+  serves HTTPS only), and the Gmail script's `UrlFetchApp` validates certificates by default.
+  The requirement becomes "HTTPS only, with TLS 1.3 negotiated where the client supports
+  it"; the minimum version the deployed endpoints accept is measured on the first deployment
+  (for example with `openssl s_client -tls1_1` and `-tls1_2` against both URLs) and written
+  into `requirements-changes.md`.
 - **Rationale**: `docs/aws-environment.md` rules out ACM and custom domains, which a stricter
-  security policy would need. Following `process.md` §7, the spec and
-  `requirements-changes.md` must be revised ("TLS 1.2 or later; TLS 1.3 where the client
-  supports it") before code goes beyond them.
+  security policy would need. A minimum version written before it is measured could be wrong
+  in either direction. Following `process.md` §7, the spec and `requirements-changes.md` are
+  revised before code goes beyond them.
 - **Alternatives considered**: A custom domain with an ACM certificate (not allowed).
 
 ## R15. Infrastructure: stacks, prefix, and `cdk-nextjs`

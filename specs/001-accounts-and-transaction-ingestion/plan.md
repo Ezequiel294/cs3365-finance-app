@@ -63,7 +63,7 @@ transactions, review, accounts, import, connections), 16 API routes plus 3 inges
 
 | Principle | Pre-research | Post-design |
 |---|---|---|
-| I. Every requirement traces to a 1-pager story | Pass. All 9 stories carry their IDs; changes are in `requirements-changes.md` | Pass, with one follow-up: R14 shows FR-042 (TLS 1.3) cannot be met; spec and `requirements-changes.md` need a `revise` before code goes beyond them |
+| I. Every requirement traces to a 1-pager story | Pass. All 9 stories carry their IDs; changes are in `requirements-changes.md` | Pass, with one follow-up: R14 shows FR-042 (TLS 1.3) cannot be met, so the spec and `requirements-changes.md` state HTTPS only, and the minimum version is measured on the first deployment |
 | II. Behavior in the spec, structure in the plan | Pass. Tables, services, and AWS resources appear only in plan artifacts | Pass |
 | III. The stack and the diagrams are fixed | Pass. Next.js, API Gateway, Lambda, DynamoDB, S3, Cognito, CloudFront, CDK | Pass, provided the diagram updates listed below land in this pull request. Pages are server components; client components are only the shell's menu and quick-add dialog, dialogs and their forms, the import wizard, copy fields, and toasts. Every create and delete goes through a Server Action; the only direct browser write is the presigned statement upload |
 | IV. Test-first; each story phase leaves the app working | Pass by plan: each story phase starts with failing tests; golden tests on all four samples; DKIM DNS and AWS SDK mocked | Pass |
@@ -156,7 +156,7 @@ the API through a TypeScript path alias, and bundled into each.
 ## Phase 0 and Phase 1 outputs
 
 - [research.md](research.md): R1–R16, every unknown resolved. Open risk: `cdk-nextjs` with
-  Next.js 16.4 (R15), verified in Setup. Follow-up: FR-042 (R14).
+  Next.js 16.4 (R15), verified in Setup. Follow-up: measure the deployed endpoints' minimum TLS version (R14).
 - [data-model.md](data-model.md): entities, keys, validation, state transitions.
 - [contracts/api.md](contracts/api.md), [contracts/gmail-ingest.md](contracts/gmail-ingest.md).
 - [quickstart.md](quickstart.md): tests, deploy, and the story scenarios on the deployed app.

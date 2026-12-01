@@ -25,7 +25,10 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 - **Decision**: `RollupPlanner`, `BudgetMatcher`, `Categorizer`, `Normalizer`, the
   `Aggregates` and `InvestmentTransactions` tables, and the global category seed are not
   built. Transactions are saved with no category. The "To categorize" review tab is not
-  shown.
+  shown. The app shell lists only pages that exist in 001: Transactions and Review as primary
+  items, and Accounts, Import a statement, Connections, and Sign out under More. The brand and
+  `/` lead to `/transactions` until feature 04 adds the dashboard; each later feature adds its
+  own items.
 - **Rationale**: Principle V ("a table, route, page, or component MUST be introduced in the
   first phase that uses it"). Nothing in spec 001 reads a rollup; the transaction list sums
   its own rows. Categorization is feature 02, budgets 03, dashboard 04.

@@ -112,7 +112,8 @@ proxy.ts                 # Next.js 16 proxy: redirect to /sign-in without a sess
 app/
 ├── globals.css          # Theme tokens (@theme), light only
 ├── (auth)/sign-in/  (auth)/sign-up/  (auth)/sign-up/confirm/
-├── (app)/layout.tsx     # AppShell: nav, Add transaction, stale banner
+├── page.tsx             # redirects to /transactions (the dashboard arrives with feature 04)
+├── (app)/layout.tsx     # AppShell: nav of the pages built in 001 (R2), Add transaction, stale banner
 ├── (app)/transactions/  # page, loading, error, TransactionTable, TransactionDetailDialog
 ├── (app)/review/        # page, loading, error, ReviewInbox
 ├── (app)/accounts/      # page, loading, error, AccountDialog

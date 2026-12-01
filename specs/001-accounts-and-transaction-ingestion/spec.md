@@ -565,8 +565,8 @@ issued and the old one refused.
   constitution, amounts are not converted when received or spent, so the "rate not yet
   available" path in the 01 sequence diagrams does not apply.
 - The 1-pager's 300 ms manual-entry target assumed saving on the device without waiting on
-  the network; with offline entry removed, the target becomes SC-002 (1 second). This needs
-  a row in `docs/requirements-changes.md`.
+  the network; with offline entry removed, the target becomes SC-002 (1 second), as recorded
+  in `docs/requirements-changes.md`.
 - The 1-pager's import durability ("all readable rows or none") is met instead by an import
   that can be re-run safely (FR-017): rows already saved are skipped, the rest are recorded.
   This needs a row in `docs/requirements-changes.md`.

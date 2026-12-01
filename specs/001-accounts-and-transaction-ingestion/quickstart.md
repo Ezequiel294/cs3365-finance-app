@@ -33,6 +33,8 @@ Expected:
 
 ## 2. Deploy
 
+Deploys run on Keisy's machine with the `finance-agent` profile (`docs/aws-environment.md`).
+
 ```sh
 cd infra
 <aws-env> aws sts get-caller-identity      # ARN must contain assumed-role/FinanceAgentDevRole

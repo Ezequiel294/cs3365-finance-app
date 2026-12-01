@@ -217,9 +217,12 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 - **Decision**: Prefix `FinanceAppP3`: stacks `FinanceAppP3Data`, `FinanceAppP3Api`,
   `FinanceAppP3Web`. Data holds `Transactions`, `Reference`, and `Ingestion` (on-demand,
   PITR, `RETAIN`); the other two tables of the architecture arrive with the features that use
-  them. No physical names. The Web stack uses `cdk-nextjs` with `DistributionIdParameter` and
-  `InvalidationPolicy` removed (`docs/aws-environment.md`), and an `infra` test asserts no
-  synthesized template contains `AWS::SSM::Parameter`. Lambdas are bundled with local
+  them. No physical names. The Web stack uses `cdk-nextjs` with the full workaround of
+  `docs/aws-environment.md`: `DistributionIdParameter` and `InvalidationPolicy` removed right
+  after the construct is created, and a property deletion override of
+  `Environment.Variables.CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME` on the function of every
+  function group. An `infra` test asserts that no synthesized template contains
+  `AWS::SSM::Parameter` and that no function has that environment variable. Lambdas are bundled with local
   `esbuild` through `NodejsFunction` (no Docker).
 - **Open risk**: `cdk-nextjs` support for Next.js 16.4. The Setup phase verifies it with a
   first `cdk synth` and `next build`; if it fails, the failure is recorded and the plan is

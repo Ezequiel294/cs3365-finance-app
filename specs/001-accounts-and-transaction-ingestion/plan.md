@@ -145,7 +145,7 @@ infra/
 ├── package.json  .npmrc  cdk.json
 ├── bin/app.ts           # FinanceAppP3Data, FinanceAppP3Api, FinanceAppP3Web
 ├── lib/data-stack.ts  api-stack.ts  web-stack.ts
-└── test/synth.test.ts   # no AWS::SSM::Parameter; no physical names; prefix
+└── test/synth.test.ts   # no AWS::SSM::Parameter or CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME; no physical names; prefix
 ```
 
 **Structure Decision**: The layout of the class diagram's conventions (`app/`, `shared/`,

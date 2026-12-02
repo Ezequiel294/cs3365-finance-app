@@ -210,8 +210,9 @@ review inbox.
 
 1. **Given** a rule covers a merchant, **When** a transaction from that merchant is recorded
    by any route (manual entry with "Choose automatically", statement import, or alert email),
-   **Then** it receives the rule's category, tags, and type if the rule sets one, and does not
-   enter the review inbox. *(Also 02-S07's "a transaction matched by a rule is filed silently
+   **Then** it receives the rule's category and tags, and does not enter the review inbox.
+   A statement row or alert also receives the rule's type if the rule sets one; a manual
+   entry keeps the type picked in the form. *(Also 02-S07's "a transaction matched by a rule is filed silently
    and raises no prompt".)*
 2. **Given** no rule covers a merchant, **When** a transaction from it is recorded, **Then** it
    is left uncategorized and waits in the review inbox; no fallback category, including
@@ -317,7 +318,8 @@ review inbox.
 
 - **FR-020**: Every transaction recorded by any route MUST be filed by the rule that covers
   its merchant, unless the user chose its category by hand. Every rule is the user's own;
-  the product ships none.
+  the product ships none. A rule's type MUST apply only to statement rows and alerts; a
+  manual entry keeps the type the user picked.
 - **FR-021**: A transaction no rule covers MUST be left uncategorized; no automatic process
   MAY assign a fallback category.
 - **FR-022**: No automatic process (a rule, a new or changed rule, a merge of two sources)

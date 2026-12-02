@@ -455,3 +455,40 @@ Task: "Stepper, StatTile, StatusBadge in app/ui/"
   `revise(implement)` commit before the code goes further (`process.md` §7)
 - Run `/speckit-analyze` before implementing and `/speckit-converge` before calling the
   feature done
+
+---
+
+## Phase 13: Convergence
+
+- [ ] T146 Key `AccountDialog` by account id (or sync its bank and currency state from `account`) in `app/(app)/accounts/AccountsClient.tsx` and `AccountDialog.tsx`, so editing a BN or USD account no longer sends BAC/CRC and is not refused for having transactions, with a test per US1/AC3, US1/AC5 (contradicts)
+- [ ] T147 Keep the submitted account values in state in `app/(app)/accounts/AccountDialog.tsx` so a refused save keeps what was typed per US1/AC2 (partial)
+- [ ] T148 Derive the quick-add account picker in `app/(app)/QuickAddTransaction.tsx` from the `accounts` prop so a newly added account appears without a reload per US1/AC1, FR-006 (partial)
+- [ ] T149 Refuse an amount with a minus sign or other non-numeric characters in `toMinor` in `app/(app)/QuickAddTransaction.tsx`, with a test, per US2/AC4 (contradicts)
+- [ ] T150 Mark the import `PROCESSING` at the start, mark the job and `FILE#` claim `FAILED` when `processCsv` throws or the upload fails, and let a stuck claim be claimed again, per FR-017, Edge Cases (interrupted import) (partial)
+- [ ] T151 Bring a 5,000-row import under 10 s after upload (measured 10.6 s of worker time), or revise SC-004 in a `revise(...)` commit, per SC-004, plan: R10 (partial)
+- [ ] T152 Compare the BAC and BN detail header with the template in `api/src/ingest/csv-template-parser.ts` and fail with the columns message when it differs, with a test, per FR-013, US4/AC9 (partial)
+- [ ] T153 Make `deleteUnparsed` in `api/src/repositories/ingestion-repository.ts` delete the `UNPARSED#` item, not only its `reason`, and make `listUnparsed` and `reasonText` tolerate an entry with no reason, per US7/AC1, FR-025 (partial)
+- [ ] T154 Let `claimMessage` take back a `MSG#` claim still `processing` (or release it when `processEmail` throws) so a resent alert is not answered `duplicate` and lost, per FR-021, FR-026, US6/AC10 (partial)
+- [ ] T155 On delete, clear the flag of any transaction whose `possibleDuplicateOf` is the deleted id, and skip pairs with no partner in `ReviewService.listDuplicates`, per FR-035, US8/AC3-5, plan: R5 (partial)
+- [ ] T156 Treat a DKIM `temperror` or DNS failure in `api/src/ingest/dkim-verifier.ts` as a retryable 5xx and reject only on a definite failure, per FR-021, FR-022 (partial)
+- [ ] T157 Map condition failures in `TransactionService.merge` and `dismissDuplicate` to `409` instead of `500`, per contracts/api.md (contradicts)
+- [ ] T158 Return only `id, status, tokenPrefix, lastSeenAt, createdAt, revokedAt` from `ConnectionService.list`, keeping `tokenHash` and `userId` out of `GET /api/connections`, per contracts/api.md, data-model.md Connection, Constitution VII (contradicts)
+- [ ] T159 Show each side's account in the "Possible duplicates" pair in `app/(app)/review/DuplicatePairs.tsx` per US8/AC2 (partial)
+- [ ] T160 Set `timeToLiveAttribute: 'ttl'` on the `Ingestion` table in `infra/lib/data-stack.ts` per plan: R7, FR-025a (partial)
+- [ ] T161 Stop the page loaders in `app/actions/transactions.ts`, `review.ts`, `connections.ts`, and `StaleBannerSlot.tsx` from turning an API failure into an empty result, so `error.tsx` renders, per Constitution III, FR-032 (partial)
+- [ ] T162 Check whether the Gmail script's thread-level `-label:financeapp-processed` search skips a later alert threaded with a labelled one, and track messages one by one if it does, per FR-021, SC-006 (partial)
+- [ ] T163 Render the transaction, connection, and review lists on the server, keeping only the dialog triggers and forms as client components, per Constitution III (contradicts)
+- [ ] T164 Include rows skipped as already imported in the statement totals comparison in `processCsv`, so a re-run or an overlapping statement does not report a false mismatch, per FR-018, US4/AC7, US4/AC11 (partial)
+- [ ] T165 Refuse impossible calendar dates in `DateParser.dmy` and `NewTransaction`, and give schema failures a plain row-error reason, per FR-014, US4/AC3 (partial)
+- [ ] T166 Repair the account's `transactionCount` when an interrupted import is re-run, or record the exception in spec.md, per FR-004, plan: R6 (partial)
+- [ ] T167 Compare the BAC `Total` line's debit and credit counts as well as its sums, per FR-012 (partial)
+- [ ] T168 Store the uploaded file's name instead of the fixed "statement.csv" in `api/src/services/import-service.ts`, per data-model.md ImportJob.fileName (partial)
+- [ ] T169 Open the account form from the import wizard when the user has no account and continue with the new account selected, per Edge Cases (no account) (partial)
+- [ ] T170 Show whether money came in or went out on transfer rows in `app/(app)/transactions/TransactionTable.tsx` per FR-040 (partial)
+- [ ] T171 Measure the open-to-confirmation time (10 s) and save confirmation (1 s) on a phone on the deployed app and record them in demo.md, per SC-001, SC-002 (partial)
+- [ ] T172 Return the saved or merged transaction id from `saveParsed` and put it in the `POST /ingest/gmail` response and the `MSG#` claim, per contracts/gmail-ingest.md, data-model.md MessageClaim (partial)
+- [ ] T173 Return `404` for an unknown connection on rotate and revoke and for an unknown transaction on dismiss, per contracts/api.md (partial)
+- [ ] T174 Revoke the old connections and create the new one in a single `TransactWriteItems` in `ConnectionService.createGmail`, per plan: R8, FR-019a (partial)
+- [ ] T175 Let the user choose which transaction to keep when merging a pair, or record the fixed choice in research R3, per FR-029, plan: R3 (partial)
+- [ ] T176 Take the alert's merchant when an alert merges into a statement row in `mergeIntoExisting`, per FR-027, plan: R3 merged fields (partial)
+- [ ] T177 Label `lastSeenAt` on Connections as the script's last contact, not "Last email received", per SC-006 (partial)

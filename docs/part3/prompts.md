@@ -106,3 +106,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/aws-environment.md` — the AWS account's limits and the cdk-nextjs workaround
 - `docs/diagrams/`, `docs/samples/` — the design the code follows, and the bank samples for the golden tests
 - Run by an autonomous sub-agent after `speckit.analyze` reported no CRITICAL findings
+
+#### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution

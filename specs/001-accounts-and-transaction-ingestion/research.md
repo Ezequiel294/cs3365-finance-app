@@ -226,7 +226,7 @@ and the design disagree. Format: decision, rationale, alternatives considered.
 - **Decision**: TLS 1.3 as a minimum is not enforceable on this platform. With the default
   `*.cloudfront.net` certificate, CloudFront's security policy cannot be chosen, and it is
   believed to be its `TLSv1` policy, which also accepts TLS 1.0 and 1.1; API Gateway's
-  default endpoint is believed to accept TLS 1.2 and up. Neither belief has been checked yet.
+  default endpoint is believed to accept TLS 1.2 and up. Both were measured after deploying (T143): CloudFront accepts TLS 1.0 and up, API Gateway TLS 1.2 and up, and both negotiate TLS 1.3.
   What the platform does guarantee: both endpoints negotiate TLS 1.3 with clients that
   support it, plain HTTP never reaches the app (CloudFront redirects to HTTPS; API Gateway
   serves HTTPS only), and the Gmail script's `UrlFetchApp` validates certificates by default.

@@ -682,3 +682,20 @@ to `/sign-in` (`307`), and `/sign-in` serves `200`.
   (T176), `POST /ingest/gmail` returns its `transactionId` (T172), and a reply in a labelled
   alert thread is still sent by the script (T162).
 - SC-004 (T151) is still open: about 10 s of worker time for 5,000 rows at any memory size.
+
+### Phase 13 synthetic data clean-up
+
+After the checks, every item owned by a Phase 13 synthetic user was deleted from the
+`FinanceAppP3` tables (owner: the `USER#<id>` partition, or the `userId` of a `TOKEN#` item),
+and so were their objects in the raw-ingest bucket. Before deleting, a scan found no other
+owner in any table.
+
+| Store | synthetic-p3-p13perf1 | -perf2 | -perf3 | -perf4 | synthetic-p3-p13 | Total |
+|---|---|---|---|---|---|---|
+| `Reference` items | 1 | 1 | 1 | 1 | 2 | 6 |
+| `Transactions` items | 5,000 | 5,000 | 5,000 | 5,000 | 71 | 20,071 |
+| `Ingestion` items | 5,002 | 5,002 | 5,002 | 5,002 | 82 | 20,090 |
+| Raw-ingest objects (`imports/`, `raw/`) | 1 | 1 | 1 | 1 | 5 (4 `imports/`, 1 `raw/`) | 9 |
+
+Afterwards a scan found no items in any of the three tables and no objects in the bucket.
+No table, bucket, or stack was deleted.

@@ -250,3 +250,42 @@ the deployed API in Phases 3 to 7 (verify scripts `verify-us1.mjs` to `verify-us
 `sc001.mjs`, 40 of 40 checks after the one script fix in Phase 5). Quickstart §1: 85 files,
 563 tests, all pass, including the synth test (no `AWS::SSM::Parameter`). The steps that need
 the browser are listed under each phase.
+
+## Phase 8: Convergence
+
+`speckit.converge` found no CRITICAL or HIGH gap, one MEDIUM, and one LOW, appended as T071 and
+T072 (`26f0d27`).
+
+- **T071 (MEDIUM, FR-015)**, done: a weekly card's period line now states its days left,
+  "Weekly · ends Sunday · 4 days left" ("… · last day" on its last day). The wording was first
+  fixed in class diagram 2d, research R10, and T051 (`revise(implement)`, `69db40a`); the
+  `budget-labels.test.ts` expectation was changed first and failed, then `periodLine`.
+  `npx vitest run`: 85 files, 563 tests, all pass; `npm run typecheck` clean. Deploy
+  `~/tmp/p003/deploy.sh conv`: `FinanceAppP3Web` `UPDATE_COMPLETE`, Data and Api unchanged.
+- **T072 (LOW)**, left open: the unused 001 `TransactionService.save` writes no rollup or
+  slice delta; nothing calls it (`saveParsed` and `saveBatch` are the live paths).
+
+## Final state
+
+- Stacks in `us-east-2`: `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web` all
+  `UPDATE_COMPLETE`. App `https://d1e1bv50ijakn8.cloudfront.net`, API
+  `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+- **Synthetic data deleted** (`~/tmp/p003/cleanup.mjs`, a query on each exact partition
+  `USER#synthetic-p3-003{a,b,c,d,e,f,load}`, no scan; nothing else touched): Reference 56
+  items, Transactions 5,020, Aggregates 286, Ingestion 0. A second run found 0 items. This
+  run uploaded no statement and sent no email, so the raw-ingest bucket holds no object of
+  these users (0 deleted). No table, bucket, `GLOBAL` item, or other user's item was changed.
+
+## Still needs a person
+
+- Sign in to the deployed app and walk the Budgets page: the empty state, "New budget" with
+  the currency preselected, the cards with their `Meter`, pace sentence, and period line,
+  "Details" with the chart and "Show as table", Edit → Delete with its confirmation and
+  toast, and Settings → Preferences → "Week starts on".
+- SC-005: time from opening the form to seeing the card (under 1 minute).
+- The Budgets page's load time in a browser with the SC-001 data set (the API part is 294 to
+  598 ms, Phase 7).
+- `/budgets` and `/settings` at 360 px wide, including loading, empty, and error states.
+- The full slice backfill (quickstart.md §2 without `--user`) for the transactions 001 and
+  002 recorded before this deployment, which this run did not read.
+- 001's T171 (phone timings of quick-add), the exception carried from 001.

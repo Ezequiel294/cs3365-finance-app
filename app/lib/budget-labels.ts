@@ -35,7 +35,7 @@ export function shortDate(iso: string): string {
 export function periodLine(p: BudgetProgress): string {
   const b = p.budget;
   const left = p.daysLeft === 0 ? "last day" : p.daysLeft === 1 ? "1 day left" : `${p.daysLeft} days left`;
-  if (b.period === "WEEKLY") return `Weekly · ends ${utc(p.periodEnd).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}`;
+  if (b.period === "WEEKLY") return `Weekly · ends ${utc(p.periodEnd).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })} · ${left}`;
   if (b.period === "CUSTOM") {
     if (p.state === "upcoming") return `Starts ${shortDate(b.startDate!)}`;
     if (p.state === "ended") return `Ended ${shortDate(b.endDate!)} · final figures`;

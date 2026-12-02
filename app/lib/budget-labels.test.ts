@@ -63,7 +63,8 @@ describe("pace, period, and burn-down wording (S2.1–S2.4)", () => {
 describe("period lines of every period (S3.7, S3.8)", () => {
   const at = (b: Partial<Budget>, over: Partial<BudgetProgress>) => periodLine(progress(0, budget(b), over));
   it("weekly, quarterly, and yearly", () => {
-    expect(at({ period: "WEEKLY" }, { periodEnd: "2026-12-06", daysLeft: 4 })).toBe("Weekly · ends Sunday");
+    expect(at({ period: "WEEKLY" }, { periodEnd: "2026-12-06", daysLeft: 4 })).toBe("Weekly · ends Sunday · 4 days left");
+    expect(at({ period: "WEEKLY" }, { periodEnd: "2026-12-06", daysLeft: 0 })).toBe("Weekly · ends Sunday · last day");
     expect(at({ period: "QUARTERLY" }, { daysLeft: 29 })).toBe("Quarterly · 29 days left");
     expect(at({ period: "YEARLY" }, { daysLeft: 29 })).toBe("Yearly · 29 days left");
   });

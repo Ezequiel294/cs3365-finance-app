@@ -83,8 +83,8 @@ spent on food and what my university living cost me without the two answers comp
 already file every transaction by hand and get both answers.
 
 **Independent Test**: Open a ₡14,000 supermarket purchase, set category Groceries and tag
-University, and see both on the row; then see the total for Groceries, the total for
-University, and the total for Groceries with University.
+University, and see both on the row; then check that the month's colones totals for
+Groceries and for University each grew by ₡14,000.
 
 **Acceptance Scenarios**:
 
@@ -100,11 +100,12 @@ University, and the total for Groceries with University.
    category and tag to the new ones.
 4. **Given** the transaction list, **When** any transaction is shown, **Then** its category
    (or "Needs a category" when it has none) and all its tags are visible on its row.
-5. **Given** filed transactions, **When** the user asks for totals by category, by tag, or by
-   a category and a tag together, **Then** each total is shown per currency and equals the
-   sum of the matching transactions, with transfers between own accounts left out.
-   [NEEDS CLARIFICATION: Where does this feature show totals by category, by tag, and by
-   both together, given that the dashboard (feature 04) is not built yet?]
+5. **Given** filed transactions, **When** any of them is recorded, filed, refiled, or
+   deleted, **Then** the product's total for each category and for each tag, per month and
+   per currency, equals the sum of the transactions filed there, leaving out transactions
+   that are not counted. These are the totals the dashboard shows (04-S01, 04-S03); a
+   category and a tag together is a budget that targets both (03-S02). *(Per
+   `docs/requirements-changes.md`.)*
 6. **Given** the quick-add form of 01-S03, **When** the user picks a category and tags
    before saving, **Then** the transaction is saved with them as set by hand; **When** the
    category is left on "Choose automatically", **Then** it is filed as in Story 5.
@@ -284,9 +285,10 @@ review inbox.
   none, and all its tags.
 - **FR-010**: A change of category, tags, or type MUST move the transaction's amount out of
   every total it counted in and into the ones it now belongs to, at once.
-- **FR-011**: The system MUST produce totals by category, by tag, and by a category and a tag
-  together, per currency, leaving out transfers between own accounts.
-  [NEEDS CLARIFICATION: see Story 2, scenario 5.]
+- **FR-011**: The system MUST keep a total per category and per tag, for each month and
+  each currency, that stays equal to the sum of the transactions filed there, leaving out
+  transactions that are not counted. Showing these totals belongs to the dashboard (04-S01,
+  04-S03), and the total for a category and a tag together to a budget (03-S02).
 - **FR-012**: The system MUST refuse a category or tag that does not exist or belongs to
   another user.
 

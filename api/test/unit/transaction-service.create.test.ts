@@ -99,7 +99,8 @@ describe("TransactionService.create with a category and tags (S2.6, research R3)
     const t = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1400000, currency: "CRC", localDate: "2026-11-10", categoryId: "groceries", tagIds: ["uni"] });
     expect(t).toMatchObject({ categoryId: "groceries", tagIds: ["uni"], categorizedBy: "user" });
     expect(t.userSetFields).toEqual(expect.arrayContaining(["categoryId", "tagIds"]));
-    expect(items).toHaveLength(4);
+    // TXN#, the account counter, CAT, TAG, and (003) the spending slice.
+    expect(items).toHaveLength(5);
     expect(aggs.get(USER, "2026-11", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 1400000, incomeMinor: 0, count: 1 });
     expect(aggs.get(USER, "2026-11", "TAG", "uni", "CRC").expenseMinor).toBe(1400000);
   });
@@ -160,5 +161,34 @@ describe("TransactionService.create with 'Choose automatically' (S5.1, FR-020, r
     const t = await svc.create(USER, { ...entry, merchantRaw: "Unknown shop" });
     expect(t.categoryId).toBeUndefined();
     expect(t.uncatPK).toBe(`USER#${USER}`);
+  });
+});
+
+// 003 T010: every write carries its spending slice in the same transactWrite (S1.7, S1.12).
+import { FakeAggregates as SliceAggregates } from "../helpers/fake-aggregates";
+import { globalCategories as builtIns } from "../helpers/fake-reference";
+
+describe("TransactionService.create with spending slices (003 research R3)", () => {
+  it("writes the slice in the same transactWrite and reads no budget", async () => {
+    const aggs = new SliceAggregates();
+    ref.seedGlobal(...builtIns());
+    ref.seedTags(USER, { id: "hobby", name: "Hobby", scope: "user" });
+    const noBudgets = Object.assign(Object.create(ref), {
+      listBudgets: () => { throw new Error("a transaction write read budgets"); },
+      getBudget: () => { throw new Error("a transaction write read budgets"); },
+    });
+    let writes = 0;
+    const svc = new TransactionService({
+      reference: noBudgets, catalog: ref, transactions: txns, aggregates: aggs,
+      store: { async transactWrite(i: unknown[]) { writes += 1; written = i; txns.apply(i); ref.apply(i); aggs.apply(i); } },
+      clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" },
+    });
+    await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 800000, currency: "CRC", localDate: "2026-12-01", categoryId: "entertainment", tagIds: ["hobby"] });
+    expect(writes).toBe(1);
+    const kinds = (written as Array<{ delta?: { dimension: string } }>).map((w) => w.delta?.dimension).filter(Boolean).sort();
+    expect(kinds).toEqual(["CAT", "SLICE", "TAG"]);
+    // S1.2, FR-009: 002's tag total still grows by ₡8,000 alongside the slice.
+    expect(aggs.get(USER, "2026-12", "TAG", "hobby", "CRC")).toEqual({ expenseMinor: 800000, incomeMinor: 0, count: 1 });
+    expect([...aggs.slices.values()]).toEqual([expect.objectContaining({ localDate: "2026-12-01", categoryId: "entertainment", tagIds: ["hobby"], spentMinor: 800000, count: 1 })]);
   });
 });

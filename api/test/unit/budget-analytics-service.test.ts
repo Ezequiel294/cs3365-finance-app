@@ -1,0 +1,163 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { countsAsSpending, flow } from "@shared/money";
+import type { Budget, Transaction } from "@shared/types";
+import { FixedClock } from "../../src/clock";
+import { BudgetAnalyticsService } from "../../src/services/budget-analytics-service";
+import { TransactionService } from "../../src/services/transaction-service";
+import { FakeAggregates } from "../helpers/fake-aggregates";
+import { account, budget, FakeReference, globalCategories } from "../helpers/fake-reference";
+import { FakeTransactions, transaction } from "../helpers/fake-transactions";
+import { tagsetKey } from "../../src/rollups/slice-key";
+
+const USER = "user-1";
+const OTHER = "user-2";
+let ref: FakeReference;
+let aggs: FakeAggregates;
+let analytics: BudgetAnalyticsService;
+
+beforeEach(() => {
+  ref = new FakeReference();
+  aggs = new FakeAggregates();
+  analytics = new BudgetAnalyticsService({ budgets: ref, slices: aggs });
+});
+
+const slice = (localDate: string, spentMinor: number, over: { currency?: "CRC" | "USD"; categoryId?: string; tagIds?: string[] } = {}) => ({
+  localDate,
+  currency: over.currency ?? "CRC",
+  ...(over.categoryId ? { categoryId: over.categoryId } : {}),
+  tagIds: [...(over.tagIds ?? [])].sort(),
+  tagsetKey: tagsetKey(over.tagIds ?? []),
+  spentMinor,
+  count: 1,
+});
+
+describe("BudgetAnalyticsService.progress, monthly (03-S02; research R6)", () => {
+  it("sums the matching slices of the current calendar month only", async () => {
+    ref.seedBudgets(USER, budget({ id: "uni", name: "University", tagIds: ["uni"], limitMinor: 3000000 }));
+    aggs.seedSlice(USER, slice("2026-12-01", 1000000, { tagIds: ["uni"] }));
+    aggs.seedSlice(USER, slice("2026-12-31", 400000, { tagIds: ["uni", "hobby"], categoryId: "education" }));
+    aggs.seedSlice(USER, slice("2026-11-30", 900000, { tagIds: ["uni"] }));
+    aggs.seedSlice(USER, slice("2027-01-01", 900000, { tagIds: ["uni"] }));
+    aggs.seedSlice(USER, slice("2026-12-05", 800000, { tagIds: ["hobby"] }));
+    const { budgets } = await analytics.progress(USER, "2026-12-10");
+    expect(budgets[0]).toMatchObject({ spentMinor: 1400000, limitMinor: 3000000, remainingMinor: 1600000, overByMinor: 0 });
+  });
+
+  it("counts uncategorized spending in a budget with no category, in its currency only (S1.6, S1.13)", async () => {
+    ref.seedBudgets(USER, budget({ id: "all", currency: "CRC" }));
+    aggs.seedSlice(USER, slice("2026-12-02", 500000));
+    aggs.seedSlice(USER, slice("2026-12-02", 700000, { categoryId: "groceries", tagIds: ["x"] }));
+    aggs.seedSlice(USER, slice("2026-12-02", 4000, { currency: "USD" }));
+    const { budgets } = await analytics.progress(USER, "2026-12-02");
+    expect(budgets[0].spentMinor).toBe(1200000);
+  });
+
+  it("subtracts refunds (negative slices) from spent (S1.8)", async () => {
+    ref.seedBudgets(USER, budget({ id: "all" }));
+    aggs.seedSlice(USER, slice("2026-12-02", 500000));
+    aggs.seedSlice(USER, slice("2026-12-03", -200000, { categoryId: "groceries" }));
+    expect((await analytics.progress(USER, "2026-12-03")).budgets[0].spentMinor).toBe(300000);
+  });
+
+  it("puts budgets over their limit first and counts onTrack and over (S1.3)", async () => {
+    ref.seedBudgets(USER, budget({ id: "a", name: "A", tagIds: ["a"], limitMinor: 1000 }), budget({ id: "b", name: "B", tagIds: ["b"], limitMinor: 1000 }), budget({ id: "c", name: "C", tagIds: ["c"], limitMinor: 1000 }));
+    aggs.seedSlice(USER, slice("2026-12-02", 500, { tagIds: ["a"] }));
+    aggs.seedSlice(USER, slice("2026-12-02", 1500, { tagIds: ["b"] }));
+    aggs.seedSlice(USER, slice("2026-12-02", 1000, { tagIds: ["c"] }));
+    const result = await analytics.progress(USER, "2026-12-02");
+    expect(result.budgets[0]).toMatchObject({ budget: { id: "b" }, overByMinor: 500, remainingMinor: -500 });
+    expect(result.onTrack).toBe(2);
+    expect(result.over).toBe(1);
+  });
+
+  it("gives no progress entry for a tag no budget targets (S1.2)", async () => {
+    aggs.seedSlice(USER, slice("2026-12-02", 800000, { tagIds: ["hobby"] }));
+    expect(await analytics.progress(USER, "2026-12-02")).toEqual({ budgets: [], onTrack: 0, over: 0 });
+  });
+
+  it("reads Costa Rica's month at 00:30 UTC on 1 December (still 30 November) (FR-023)", async () => {
+    ref.seedBudgets(USER, budget({ id: "all" }));
+    aggs.seedSlice(USER, slice("2026-11-30", 300000));
+    aggs.seedSlice(USER, slice("2026-12-01", 999));
+    const today = new FixedClock(new Date("2026-12-01T00:30:00Z")).today();
+    expect(today).toBe("2026-11-30");
+    expect((await analytics.progress(USER, today)).budgets[0].spentMinor).toBe(300000);
+  });
+
+  it("never reads or counts slices under another user's partition (FR-027)", async () => {
+    ref.seedBudgets(USER, budget({ id: "all" }));
+    aggs.seedSlice(OTHER, slice("2026-12-02", 500000));
+    expect((await analytics.progress(USER, "2026-12-02")).budgets[0].spentMinor).toBe(0);
+    expect(aggs.queries.every((q) => q.userId === USER)).toBe(true);
+  });
+});
+
+describe("SC-002 invariant: every budget's spent equals the sum of its matching transactions", () => {
+  let txns: FakeTransactions;
+  let service: TransactionService;
+  const budgets: Budget[] = [
+    budget({ id: "all", name: "All CRC" }),
+    budget({ id: "usd", name: "All USD", currency: "USD" }),
+    budget({ id: "uni", name: "Uni", tagIds: ["uni"] }),
+    budget({ id: "groc-uni", name: "Groceries uni", categoryIds: ["groceries"], tagIds: ["uni", "hobby"] }),
+    budget({ id: "eat", name: "Eating out", categoryIds: ["eating-out"] }),
+  ];
+
+  const expected = (b: Budget, from: string, to: string) =>
+    [...(txns.items.get(USER)?.values() ?? [])]
+      .filter((t: Transaction) => countsAsSpending(t.kind) && t.currency === b.currency && t.localDate >= from && t.localDate <= to)
+      .filter((t) => b.categoryIds.length === 0 || (t.categoryId !== undefined && b.categoryIds.includes(t.categoryId)))
+      .filter((t) => b.tagIds.length === 0 || (t.tagIds ?? []).some((x) => b.tagIds.includes(x)))
+      .reduce((n, t) => n + (flow(t.kind) === "refund" ? -t.amountMinor : t.amountMinor), 0);
+
+  async function check(label: string) {
+    const { budgets: progress } = await analytics.progress(USER, "2026-12-15");
+    for (const p of progress) expect(p.spentMinor, `${label}: ${p.budget.id}`).toBe(expected(p.budget, "2026-12-01", "2026-12-31"));
+  }
+
+  beforeEach(() => {
+    txns = new FakeTransactions();
+    ref.seed(USER, account({ id: "acc-1", currency: "CRC" }));
+    ref.seedGlobal(...globalCategories());
+    ref.seedTags(USER, { id: "uni", name: "University", scope: "user" }, { id: "hobby", name: "Hobby", scope: "user" });
+    ref.seedBudgets(USER, ...budgets);
+    let n = 0;
+    service = new TransactionService({
+      reference: ref, catalog: ref, transactions: txns, aggregates: aggs, clock: { now: () => new Date("2026-12-15T18:00:00Z"), today: () => "2026-12-15" }, sleep: async () => {},
+      newId: () => `t${++n}`,
+      store: { async transactWrite(items: unknown[]) { txns.apply(items); ref.apply(items); aggs.apply(items); } },
+    });
+  });
+
+  it("holds after create, save, update, merge, delete, fileWaiting, and a budget edit", async () => {
+    const a = await service.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1400000, currency: "CRC", localDate: "2026-12-02", categoryId: "groceries", tagIds: ["uni"] });
+    await service.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 4000, currency: "USD", localDate: "2026-12-03", tagIds: ["uni"] });
+    await service.create(USER, { accountId: "acc-1", direction: "in", amountMinor: 200000, currency: "CRC", localDate: "2026-12-04" });
+    await check("create");
+    await service.saveParsed(USER, { accountId: "acc-1", localDate: "2026-12-05", direction: "out", kind: "purchase", currency: "CRC", amountMinor: 800000, merchantRaw: "AUTOMERCADO ESCAZU", source: "csv", sourceRef: "fp-1" });
+    await service.saveParsed(USER, { accountId: "acc-1", localDate: "2026-12-06", direction: "in", kind: "refund", currency: "CRC", amountMinor: 100000, merchantRaw: "AUTOMERCADO ESCAZU", source: "csv", sourceRef: "fp-2", categoryId: "groceries", tagIds: ["hobby"] });
+    await check("save");
+    await service.update(USER, a.id, { categoryId: "eating-out", tagIds: ["hobby"] }, "user");
+    await check("update category and tags");
+    await service.update(USER, a.id, { kind: "transfer" }, "user");
+    await check("update kind to excluded");
+    await service.update(USER, a.id, { kind: "purchase" }, "user");
+    await check("update kind back");
+    txns.seed(USER, transaction({ id: "k", localDate: "2026-12-07", amountMinor: 300000, categoryId: "groceries", tagIds: ["uni"], version: 1 }), transaction({ id: "d", localDate: "2026-12-07", amountMinor: 300000, version: 1 }));
+    aggs.apply(aggs.addItems(USER, (await import("../../src/rollups/rollup-planner")).RollupPlanner.plan(undefined, [(await txns.get(USER, "k"))!, (await txns.get(USER, "d"))!])));
+    await check("seeded pair");
+    await service.merge(USER, "k", "d", { keep: 1, drop: 1 });
+    await check("merge");
+    const current = (await txns.get(USER, a.id))!;
+    await service.delete(USER, a.id, current.version);
+    await check("delete");
+    const waiting = transaction({ id: "w", localDate: "2026-12-08", amountMinor: 500000, merchantRaw: "SODA LA U", merchantKey: "soda la u", tagIds: [], uncatPK: `USER#${USER}`, uncatSK: "2026-12-08#w" });
+    txns.seed(USER, waiting);
+    aggs.apply(aggs.addItems(USER, (await import("../../src/rollups/rollup-planner")).RollupPlanner.plan(undefined, waiting)));
+    await service.fileWaiting(USER, { merchantKey: "soda la u", categoryId: "eating-out", tagIds: ["uni"], updatedAt: "2026-12-15T18:00:00.000Z" });
+    await check("fileWaiting");
+    const edited = (await ref.getBudget(USER, "uni"))!;
+    await ref.updateBudget(USER, { ...edited, tagIds: ["hobby"], version: 2 }, 1);
+    await check("budget edit");
+  });
+});

@@ -19,6 +19,8 @@ import { TransactionQueryService } from './services/transaction-query-service';
 import { CatalogService } from './services/catalog-service';
 import { AggregateRepository } from './repositories/aggregate-repository';
 import { RuleService } from './services/rule-service';
+import { BudgetService } from './services/budget-service';
+import { BudgetAnalyticsService } from './services/budget-analytics-service';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -61,7 +63,15 @@ export class ServiceFactory {
   }
 
   aggregateRepository(): AggregateRepository {
-    return this.once('aggregateRepository', () => new AggregateRepository(this.config.aggregatesTable));
+    return this.once('aggregateRepository', () => new AggregateRepository(this.config.aggregatesTable, this.store()));
+  }
+
+  budgetService(): BudgetService {
+    return this.once('budgetService', () => new BudgetService({ budgets: this.referenceRepository(), catalog: this.referenceRepository(), clock: this.clock }));
+  }
+
+  budgetAnalyticsService(): BudgetAnalyticsService {
+    return this.once('budgetAnalyticsService', () => new BudgetAnalyticsService({ budgets: this.referenceRepository(), slices: this.aggregateRepository() }));
   }
 
   transactionRepository(): TransactionRepository {

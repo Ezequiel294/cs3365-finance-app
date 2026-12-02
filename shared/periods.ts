@@ -1,0 +1,41 @@
+import type { BudgetPeriod } from "./types";
+
+/** The part of a budget its period depends on. */
+export interface PeriodSpec {
+  period: BudgetPeriod;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function parse(date: string): Date {
+  const [y, m, d] = date.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+function format(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+/** Days from `from` to `to`, both yyyy-mm-dd. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((parse(to).getTime() - parse(from).getTime()) / DAY_MS);
+}
+
+/**
+ * Pure date arithmetic on yyyy-mm-dd Costa Rica dates (003 research R5), used by the API to
+ * count budgets and by the pages to label them. 03-S02 needs calendar months only.
+ */
+export const PeriodCalculator = {
+  periodStart(date: string, _budget: PeriodSpec): string {
+    return `${date.slice(0, 7)}-01`;
+  },
+
+  periodEnd(date: string, budget: PeriodSpec): string {
+    const start = parse(PeriodCalculator.periodStart(date, budget));
+    return format(new Date(Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 0)));
+  },
+
+  daysInPeriod(date: string, budget: PeriodSpec): number {
+    return daysBetween(PeriodCalculator.periodStart(date, budget), PeriodCalculator.periodEnd(date, budget)) + 1;
+  },
+};

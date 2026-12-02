@@ -85,8 +85,26 @@ describe("TransactionService.delete with rollups (research R7)", () => {
     const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
     txns.seed(USER, transaction({ id: "a", accountId: "acc-1", version: 1, categoryId: "groceries", categorizedBy: "user", tagIds: ["uni"] }));
     await svc.delete(USER, "a", 1);
-    expect(items).toHaveLength(4);
+    // TXN#, the account counter, CAT and TAG, and (003) the spending slice.
+    expect(items).toHaveLength(5);
     expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 0, incomeMinor: 0, count: 0 });
     expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(0);
+  });
+});
+
+// 003 T010: a delete subtracts the spending slice in the same write (S1.7).
+describe("TransactionService.delete with spending slices (003 research R3)", () => {
+  it("subtracts the transaction's slice in the same transactWrite", async () => {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
+    const aggs = new FakeAggregates();
+    let writes = 0;
+    const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { writes += 1; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    const t = transaction({ id: "s", accountId: "acc-1", version: 1, tagIds: ["uni"] });
+    txns.seed(USER, t);
+    aggs.apply(aggs.addItems(USER, RollupPlanner.plan(undefined, t)));
+    await svc.delete(USER, "s", 1);
+    expect(writes).toBe(1);
+    expect([...aggs.slices.values()].map((s) => [s.spentMinor, s.count])).toEqual([[0, 0]]);
   });
 });

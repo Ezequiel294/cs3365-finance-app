@@ -25,4 +25,11 @@ export const Keys = {
   rulePrefix: 'RULE#',
   /** A category or tag rollup of one month in one currency (research R1). */
   month: (month: string, dimension: 'CAT' | 'TAG', id: string, currency: string) => `MONTH#${month}#${dimension}#${id}#${currency}`,
+  /** The spending of one day, currency, category (`-` for none), and tag set (003 research R3). */
+  slice: (localDate: string, currency: string, categoryId: string | undefined, tagsetKey: string) => `SLICE#${localDate}#${currency}#${categoryId ?? '-'}#${tagsetKey}`,
+  /** The bounds of a `between` query over the slices dated `from` to `to`. */
+  sliceRange: (from: string, to: string) => [`SLICE#${from}`, `SLICE#${to}#~`] as const,
+  /** A budget (003 data-model.md Budget). */
+  budget: (id: string) => `BUDGET#${id}`,
+  budgetPrefix: 'BUDGET#',
 };

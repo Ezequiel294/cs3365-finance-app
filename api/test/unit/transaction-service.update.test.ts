@@ -77,7 +77,8 @@ describe("TransactionService.update (02-S02, research R5)", () => {
   it("writes the transaction and its netted rollup deltas in one transactWrite", async () => {
     await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni"] }, "user");
     expect(writes).toHaveLength(1);
-    expect(writes[0]).toHaveLength(3);
+    // TXN#, CAT, TAG, and (003) the old slice out and the new slice in.
+    expect(writes[0]).toHaveLength(5);
   });
 
   it("refuses to remove a category once set (S2.8)", async () => {
@@ -178,3 +179,15 @@ describe("TransactionService.update offerRule and merchantKey (02-S05, FR-016)",
     expect((await txns.get(USER, saved.transactionId))!.merchantKey).toBe("tef a 987654321");
   });
 });
+
+// 003 T010: an edit moves the spending slice in the same write (S1.7).
+describe("TransactionService.update with spending slices (003 research R3)", () => {
+  it("moves the amount from the old slice to the new one in one transactWrite", async () => {
+    txns.seed(USER, transaction({ id: "t", localDate: "2026-11-10", amountMinor: 1400000, categoryId: "groceries", tagIds: ["uni"] }));
+    aggs.apply(aggs.addItems(USER, RollupPlannerForSlices.plan(undefined, (await txns.get(USER, "t"))!)));
+    await service.update(USER, "t", { categoryId: "eating-out", tagIds: [] }, "user");
+    const spent = [...aggs.slices.values()].map((s) => [s.categoryId, s.tagIds.join(","), s.spentMinor]);
+    expect(spent).toEqual([["groceries", "uni", 0], ["eating-out", "", 1400000]]);
+  });
+});
+import { RollupPlanner as RollupPlannerForSlices } from "../../src/rollups/rollup-planner";

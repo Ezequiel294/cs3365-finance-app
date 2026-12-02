@@ -4,7 +4,7 @@ import { Categorizer } from "../categorize/categorizer";
 import { Normalizer } from "../categorize/normalizer";
 import { RuleSet } from "../categorize/rule-set";
 import type { Clock } from "../clock";
-import { RollupPlanner } from "../rollups/rollup-planner";
+import { deltaKey, RollupPlanner } from "../rollups/rollup-planner";
 import type { TransactItem } from "../repositories/dynamo-store";
 import { AlreadyClaimedError } from "../services/transaction-service";
 import { INTERRUPTED_REASON } from "../services/import-service";
@@ -66,7 +66,7 @@ function categorize(p: ParsedTransaction, ruleSet: RuleSet): void {
 function rollupKeys(p: ParsedTransaction, existing?: Transaction): string[] {
   const own = { ...p, id: "", tagIds: p.tagIds ?? [] } as unknown as Transaction;
   const deltas = [...RollupPlanner.plan(undefined, own), ...(existing ? RollupPlanner.plan(undefined, existing) : [])];
-  return [...new Set(deltas.map((d) => `${d.month}#${d.dimension}#${d.dimensionId}#${d.currency}`))].sort();
+  return [...new Set(deltas.map(deltaKey))].sort();
 }
 
 /** DynamoDB's limit on the items of one TransactWriteItems; each row brings 2 (research R8). */

@@ -31,8 +31,9 @@ const symbol: Record<Currency, string> = { CRC: "₡", USD: "$" };
  * Every amount goes through here (class diagram 2b Money). `cents` is integer minor units;
  * CRC shows no decimals, USD two. A negative uses a real minus sign; `signed` adds "+".
  */
-export function formatMoney(cents: number, currency: Currency, options: { signed?: boolean } = {}): string {
-  const digits = fractionDigits[currency];
+export function formatMoney(cents: number, currency: Currency, options: { signed?: boolean; dropZeroCents?: boolean } = {}): string {
+  // dropZeroCents: "$300" rather than "$300.00" when the amount is whole (budget figures).
+  const digits = options.dropZeroCents && cents % 100 === 0 ? 0 : fractionDigits[currency];
   const whole = Math.abs(cents) / 100;
   const number = new Intl.NumberFormat("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(whole);
   const body = `${symbol[currency]}${number}`;

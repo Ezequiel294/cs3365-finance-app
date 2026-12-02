@@ -150,3 +150,52 @@ export interface Rule {
   kind?: TransactionKind;
   updatedAt: string;
 }
+
+/** How long a budget's period is (003 data-model.md "Enumerations"); more arrive with 03-S10. */
+export type BudgetPeriod = 'MONTHLY';
+
+/** A limit in one currency over categories and/or tags (003 data-model.md Budget). */
+export interface Budget {
+  id: string;
+  name: string;
+  currency: Currency;
+  /** In `currency`'s minor units, at least 1. */
+  limitMinor: number;
+  period: BudgetPeriod;
+  /** Empty: any category, uncategorized spending included. */
+  categoryIds: string[];
+  /** Empty: no tag condition; otherwise any of them. */
+  tagIds: string[];
+  createdAt: string;
+  version: number;
+}
+
+/** One budget's figures for its current period (003 research R6), derived at each read. */
+export interface BudgetProgress {
+  budget: Budget;
+  spentMinor: number;
+  limitMinor: number;
+  remainingMinor: number;
+  overByMinor: number;
+}
+
+/** What the Budgets page reads: every budget's progress and the header counts. */
+export interface BudgetOverview {
+  budgets: BudgetProgress[];
+  onTrack: number;
+  over: number;
+}
+
+/** The spending of one day, currency, category, and tag set (003 data-model.md SpendingSlice). */
+export interface SpendingSlice {
+  localDate: string;
+  currency: Currency;
+  /** Absent for uncategorized spending. */
+  categoryId?: string;
+  /** Sorted. */
+  tagIds: string[];
+  tagsetKey?: string;
+  /** Expenses minus refunds; may be below zero. */
+  spentMinor: number;
+  count: number;
+}

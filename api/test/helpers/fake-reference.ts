@@ -1,4 +1,4 @@
-import type { Account, Category, Rule, Tag } from '@shared/types';
+import type { Account, Budget, Category, Rule, Tag } from '@shared/types';
 import { ConflictError } from '../../src/errors';
 import type { ReferenceStore } from '../../src/repositories/reference-repository';
 
@@ -9,6 +9,48 @@ export class FakeReference implements ReferenceStore {
   readonly categories = new Map<string, Map<string, Category>>();
   readonly tags = new Map<string, Map<string, Tag>>();
   readonly rules = new Map<string, Map<string, Rule>>();
+  /** Budgets by user (003 data-model.md Budget). */
+  readonly budgets = new Map<string, Map<string, Budget>>();
+  /** Every budget write, to check that only BUDGET# items change (003 FR-025). */
+  readonly budgetWrites: string[] = [];
+
+  /** As ReferenceRepository: nameKey is stored but never returned. */
+  private budgetOut(b: Budget): Budget {
+    const { nameKey: _nameKey, ...rest } = structuredClone(b) as Budget & { nameKey?: string };
+    return rest;
+  }
+
+  async listBudgets(userId: string) {
+    return [...this.part(this.budgets, userId).values()].map((b) => this.budgetOut(b));
+  }
+
+  async getBudget(userId: string, id: string) {
+    const b = this.part(this.budgets, userId).get(id);
+    return b ? this.budgetOut(b) : undefined;
+  }
+
+  /** The stored item, nameKey included. */
+  storedBudget(userId: string, id: string) {
+    return this.part(this.budgets, userId).get(id) as (Budget & { nameKey?: string }) | undefined;
+  }
+
+  async putBudget(userId: string, budget: Budget) {
+    if (this.part(this.budgets, userId).has(budget.id)) throw new ConflictError();
+    this.budgetWrites.push(`put ${budget.id}`);
+    this.part(this.budgets, userId).set(budget.id, { ...structuredClone(budget), nameKey: budget.name.trim().toLocaleLowerCase('es') } as Budget);
+  }
+
+  async updateBudget(userId: string, budget: Budget, expectedVersion: number) {
+    const current = this.part(this.budgets, userId).get(budget.id);
+    if (!current || current.version !== expectedVersion) throw new ConflictError();
+    this.budgetWrites.push(`update ${budget.id}`);
+    this.part(this.budgets, userId).set(budget.id, { ...structuredClone(budget), nameKey: budget.name.trim().toLocaleLowerCase('es') } as Budget);
+  }
+
+  seedBudgets(userId: string, ...budgets: Budget[]) {
+    for (const b of budgets) this.part(this.budgets, userId).set(b.id, structuredClone(b));
+  }
+
   /** How many times listRules ran (one query per import, research R3). */
   listRulesCalls = 0;
 
@@ -141,4 +183,20 @@ export function globalCategories(): Category[] {
     ['gifts-donations', 'Gifts and donations'], ['bank-fees', 'Bank fees'], ['income-interest', 'Income and interest'], ['other', 'Other'],
   ];
   return list.map(([id, name]) => ({ id, name, scope: 'global' }));
+}
+
+/** A monthly budget in colones with no filters, version 1 (003 data-model.md Budget). */
+export function budget(overrides: Partial<Budget> = {}): Budget {
+  return {
+    id: 'b-1',
+    name: 'Everything',
+    currency: 'CRC',
+    limitMinor: 10000000,
+    period: 'MONTHLY',
+    categoryIds: [],
+    tagIds: [],
+    createdAt: '2026-12-01T18:00:00.000Z',
+    version: 1,
+    ...overrides,
+  } as Budget;
 }

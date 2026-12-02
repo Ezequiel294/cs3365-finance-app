@@ -7,6 +7,7 @@ export async function ReviewNavSlot({ signOutAction }: { signOutAction: () => Pr
   const primary: NavItem[] = [
     { label: "Transactions", href: "/transactions" },
     { label: "Review", href: "/review", badge: review.count || undefined },
+    { label: "Budgets", href: "/budgets" },
   ];
   const more: NavItem[] = [
     { label: "Accounts", href: "/accounts" },

@@ -32,3 +32,63 @@ What it shows: feature 002 is done, so 003 starts from a working app (T007).
   `infra`).
 - The stacks are deployed in `us-east-2`: `FinanceAppP3Data`, `FinanceAppP3Api`, and
   `FinanceAppP3Web` are `UPDATE_COMPLETE` (last updated 2026-12-02 by 002's polish phase).
+
+## Phase 3: US1 (03-S02) Set a separate limit for each spending area
+
+What it shows: monthly budgets in one currency over categories and/or tags, counted from the
+spending slices that every transaction write now keeps, all on one Budgets page.
+
+Tests (written first and confirmed failing: 16 files failed, every new module was missing and
+5 extended transaction-service tests found no slice in the write): `budget.test.ts` (name,
+limit, currency, `MONTHLY`, repeated ids, `BudgetChanges` refusing `currency` with its own
+message), `periods.test.ts` (months of 28 to 31 days, leap February),
+`rollup-planner.slices.test.ts`, the five `transaction-service.*` extensions (the slice in the
+same write, no budget read, the worst-case merge within 68 items, `fileWaiting` chunks within
+100 items), `budget-matcher.test.ts`, `budget-service.test.ts`,
+`budget-analytics-service.test.ts` (with the SC-002 invariant after create, `saveParsed`,
+category, tag and kind edits, merge, delete, `fileWaiting`, and a budget edit),
+`budgets-router.test.ts`, `analytics-router.test.ts`, `backfill-slices.test.ts`,
+`budget-labels.test.ts`, and `budget-form.test.ts`. Four 002 tests that counted the items of
+one write now count the slice too (`RollupPlanner.plan` returns it, T021), and
+`process-csv-rollups.test.ts`'s fake store keys slices by their own SK.
+`npx vitest run`: 81 files, 516 tests, all pass. `npm run typecheck` clean (after
+`npx next typegen` for the new route).
+
+Deploy: `~/tmp/p003/deploy.sh us1` (`cdk synth --quiet`, a check that no template contains
+`AWS::SSM::Parameter`, then `cdk deploy --all --require-approval never`). Data unchanged,
+`FinanceAppP3Api` and `FinanceAppP3Web` `UPDATE_COMPLETE` (114 s).
+
+Backfill (quickstart.md §2, revised): run with `--user` for the synthetic user only, because
+real users' data must not be read here:
+`<aws-env> npx tsx api/scripts/backfill-slices.ts --transactions-table FinanceAppP3Data-Transactions098C5767-6IMDLX8AVSI5 --aggregates-table FinanceAppP3Data-AggregatesDCEBC1D6-1CP28VEMO6UMP --user synthetic-p3-003a`
+→ "read 6 items, 5 spending transactions, put 5 slices"; every budget's spent was the same
+before and after (the slices were already written by the deployed code). **The full backfill
+(without `--user`) still needs the owner**, for the transactions 001 and 002 recorded before
+this deployment.
+
+Verified on the deployed API (`~/tmp/p003/verify-us1.mjs`, `ApiFn` invoked with
+`synthetic-p3-003a` and `synthetic-p3-003b`), 17 of 17 checks pass:
+
+| Scenario | Request | Result |
+|---|---|---|
+| S1.11 | `GET /api/analytics/budgets`, new user | `200 {budgets: [], onTrack: 0, over: 0}` ✅ |
+| S1.12 | `POST /api/transactions` ₡14,000 tagged University | `201`, the same fields as before 003, no budget field ✅ |
+| S1.4, SC-004 | `POST /api/budgets` "University" ₡30,000 monthly on University, then `GET` | `201`; the card already shows ₡14,000 spent. `ApiFn` time 29 ms + 18 ms (2.0 s end to end through the AWS CLI's `lambda invoke`, which adds about 1 s per call) ✅ |
+| S1.1 | Budget "Hobby" on Hobby, then a ₡8,000 purchase tagged Hobby | Hobby ₡8,000, University still ₡14,000 ✅ |
+| S1.6 | Budget "Everything", no category and no tag, after a ₡5,000 uncategorized purchase | ₡27,000 (all CRC spending, uncategorized included) ✅ |
+| S1.15 | `POST` name `" university "` | `409`, `fields.name` "You already have a budget called University." ✅ |
+| S1.9 | Name `"  "`, limit 0 | `400`, `fields.name` and `fields.limitMinor` ✅ |
+| S1.10 | `PATCH` name "Uni", limit ₡25,000, version 1 | `200`, version 2, spent unchanged ₡14,000 ✅ |
+| FR-006 | `PATCH {currency: "USD"}` | `400`, `fields.currency` "A budget's currency can't be changed." ✅ |
+| S1.10 | `PATCH` with version 1 again | `409` "This budget changed since you opened it. Reload and try again." ✅ |
+| S1.13 | A $40 purchase and ₡9,000 income, both tagged University | Uni still ₡14,000 ✅ |
+| S1.8 | ₡1,000 money in tagged University, type changed to refund | Uni ₡13,000 ✅ |
+| S1.3 | Hobby's limit lowered to ₡5,000 | Hobby first with ₡3,000 over; header `onTrack` 2, `over` 1 ✅ |
+| SC-006 | A second user with one USD account and nothing configured: one $25 purchase, then an all-spending budget | `201`; it shows $25 spent; that user sees only their own budget (FR-027) ✅ |
+
+`https://d1e1bv50ijakn8.cloudfront.net/budgets` without a session answers `307` to
+`/sign-in`, as every signed-in page.
+
+Needs a person (Cognito sign-in): the Budgets page in a browser (cards, the "New budget"
+dialog with the currency preselected, the empty state, the Budgets link after Review), and
+SC-005, the time from opening the form to seeing the card (under 1 minute).

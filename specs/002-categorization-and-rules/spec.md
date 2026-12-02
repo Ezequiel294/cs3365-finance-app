@@ -385,9 +385,9 @@ review inbox.
   transaction from that merchant and choosing "Always" again, which replaces the rule.
   Rules cannot be listed, switched off, or deleted in this feature.
 - Changing a transaction's type is part of this feature because the 02-S05 sequence diagram
-  makes it part of a correction and 001 relies on it for Banco Nacional transfers. This
-  extends the "Correcting a transaction" row of `docs/requirements-changes.md`, which names
-  only category and tags, and is recorded there.
+  makes it part of a correction and 001 relies on it for Banco Nacional transfers. The
+  "Correcting a transaction" row of `docs/requirements-changes.md` names category, tags, and
+  type as the fields this feature makes editable.
 - Transactions that are not counted (transfers between own accounts and credit card
   payments) are kept out of the review list (Story 3, scenario 6): they count as neither
   spending nor income, and the BAC sample alone holds 58 transfers. The design sends every

@@ -376,6 +376,17 @@ while every transaction, category, tag, and other budget stays as it was.
 - Days left and the even-pace mark (FR-015) and the details view (FR-016) come from the
   design's Budgets page (`docs/requirements-changes.md`, "Presentation") and the 1-pager's
   "Transparency of derivation" requirement for progress.
+- FR-016 is the part of "Transparency of derivation" this feature meets: the details view
+  traces a budget's percentage to the days its money went. Opening the transactions behind a
+  budget is 04-S04 ("See the transactions behind any figure"), which stays in
+  `docs/backlog.md` (rank 5).
+- A custom range that has ended or not yet started (US3 scenario 8, FR-022) follows from the
+  custom date range of `docs/requirements-changes.md` ("Budget periods"): unlike the other
+  periods, it has no current period once today is outside it, so it states which side of
+  the range today is on.
+- Refusing the deletion of a budget changed since it was opened (US4 scenario 3, FR-026) is
+  not in the backlog item for 03-S15. It follows the same rule as editing a budget (03-S10
+  sequence: "409, reload the budget") and as deleting a transaction (01-S10).
 - The budgets strip on the dashboard is part of 04-S01; it uses the same figures (FR-012 to
   FR-014).
 - The 1-pager's non-functional requirements on warning timeliness and restraint, safe-to-spend

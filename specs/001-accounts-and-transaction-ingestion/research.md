@@ -55,6 +55,22 @@ and the design disagree. Format: decision, rationale, alternatives considered.
   matched against the remaining transactions, or saved as new when none is left.
   Manual entries take part as a source (`manual`), so a typed purchase followed by its alert
   is proposed, never merged automatically.
+- **Merged fields** (FR-029, "the richer value of each field"). The kept transaction is the
+  existing one for an exact match and `keepId` for a pair the user merges. Its fields become:
+  - `accountId`, `currency`, `amountMinor`, `direction`: equal on both sides by the match rule.
+  - `localDate`, `createdAt`, `id`: the kept transaction's. For a near pair the user chooses
+    which date stays by choosing which transaction to keep.
+  - `occurredAt`: the side that has one (only alerts carry a time).
+  - `merchantRaw`: the kept transaction's when `merchantRaw` is in its `userSetFields`, or the
+    other's when it is in theirs; otherwise the alert's, which is not cut short (BN statements
+    cut it at 30 characters); otherwise the longer non-empty value.
+  - `statementRef`: the statement row's; otherwise the side that has one.
+  - `kind`: the statement row's, because it is resolved with the holder's IBANs
+    (`bank-formats.md` §4); otherwise the kept transaction's.
+  - `sources`, `sourceRefs`, `userSetFields`, `declinedDuplicateIds`: the union of both.
+  - `possibleDuplicateOf`, `reviewPK`, `reviewSK`: cleared.
+  The dropped transaction is deleted in the same write, and its account's `transactionCount`
+  is decremented (research R6).
 - **Rationale**: Spec FR-027 to FR-030 and Clarification 1 (3 days). The class diagram's
   "date window of the same day" and the 01-S04 sequence's "different amount" contradict each
   other and the 1-pager; both are corrected in this pull request.

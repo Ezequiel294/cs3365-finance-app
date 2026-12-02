@@ -10,7 +10,7 @@
 
 ## Scope
 
-This feature lets a user file each transaction under one category and any number of tags,
+This feature lets a user file each transaction under one category and up to 20 tags,
 has transactions from known merchants filed automatically, sends everything else to the
 review inbox, and turns a correction into a remembered rule for that merchant. It also
 provides the list of categories and tags every picker in the product reads, and the
@@ -18,8 +18,9 @@ Settings page where the user adds their own.
 
 Where 1-pager 02 and `docs/requirements-changes.md` disagree, the latter wins:
 
-- A transaction has **one category and any number of tags**. The 1-pager's "spending group"
-  (at most one per transaction) is a tag, so a purchase can belong to more than one area.
+- A transaction has **one category and any number of tags** (up to 20). The 1-pager's
+  "spending group" (at most one per transaction) is a tag, so a purchase can belong to more
+  than one area.
 - There is **no prompt at the time of a charge** (02-S01 removed). A transaction that no
   rule files waits in the review inbox instead, which is where it is "filed later".
 - Sixteen **built-in categories** exist for everyone; the user adds their own categories and
@@ -197,16 +198,21 @@ another Spotify charge and see it filed as Subscriptions without entering the re
    recorded from then on, and those still waiting uncategorized (scenario 9), are filed by
    the rule. *(Replaces "or also to past ones" for filed transactions, per
    `docs/requirements-changes.md`.)*
-8. **Given** two merchant texts that differ only in store number, digits, letter case,
-   punctuation, or padding (for example "AUTOMERCADO ESCAZU 042" and "Automercado Escazu
-   17"), **When** a rule is saved from one, **Then** it also covers the other; **and given**
-   a branch of the same store elsewhere ("AUTOMERCADO CURRIDABAT 11"), **Then** the rule does
-   not cover it, and that branch waits for its own decision.
+8. **Given** two merchant texts that differ only in store number (a run of up to 5 digits),
+   letter case, punctuation, or padding (for example "AUTOMERCADO ESCAZU 042" and
+   "Automercado Escazu 17"), **When** a rule is saved from one, **Then** it also covers the
+   other; **and given** a branch of the same store elsewhere ("AUTOMERCADO CURRIDABAT 11"),
+   or a bank transfer to a different account ("TEF A : 987654321" and "TEF A : 123456781"),
+   **Then** the rule does not cover it, and it waits for its own decision.
 9. **Given** four other transactions from "Automercado" waiting uncategorized in the review
    inbox, **When** the user files one as Groceries and chooses "Always", **Then** the four are
    filed by the new rule at once, leave the inbox, the counts go down by five in all, and
    the confirmation says "Filed 4 more from Automercado". *(The count is what remains of
    "applying a correction to past transactions reports how many were changed".)*
+10. **Given** a money-out transaction, **When** the user opens its type, **Then** the choices
+    are Purchase, SINPE sent, Bank transfer sent, Between my own accounts, and Credit card
+    payment; **and given** a money-in transaction, **Then** they are Income, SINPE received,
+    Refund, and Between my own accounts. The direction itself cannot be changed.
 
 ---
 
@@ -292,12 +298,13 @@ review inbox.
 
 **Filing (02-S02)**
 
-- **FR-006**: A transaction MUST have at most one category and any number of tags, set
+- **FR-006**: A transaction MUST have at most one category and up to 20 tags, set
   independently; either MAY be set without the other.
 - **FR-007**: Users MUST be able to set and change a transaction's category, tags, and type
   from its detail view, which becomes the edit view for these three fields. Once set, a
-  category MAY be changed but not removed; tags MAY be removed down to none. Amount, date,
-  account, and description stay read-only, as in 001.
+  category MAY be changed but not removed; tags MAY be removed down to none. The type MUST
+  be one of the types of the transaction's direction (Story 4, scenario 10). Amount, date,
+  account, direction, and description stay read-only, as in 001.
 - **FR-008**: Users MUST be able to choose a category and tags when entering a transaction by
   hand; the category defaults to "Choose automatically".
 - **FR-009**: Every transaction row MUST show its category, or "Needs a category" when it has
@@ -333,9 +340,10 @@ review inbox.
   it is saved, to the transactions from that merchant still waiting uncategorized in the
   review inbox, reporting how many of those it filed. Transactions that already have a
   category MUST keep it.
-- **FR-019**: Two merchant texts that differ only in letter case, digits, store numbers,
-  punctuation, or padding MUST be treated as the same merchant. Any other difference,
-  including a branch's place name, MUST make them different merchants.
+- **FR-019**: Two merchant texts that differ only in letter case, punctuation, padding, or
+  store numbers (runs of up to 5 digits) MUST be treated as the same merchant. Any other
+  difference, including a branch's place name or a run of 6 or more digits such as an
+  account or phone number, MUST make them different merchants.
 
 **Automatic categorization (02-S03)**
 
@@ -364,15 +372,16 @@ review inbox.
 - **Category**: A name a transaction is filed under. Built in (shared by everyone,
   read-only) or the user's own. A transaction has at most one.
 - **Tag**: A name for an area of spending that cuts across categories (for example
-  University). Always the user's own. A transaction has any number.
+  University). Always the user's own. A transaction has up to 20.
 - **Rule**: What the user decided for one merchant: a category, tags, and optionally a type.
   At most one per merchant per user, and always the user's own.
 - **Transaction (extended)**: Gains a category, tags, how it was filed (by the user, by the
   user's rule, or not yet), and whether it waits for review. Its type
   can now be changed by the user.
 - **Merchant**: The normalized form of a transaction's merchant text that rules are keyed by,
-  so case, digit, punctuation, and padding differences of one merchant match the same rule.
-  Each branch of a chain whose text names a place is its own merchant.
+  so case, punctuation, padding, and store-number differences of one merchant match the same
+  rule. Each branch of a chain whose text names a place is its own merchant, and each account
+  or phone number named in a transfer is its own counterparty.
 
 ## Success Criteria *(mandatory)*
 
@@ -433,6 +442,14 @@ review inbox.
   changed afterwards", and a filed transaction that became uncategorized again would
   re-enter the review inbox for a decision the user has already made. A wrong category is
   fixed by choosing the right one, or "Other".
+- Three limits come from planning and are recorded in `docs/requirements-changes.md`:
+  - Store numbers are runs of up to 5 digits (FR-019). Ignoring every digit, as Clarification
+    2 put it, would make every BAC bank transfer (`TEF A : <account>`) one merchant, so a
+    rule for a payment to one person would file payments to everyone.
+  - A transaction has at most 20 tags (FR-006): each tag adds totals that must be written
+    together with the transaction.
+  - The type is limited to the transaction's direction (FR-007), because the direction
+    cannot be edited.
 - Renaming and archiving categories and tags stay in the backlog with 02-S04, as the class
   diagram states.
 - The week-start setting that the design places on the Settings page serves weekly budgets

@@ -23,10 +23,9 @@ Where 1-pager 04 and `docs/requirements-changes.md` disagree, the latter wins:
   current one is empty; last month is one step back (04-S01's "last month").
 - A **"spending group" is a tag** (04-S03): the second breakdown is by tag, and a
   transaction with two tags counts in both.
-- **Totals are kept per currency.** No figure on these pages adds colones to dollars
-  without saying so. [NEEDS CLARIFICATION: how the pages show a user who spends in both
-  colones and dollars — one currency at a time with a switch, both side by side, or one
-  combined estimate in dollars at the latest reference rate?]
+- **Totals are kept per currency.** The pages show one currency at a time, colones or
+  dollars, and never add one to the other or convert either. A user with transactions in
+  both switches between them; a user with one currency never sees the switch.
 - **Every page is specified**: the order of its sections, its headline figures, which chart
   answers which question, its empty and error states, and its wording.
 
@@ -59,10 +58,10 @@ actions.
 
 **Acceptance Scenarios**:
 
-1. **Given** the current month has spending or income, **When** the user opens the dashboard
-   without choosing a month, **Then** it opens on the current month.
-2. **Given** the current month has no spending and no income but an earlier month of the
-   last twelve has, **When** the user opens the dashboard without choosing a month, **Then**
+1. **Given** the current month has spending or income in the currency shown, **When** the
+   user opens the dashboard without choosing a month, **Then** it opens on the current month.
+2. **Given** the current month has no spending and no income in the currency shown but an
+   earlier month of the last twelve has, **When** the user opens the dashboard without choosing a month, **Then**
    it opens on the latest month that has. *(Replaces "last month" as the opening view, per
    `docs/requirements-changes.md`, "Dashboard month".)*
 3. **Given** the dashboard shows a month, **When** the user steps back or forward with the
@@ -93,8 +92,25 @@ actions.
 10. **Given** the page cannot load its figures, **When** the user opens it, **Then** it says
     the figures could not be loaded and offers to try again, without showing a partial or
     zeroed figure as if it were true.
-11. **Given** any dashboard, **When** it is shown, **Then** a footnote says that transfers
-    between the user's own accounts and card payments are not counted.
+11. **Given** any dashboard, **When** it is shown, **Then** a footnote names the currency
+    shown and says that transfers between the user's own accounts and card payments are not
+    counted: "All amounts in colones. Transfers between your own accounts and card payments
+    are not counted."
+12. **Given** every transaction of the user is in one currency, **When** the dashboard opens,
+    **Then** every figure is in that currency and no currency switch is shown.
+13. **Given** the user has spending or income in both colones and dollars in the last twelve
+    months, **When** the dashboard opens without a chosen currency, **Then** it shows the
+    currency all the user's accounts share, or colones when their accounts are in both, with
+    a switch "Colones | Dollars"; **and when** the user switches, **Then** every figure on
+    the page (headline figures, breakdown, Budgets section, Last 6 months) changes to the
+    other currency, and the currency appears in the page address with the month.
+14. **Given** the month shown has transactions in the currency not shown, **When** the page is
+    shown, **Then** it says so next to the switch, for example "You also have dollar
+    transactions in Oct 2026.", so no figure leaves them out silently.
+15. **Given** a $40 purchase and ₡180,000 of colones purchases in a month, **When** the
+    colones view is shown, **Then** Spent reads ₡180,000: the $40 is in no colones figure
+    and is not converted; it counts in the dollar view only. *(Per
+    `docs/requirements-changes.md`, "Dashboard currency".)*
 
 ---
 
@@ -164,17 +180,18 @@ more than the total; see the University budget in the Budgets section at 95%.
    **Then** it counts in both rows, no row shows a share of a whole, and the note "A
    purchase with two tags counts in both, so tags can add up to more than the total." is
    shown.
-3. **Given** a monthly budget in the month's currency that targets only the tag University,
+3. **Given** a monthly budget in the currency shown that targets only the tag University,
    with a limit of $300, **When** the tag view is shown, **Then** the University row states
    its amount and the $300 limit in text and marks the limit on its bar; **and given** a tag
    no such budget targets, **Then** its row shows no limit.
-4. **Given** the user has budgets, **When** the dashboard is shown, **Then** the Budgets
-   section shows the four budgets with the highest percentage used, each with its name, the
+4. **Given** the user has budgets in the currency shown, **When** the dashboard is shown,
+   **Then** the Budgets section shows the four of them with the highest percentage used, each with its name, the
    amount spent, the limit, and the percentage as 003 shows them (151% and the amount over
    when over), and a link "All budgets" to the Budgets page.
 5. **Given** the user has no budgets, **When** the dashboard is shown, **Then** the Budgets
    section reads "No budgets yet" · "Set a limit for a category or a tag to see it here."
-   with a button "Create a budget".
+   with a button "Create a budget"; **and given** budgets exist only in the other currency,
+   **Then** it reads "No budgets in {currency}" with the link "All budgets".
 6. **Given** the dashboard is showing an earlier month, **When** the Budgets section is
    shown, **Then** it shows each budget's current period, as on the Budgets page, and says
    so, rather than presenting it as that month's figures.
@@ -200,7 +217,8 @@ range "Aug 2026 – Oct 2026", and the month table.
 1. **Given** the dashboard, **When** the user chooses the tab "Money in and out", **Then**
    the page shows money in and spending for each month from the first month with data to
    the current month, up to twelve months, with the tabs "Spending" and "Money in and out"
-   to move between the two pages.
+   to move between the two pages. It shows the same currency as the dashboard, with the
+   same switch and default.
 2. **Given** the months shown, **When** the chart is drawn, **Then** money in and spending
    are two series told apart by their labels and their position in each month, not by
    colour alone, under the title "Money in and spending by month".
@@ -245,6 +263,9 @@ range "Aug 2026 – Oct 2026", and the month table.
 - A custom-range budget has ended or not yet started: it is left out of the dashboard's
   Budgets section.
 - Spending without tags: it counts in the category view and in Spent, and in no tag row.
+- A user whose accounts are all in dollars who once entered a colones amount by hand: the
+  pages open in dollars and offer the switch, and the colones month says so in the dollar
+  view.
 - A user with one account and one currency who configures nothing: the dashboard answers
   from the built-in categories and their transactions alone; no budget, tag, or setting is
   needed.
@@ -258,9 +279,10 @@ range "Aug 2026 – Oct 2026", and the month table.
 - **FR-001**: The product MUST offer a dashboard reachable in one step from every page,
   showing one month at a time.
 - **FR-002**: Without a chosen month, the dashboard MUST open on the current month if it has
-  spending or income, otherwise on the latest of the last twelve months that has.
+  spending or income in the currency shown, otherwise on the latest of the last twelve
+  months that has.
 - **FR-003**: Users MUST be able to step to earlier and later months, never later than the
-  current month; the chosen month and breakdown MUST be part of the page address.
+  current month; the chosen month, currency, and breakdown MUST be part of the page address.
 - **FR-004**: The dashboard MUST show, in order: Spent, Money in, Left over (money in minus
   spent, signed), and To review (the count the navigation shows, linking to Review); "Where
   the money went" and "Budgets"; then "Last 6 months".
@@ -299,8 +321,8 @@ range "Aug 2026 – Oct 2026", and the month table.
 - **FR-015**: A tag targeted by exactly one monthly budget in the same currency that targets
   that tag alone MUST show that budget's limit in text beside its amount and marked on its
   bar.
-- **FR-016**: The dashboard's Budgets section MUST show the four running budgets with the
-  highest percentage used, with name, amount spent, limit, and percentage as feature 003
+- **FR-016**: The dashboard's Budgets section MUST show the four running budgets in the
+  currency shown with the highest percentage used, with name, amount spent, limit, and percentage as feature 003
   shows them, and a link to the Budgets page; with no budgets it MUST say so and offer to
   create one.
 - **FR-017**: The Budgets section MUST show each budget's current period, whatever month the
@@ -333,9 +355,15 @@ range "Aug 2026 – Oct 2026", and the month table.
   rather than draw an empty or misleading chart.
 - **FR-027**: Every page MUST show a loading state while its figures load and an error state
   with a retry when they cannot be loaded.
-- **FR-028**: No figure MAY add amounts in different currencies without stating the
-  conversion basis and the rate date. [NEEDS CLARIFICATION: see Scope — which presentation
-  of two currencies the pages use.]
+- **FR-028**: Every figure on these pages MUST be in the one currency shown, colones or
+  dollars, and MUST NOT include or convert amounts in the other. The currency MUST be named
+  on the page.
+- **FR-028a**: A user with spending or income in both currencies in the last twelve months
+  MUST be able to switch both pages between them. Without a chosen currency, the pages MUST
+  show the currency all the user's accounts share, or colones when their accounts are in
+  both. The switch MUST NOT be shown to a user with one currency.
+- **FR-028b**: When the month shown has transactions in the currency not shown, the page
+  MUST say so.
 - **FR-029**: Every figure MUST be computed in whole minor units and MUST equal the sum of the
   transactions it counts.
 - **FR-030**: Every figure MUST be visible only to the user who owns the transactions it
@@ -344,11 +372,11 @@ range "Aug 2026 – Oct 2026", and the month table.
 
 ### Key Entities
 
-- **Month summary**: For one month (and currency): money in, spent, and left over. Derived
+- **Month summary**: For one month and one currency: money in, spent, and left over. Derived
   from transactions, never entered.
-- **Category share**: For one month: a category (or "Uncategorized"), its spending, and its
+- **Category share**: For one month and one currency: a category (or "Uncategorized"), its spending, and its
   share of the month's spending.
-- **Tag total**: For one month: a tag, its spending, and the limit of the one monthly budget
+- **Tag total**: For one month and one currency: a tag, its spending, and the limit of the one monthly budget
   that targets it alone, if any. Tag totals can overlap.
 - **Budget progress**: As feature 003 defines it; the dashboard reads it and changes nothing.
 
@@ -369,8 +397,9 @@ range "Aug 2026 – Oct 2026", and the month table.
   contrast ratio (100% of the pages' text and series).
 - **SC-006**: Every view with too little data states what is missing and what would fill it
   (100% of empty and under-three-months states in the tests).
-- **SC-007**: No figure combines colones and dollars without stating the conversion basis and
-  the rate date (0 occurrences in the tests).
+- **SC-007**: No figure on either page combines or converts colones and dollars (0
+  occurrences in the tests), and every month shown with transactions in the other currency
+  says so (100% of such months in the tests).
 
 ## Assumptions
 
@@ -380,9 +409,13 @@ range "Aug 2026 – Oct 2026", and the month table.
   04-S03, 04-S06, and 03-S11 share one page, as 01-S02a and 02-S02a did for their features.
 - The design's 04 sequence diagrams and its dashboard wording say "All amounts in USD",
   which contradicts the per-currency rule of `docs/requirements-changes.md` and the
-  constitution. The pages follow the per-currency rule (FR-028); the plan corrects the 04
-  sequences and the dashboard and "Money in and out" wording once the clarification is
-  answered.
+  constitution. The pages show one currency at a time (FR-028 to FR-028b), recorded in
+  `docs/requirements-changes.md` ("Dashboard currency"). A combined estimate in dollars was
+  not chosen: the constitution keeps a combined figure for where one is needed, such as net
+  worth. Both currencies side by side was not chosen: it doubles every figure at 360 px.
+  Colones is the default for a user with accounts in both because the personas who hold
+  both (Ezequiel, Patricia) spend almost everything in colones. The plan corrects the 04
+  sequences, the footnotes of §2d, and §2b rule 6 of the class diagram.
 - The 1-pager's "three periods of data" assumption becomes the under-three-months state
   (FR-023). With 04-S02 removed, no period is compared with another; "Last 6 months" and
   "Money in and out" show months side by side without stating a difference.

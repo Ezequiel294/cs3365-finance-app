@@ -360,9 +360,9 @@ review inbox.
   its category) and no typing.
 - **SC-002**: A user can clear 20 uncategorized transactions from the review list in under 2
   minutes.
-- **SC-003**: After 30 corrections saved as rules, at least 80% of newly recorded
+- **SC-003**: After 30 user corrections in an account, at least 80% of newly recorded
   transactions from merchants seen before receive the category the user would have chosen,
-  measured against the user's later corrections.
+  measured against the user's later corrections, not asserted.
 - **SC-004**: Categorizing the same transactions with the same rules gives identical results
   on every run (0 differences across repeated imports of the samples).
 - **SC-005**: No category, tag, or type the user set by hand is ever changed by an automatic
@@ -381,7 +381,10 @@ review inbox.
   ever match; the plan removes that lookup from both diagrams. Daniela's purchases file
   themselves once she has answered "Always" for each merchant, which 02-S03 permits: a
   category is assigned only "where one can be determined with confidence".
-- "Confident" categorization (02-S03) means a rule covers the merchant. The product makes no
+- "Confident" categorization (02-S03) means a rule covers the merchant. The product learns
+  only from corrections the user answers with "Always", so SC-003 is reached by a user who
+  remembers their recurring merchants; a correction answered "Only this one" teaches it
+  nothing, by design. The product makes no
   other guess, as the design states; anything else waits for the user.
 - "Similar ones" in 02-S05 means transactions from the same merchant, as normalized by
   FR-019. Rules on amount ranges or accounts belong to 02-S04, which stays in the backlog.

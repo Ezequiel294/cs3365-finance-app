@@ -72,3 +72,64 @@ describe("TransactionService exact match of an alert into a statement row (T176,
     expect((await txns.get(USER, "m"))!.merchantRaw).toBe("Mine");
   });
 });
+
+describe("TransactionService.merge of categorized sides (research R7, S5.3, FR-022)", () => {
+  async function mergeWith(keep: Partial<Parameters<typeof transaction>[0]>, drop: Partial<Parameters<typeof transaction>[0]>) {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const aggs = new FakeAggregates();
+    let items: unknown[] = [];
+    const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    const k = transaction({ id: "keep", version: 1, tagIds: [], ...keep });
+    const d = transaction({ id: "drop", version: 1, tagIds: [], ...drop });
+    txns.seed(USER, k, d);
+    // Both sides' current contributions exist in the totals before the merge.
+    const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
+    aggs.apply(aggs.addItems(USER, [...RollupPlanner.plan(undefined, k), ...RollupPlanner.plan(undefined, d)]));
+    const merged = await svc.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
+    return { merged, aggs, items };
+  }
+
+  it("keeps a category set by hand on the dropped side", async () => {
+    const { merged } = await mergeWith({ categoryId: "other", categorizedBy: "rule" }, { categoryId: "groceries", categorizedBy: "user", userSetFields: ["categoryId"], sources: ["csv"] });
+    expect(merged).toMatchObject({ categoryId: "groceries", categorizedBy: "user" });
+  });
+
+  it("otherwise takes the side that has a category, the kept side if both do", async () => {
+    const one = await mergeWith({}, { categoryId: "groceries", categorizedBy: "rule" });
+    expect(one.merged).toMatchObject({ categoryId: "groceries", categorizedBy: "rule" });
+  });
+
+  it("prefers the kept side's category when both have one and neither was set by hand", async () => {
+    const { merged } = await mergeWith({ categoryId: "fuel", categorizedBy: "rule" }, { categoryId: "groceries", categorizedBy: "rule" });
+    expect(merged.categoryId).toBe("fuel");
+  });
+
+  it("keeps tags set by hand, else the kept side's then the other's up to 20", async () => {
+    const hand = await mergeWith({ tagIds: ["a"] }, { tagIds: ["b"], userSetFields: ["tagIds"] });
+    expect(hand.merged.tagIds).toEqual(["b"]);
+    txns.items.clear();
+    const twenty = (p: string) => Array.from({ length: 20 }, (_, i) => `${p}${i}`);
+    const union = await mergeWith({ tagIds: twenty("k") }, { tagIds: twenty("d") });
+    expect(union.merged.tagIds).toEqual(twenty("k"));
+    txns.items.clear();
+    const mixed = await mergeWith({ tagIds: ["a", "b"] }, { tagIds: ["b", "c"] });
+    expect(mixed.merged.tagIds).toEqual(["a", "b", "c"]);
+  });
+
+  it("keeps a kind set by hand on either side, else 001's rule (the statement row's)", async () => {
+    const hand = await mergeWith({ kind: "transfer", userSetFields: ["kind"] }, { kind: "purchase", sources: ["csv"] });
+    expect(hand.merged.kind).toBe("transfer");
+    txns.items.clear();
+    const csv = await mergeWith({ kind: "purchase", sources: ["gmail"] }, { kind: "sinpe_sent", sources: ["csv"] });
+    expect(csv.merged.kind).toBe("sinpe_sent");
+  });
+
+  it("nets both sides' rollups and the merged one in the write", async () => {
+    const { aggs, items } = await mergeWith({ categoryId: "groceries", categorizedBy: "user", userSetFields: ["categoryId"], tagIds: ["uni"] }, { categoryId: "groceries", categorizedBy: "rule", tagIds: ["uni"] });
+    // Before: two transactions of 500000; after: one.
+    expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 500000, incomeMinor: 0, count: 1 });
+    expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(1);
+    const adds = (items as { kind?: string }[]).filter((i) => i.kind === "add");
+    expect(adds).toHaveLength(2);
+  });
+});

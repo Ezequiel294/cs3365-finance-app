@@ -1,23 +1,66 @@
 "use client";
 
+import { KINDS_BY_DIRECTION } from "@shared/kinds";
 import { formatMoney } from "@shared/money";
-import type { Account, Transaction } from "@shared/types";
+import type { TransactionChanges } from "@shared/schemas/transaction";
+import type { Account, Catalog, Transaction, TransactionKind } from "@shared/types";
 import { useState, useTransition } from "react";
-import { deleteTransaction } from "@/app/actions/transactions";
+import { deleteTransaction, updateTransaction } from "@/app/actions/transactions";
+import { filingLabel } from "@/app/lib/filing-label";
 import { Button } from "@/app/ui/Button";
+import { ChipSelect } from "@/app/ui/ChipSelect";
 import { ConfirmDialog } from "@/app/ui/ConfirmDialog";
 import { Dialog } from "@/app/ui/Dialog";
+import { fieldAria, FormField, inputClass } from "@/app/ui/FormField";
 import { Money } from "@/app/ui/Money";
 import { useToast } from "@/app/ui/Toast";
 import { KIND_LABEL } from "./kind-labels";
 
-/** Read-only detail with Delete (FR-034, FR-034a). No field is editable in this feature. */
-export function TransactionDetailDialog({ transaction, account, onClose, onDeleted }: { transaction: Transaction; account?: Account; onClose: () => void; onDeleted: (id: string) => void }) {
+const MAX_TAGS = 20;
+const NO_TAGS = "You have no tags yet.";
+
+/**
+ * "Edit transaction" (class diagram 2d Transactions row 4, FR-007): category, tags, and type are
+ * editable; date, account, amount, direction, description, and sources stay read-only; Delete.
+ */
+export function TransactionDialog({ transaction, account, catalog, onClose, onDeleted }: { transaction: Transaction; account?: Account; catalog: Catalog; onClose: () => void; onDeleted: (id: string) => void }) {
   const toast = useToast();
   const [confirming, setConfirming] = useState(false);
   const [pending, start] = useTransition();
+  const [categoryId, setCategoryId] = useState(transaction.categoryId ?? "");
+  const [tagIds, setTagIds] = useState<string[]>(transaction.tagIds ?? []);
+  const [kind, setKind] = useState<TransactionKind>(transaction.kind);
+  const [errors, setErrors] = useState<Record<string, string>>({});
   const label = transaction.merchantRaw || KIND_LABEL[transaction.kind];
   const dateLabel = formatDate(transaction.localDate);
+  const filed = filingLabel(transaction);
+
+  function changes(): TransactionChanges | undefined {
+    const c: TransactionChanges = {};
+    if (categoryId && categoryId !== transaction.categoryId) c.categoryId = categoryId;
+    const before = transaction.tagIds ?? [];
+    if (tagIds.length !== before.length || tagIds.some((t, i) => t !== before[i])) c.tagIds = tagIds;
+    if (kind !== transaction.kind) c.kind = kind;
+    return Object.keys(c).length ? c : undefined;
+  }
+
+  function save() {
+    const c = changes();
+    if (!c) {
+      onClose();
+      return;
+    }
+    start(async () => {
+      const result = await updateTransaction(transaction.id, c);
+      if (result.ok) {
+        toast("Transaction saved", "positive");
+        onClose();
+        return;
+      }
+      setErrors(result.fields ?? {});
+      if (!result.fields) toast(result.message || "The transaction was not saved. Check your connection and try again.", "negative");
+    });
+  }
 
   function confirmDelete() {
     start(async () => {
@@ -37,10 +80,22 @@ export function TransactionDetailDialog({ transaction, account, onClose, onDelet
       <Dialog
         open={!confirming}
         onClose={onClose}
-        title="Transaction"
-        footer={<Button variant="destructive" onClick={() => setConfirming(true)}>Delete</Button>}
+        title="Edit transaction"
+        footer={
+          <>
+            <Button variant="destructive" onClick={() => setConfirming(true)} disabled={pending} className="mr-auto">
+              Delete
+            </Button>
+            <Button variant="secondary" onClick={onClose} disabled={pending}>
+              Cancel
+            </Button>
+            <Button variant="primary" onClick={save} pending={pending}>
+              Save
+            </Button>
+          </>
+        }
       >
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+        <dl className="mb-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
           <dt className="text-text-secondary">Date</dt>
           <dd>{dateLabel}</dd>
           <dt className="text-text-secondary">Account</dt>
@@ -51,13 +106,44 @@ export function TransactionDetailDialog({ transaction, account, onClose, onDelet
           </dd>
           <dt className="text-text-secondary">Money</dt>
           <dd>{transaction.direction === "in" ? "In" : "Out"}</dd>
-          <dt className="text-text-secondary">Type</dt>
-          <dd>{KIND_LABEL[transaction.kind]}</dd>
           <dt className="text-text-secondary">Merchant or description</dt>
           <dd>{transaction.merchantRaw || "—"}</dd>
           <dt className="text-text-secondary">Sources</dt>
           <dd>{transaction.sources.join(", ")}</dd>
         </dl>
+        {filed ? <p className="mb-4 text-sm text-text-secondary">{filed}</p> : null}
+
+        <FormField id="txn-category" label="Category" error={errors.categoryId}>
+          <select {...fieldAria("txn-category", undefined, errors.categoryId)} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
+            {/* No empty choice once a category is set (FR-007). */}
+            {transaction.categoryId ? null : <option value="">Needs a category</option>}
+            {catalog.categories.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </select>
+        </FormField>
+
+        <fieldset className="mb-4">
+          <legend className="mb-1 text-sm font-medium">Tags</legend>
+          <ChipSelect label="Tags" options={catalog.tags.map((t) => ({ value: t.id, label: t.name }))} selected={tagIds} onChange={setTagIds} max={MAX_TAGS} emptyHint={NO_TAGS} emptyHref="/settings" />
+          {errors.tagIds ? (
+            <p className="mt-1 text-sm text-negative" role="alert">
+              {errors.tagIds}
+            </p>
+          ) : null}
+        </fieldset>
+
+        <FormField id="txn-kind" label="Type" error={errors.kind}>
+          <select {...fieldAria("txn-kind", undefined, errors.kind)} value={kind} onChange={(e) => setKind(e.target.value as TransactionKind)} className={inputClass}>
+            {KINDS_BY_DIRECTION[transaction.direction].map((k) => (
+              <option key={k} value={k}>
+                {KIND_LABEL[k]}
+              </option>
+            ))}
+          </select>
+        </FormField>
       </Dialog>
       <ConfirmDialog
         open={confirming}

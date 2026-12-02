@@ -78,3 +78,63 @@ Demo steps for a person (signed in):
 
 Still needs a person: the Settings page in a real browser with a signed-in session (the
 pickers that show the new entries arrive with US2).
+
+## Phase 4: US2 (02-S02) Give a transaction a category and tags
+
+What it shows: a transaction filed by hand under one category and up to 20 tags, its type
+changed within its direction, and the category and tag totals right after every write.
+
+Tests (written first and confirmed failing: 36 failures, the new modules missing):
+`transaction.test.ts` (`TransactionChanges`, `NewTransaction` category and tags),
+`kinds.test.ts`, `rollups/rollup-planner.test.ts` (each flow, tags, category and kind
+changes, netting), `transaction-service.update.test.ts` (S2.1–S2.3, S2.7, S2.8, S4.10, the
+version retry, the `TransactionConflict` retry, FR-026), `create`/`delete`/`merge` service
+tests (S2.6, research R7), `transactions-router.test.ts` (`PATCH` 200, 400 `fields.*`, 404,
+409), `app/lib/filing-label.test.ts`, and `synth.test.ts` (the `Aggregates` table, its
+name and grants on `ApiFn` and `ImportWorkerFn`). `npx vitest run`: 57 files, 362 tests,
+all pass. `npm run typecheck` clean.
+
+Deploy: `~/tmp/p002/deploy.sh` (no `AWS::SSM::Parameter` in the 3 templates); all three
+stacks `UPDATE_COMPLETE`; the Data stack created the `Aggregates` table.
+
+Verified on the deployed API (`ApiFn` invoked with `synthetic-p3-002`; totals read with
+`aws dynamodb query` on the `Aggregates` table, `PK = USER#synthetic-p3-002`):
+
+| Scenario | Step | Result |
+|---|---|---|
+| S2.1 | A ₡14,000 manual purchase "AUTOMERCADO ESCAZU 042" on 2026-11-10, then `PATCH {categoryId: "groceries", tagIds: [University, Hobby]}` | `200 {transaction, offerRule: null}`, `categorizedBy: "user"`, `userSetFields` gains `categoryId`, `tagIds` ✅ |
+| S2.3 | `PATCH {categoryId: "eating-out", tagIds: [University]}` | `MONTH#2026-11#CAT#groceries#CRC` 0, `CAT#eating-out#CRC` 1,400,000 (count 1), `TAG#<University>#CRC` 1,400,000, `TAG#<Hobby>#CRC` 0 ✅ |
+| S2.6 | Quick-add $5,000.00 "Spotify" with `categoryId: "subscriptions"` and University | Saved with `categorizedBy: "user"`; `CAT#subscriptions#USD` and `TAG#<University>#USD` 500,000: the USD total is kept apart from the CRC one (FR-026) ✅ |
+| S2.5 | Type of the ₡14,000 purchase → `transfer` | Eating out and University CRC fall to 0 (not counted); back to `purchase` → 1,400,000 again ✅ |
+| S2.5 | Delete the Spotify transaction | `204`; its USD category and tag totals fall to 0 in the same write ✅ |
+| S2.8 | `PATCH {categoryId: null}` | `400`, `fields.categoryId` "A category can be changed but not removed." ✅ |
+| S4.10 | `PATCH {kind: "income"}` on money out | `400`, `fields.kind` "Choose a type for money out." ✅ |
+| S2.7 | Unknown category, unknown tag, and (as `synthetic-p3-002b`) the first user's University tag id | `400` `fields.categoryId` / `fields.tagIds`, nothing changed ✅ |
+| Edge | `PATCH` an unknown id | `404` "This transaction no longer exists. Reload the page." ✅ |
+| SC-008 | New user `synthetic-p3-002b` with one account (BN colones), nothing configured: a ₡2,500 entry filed under built-in "Other" | `200`; `CAT#other#CRC` 250,000 ✅ |
+
+**SC-007 (measured on the API)**: the `PATCH` that moves a category runs in 37–72 ms of
+Lambda time (`Duration` of the invoke log); each call took about 0.8 s from the agent's
+machine, almost all of it the `aws lambda invoke` CLI. The new totals are written in the
+same `TransactWriteItems`, so they are current when the response returns. In the app the
+Server Action calls `revalidatePath("/", "layout")`, so the row and the nav are re-rendered
+in the action's own response, without a page reload. The time from Save to the updated row
+in a browser still needs a person (below).
+
+Demo steps for a person (signed in, with a transaction):
+
+1. Transactions → open a purchase. The dialog is "Edit transaction": date, account, amount,
+   money in/out, description, and sources are read-only; Category ("Needs a category" while
+   it has none), Tags (chips), and Type (only the types of its direction) are editable; the
+   line under the details says "Needs a category".
+2. Choose Groceries and the tags University and Hobby → Save: toast "Transaction saved"; the
+   row shows Groceries, University, and Hobby badges; reopening says "Filed by you", and the
+   category select has no empty choice.
+3. Change the category to Eating out and remove Hobby → Save: the row shows Eating out and
+   University.
+4. "Add transaction": the Category select defaults to "Choose automatically"; "More options"
+   holds the Tags chips (with "You have no tags yet. Create tags in Settings" when there are
+   none).
+
+Still needs a person: the dialog, the badges, and the quick-add fields in a real browser,
+and SC-007 timed there (Save to updated row within 1 s).

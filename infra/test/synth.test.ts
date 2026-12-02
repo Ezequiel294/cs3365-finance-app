@@ -178,3 +178,33 @@ describe('GlobalCatalogSeed (T012, research R9, FR-001)', () => {
     }
   });
 });
+
+describe('Aggregates table (T034, research R1)', () => {
+  function aggregates(): [string, any] {
+    const found = resources(templates.FinanceAppP3Data).filter(([id, r]) => r.Type === 'AWS::DynamoDB::Table' && id.startsWith('Aggregates'));
+    expect(found).toHaveLength(1);
+    return found[0];
+  }
+
+  it('is on-demand with PITR and RETAIN and no physical name', () => {
+    const [, t] = aggregates();
+    expect(t.Properties.BillingMode).toBe('PAY_PER_REQUEST');
+    expect(t.Properties.PointInTimeRecoverySpecification).toEqual({ PointInTimeRecoveryEnabled: true });
+    expect(t.DeletionPolicy).toBe('Retain');
+    expect(t.Properties.TableName).toBeUndefined();
+  });
+
+  it('is named to ApiFn and ImportWorkerFn, which can read and write it', () => {
+    const api = templates.FinanceAppP3Api;
+    for (const prefix of ['ApiFn', 'ImportWorkerFn']) {
+      const fn = resources(api).find(([id, r]) => r.Type === 'AWS::Lambda::Function' && id.startsWith(prefix));
+      expect(fn, prefix).toBeTruthy();
+      const value = JSON.stringify(fn![1].Properties.Environment.Variables.AGGREGATES_TABLE);
+      expect(value, prefix).toContain('Aggregates');
+      const policies = resources(api).filter(([id, r]) => r.Type === 'AWS::IAM::Policy' && id.startsWith(prefix));
+      const text = JSON.stringify(policies);
+      expect(text, prefix).toContain('Aggregates');
+      expect(text, prefix).toContain('dynamodb:UpdateItem');
+    }
+  });
+});

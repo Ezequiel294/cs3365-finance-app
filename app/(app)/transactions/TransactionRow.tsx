@@ -1,14 +1,14 @@
 "use client";
 
-import type { Account, Transaction } from "@shared/types";
+import type { Account, Catalog, Transaction } from "@shared/types";
 import { useState, type ReactNode } from "react";
-import { TransactionDetailDialog } from "./TransactionDetailDialog";
+import { TransactionDialog } from "./TransactionDialog";
 
 /**
- * The client part of one transaction row: the button that opens its read-only detail with
- * Delete. The row's content is rendered on the server and passed in as children.
+ * The client part of one transaction row: the button that opens TransactionDialog (edit and
+ * Delete). The row's content is rendered on the server and passed in as children.
  */
-export function TransactionRow({ transaction, account, children }: { transaction: Transaction; account?: Account; children: ReactNode }) {
+export function TransactionRow({ transaction, account, catalog, children }: { transaction: Transaction; account?: Account; catalog: Catalog; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   // Hide the row the moment it is deleted, before the page re-renders (FR-035).
   const [deleted, setDeleted] = useState(false);
@@ -19,9 +19,10 @@ export function TransactionRow({ transaction, account, children }: { transaction
         {children}
       </button>
       {open ? (
-        <TransactionDetailDialog
+        <TransactionDialog
           transaction={transaction}
           account={account}
+          catalog={catalog}
           onClose={() => setOpen(false)}
           onDeleted={() => {
             setDeleted(true);

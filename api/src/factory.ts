@@ -17,6 +17,7 @@ import { TransactionService } from './services/transaction-service';
 import { DuplicateMatcher } from './ingest/duplicate-matcher';
 import { TransactionQueryService } from './services/transaction-query-service';
 import { CatalogService } from './services/catalog-service';
+import { AggregateRepository } from './repositories/aggregate-repository';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -49,6 +50,10 @@ export class ServiceFactory {
     return this.once('catalogService', () => new CatalogService(this.referenceRepository()));
   }
 
+  aggregateRepository(): AggregateRepository {
+    return this.once('aggregateRepository', () => new AggregateRepository(this.config.aggregatesTable));
+  }
+
   transactionRepository(): TransactionRepository {
     return this.once('transactionRepository', () => new TransactionRepository(this.store(), this.config.transactionsTable));
   }
@@ -56,8 +61,10 @@ export class ServiceFactory {
   transactionService(): TransactionService {
     return this.once('transactionService', () => new TransactionService({
       reference: this.referenceRepository(),
+      catalog: this.referenceRepository(),
       transactions: this.transactionRepository(),
       store: this.store(),
+      aggregates: this.aggregateRepository(),
       clock: this.clock,
       matcher: new DuplicateMatcher(this.transactionRepository()),
     }));

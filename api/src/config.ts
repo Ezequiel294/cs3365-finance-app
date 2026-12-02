@@ -22,6 +22,10 @@ export class Config {
     return Config.getRequired('INGESTION_TABLE');
   }
 
+  get aggregatesTable(): string {
+    return Config.getRequired('AGGREGATES_TABLE');
+  }
+
   get rawBucket(): string {
     return Config.getRequired('RAW_BUCKET');
   }

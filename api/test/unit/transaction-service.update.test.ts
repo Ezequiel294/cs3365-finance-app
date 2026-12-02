@@ -1,0 +1,152 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { ConflictError, NotFoundError, ValidationError } from "../../src/errors";
+import { TransactionService } from "../../src/services/transaction-service";
+import { cancelled, FakeAggregates } from "../helpers/fake-aggregates";
+import { account, FakeReference, globalCategories } from "../helpers/fake-reference";
+import { FakeTransactions, transaction } from "../helpers/fake-transactions";
+
+const USER = "user-1";
+const OTHER = "user-2";
+const clock = { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" };
+let ref: FakeReference;
+let txns: FakeTransactions;
+let aggs: FakeAggregates;
+let writes: unknown[][];
+let failures: Error[];
+let service: TransactionService;
+
+function build(): TransactionService {
+  const store = {
+    async transactWrite(items: unknown[]) {
+      const failure = failures.shift();
+      if (failure) throw failure;
+      writes.push(items);
+      txns.apply(items);
+      ref.apply(items);
+      aggs.apply(items);
+    },
+  };
+  return new TransactionService({ reference: ref, catalog: ref, transactions: txns, store, aggregates: aggs, clock, sleep: async () => {} });
+}
+
+beforeEach(() => {
+  ref = new FakeReference();
+  ref.seed(USER, account({ id: "acc-1" }));
+  ref.seedGlobal(...globalCategories());
+  ref.seedCategories(USER, { id: "own-cat", name: "Hobby cooking", scope: "user" });
+  ref.seedTags(USER, { id: "uni", name: "University", scope: "user" }, { id: "hobby", name: "Hobby", scope: "user" });
+  ref.seedCategories(OTHER, { id: "their-cat", name: "Theirs", scope: "user" });
+  ref.seedTags(OTHER, { id: "their-tag", name: "Theirs", scope: "user" });
+  txns = new FakeTransactions();
+  aggs = new FakeAggregates();
+  writes = [];
+  failures = [];
+  txns.seed(USER, transaction({ id: "t1", localDate: "2026-11-10", amountMinor: 1400000, currency: "CRC", tagIds: [], version: 1 }));
+  service = build();
+});
+
+const total = (dim: "CAT" | "TAG", id: string) => aggs.get(USER, "2026-11", dim, id, "CRC").expenseMinor;
+
+describe("TransactionService.update (02-S02, research R5)", () => {
+  it("sets the category and tags independently and reports offerRule null (S2.1)", async () => {
+    const { transaction: t, offerRule } = await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni"] }, "user");
+    expect(t).toMatchObject({ categoryId: "groceries", tagIds: ["uni"], categorizedBy: "user", version: 2 });
+    expect(t.userSetFields).toEqual(expect.arrayContaining(["categoryId", "tagIds"]));
+    expect(offerRule).toBeNull();
+    expect(total("CAT", "groceries")).toBe(1400000);
+    expect(total("TAG", "uni")).toBe(1400000);
+  });
+
+  it("saves tags without a category, and a category without tags (S2.2)", async () => {
+    const tagsOnly = await service.update(USER, "t1", { tagIds: ["uni"] }, "user");
+    expect(tagsOnly.transaction.categoryId).toBeUndefined();
+    expect(tagsOnly.transaction.categorizedBy).toBeUndefined();
+    const catOnly = await service.update(USER, "t1", { categoryId: "groceries", tagIds: [] }, "user");
+    expect(catOnly.transaction).toMatchObject({ categoryId: "groceries", tagIds: [] });
+  });
+
+  it("moves every total when the category and tags change (S2.3)", async () => {
+    await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni", "hobby"] }, "user");
+    await service.update(USER, "t1", { categoryId: "eating-out", tagIds: ["uni"] }, "user");
+    expect(total("CAT", "groceries")).toBe(0);
+    expect(total("CAT", "eating-out")).toBe(1400000);
+    expect(total("TAG", "hobby")).toBe(0);
+    expect(total("TAG", "uni")).toBe(1400000);
+  });
+
+  it("writes the transaction and its netted rollup deltas in one transactWrite", async () => {
+    await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni"] }, "user");
+    expect(writes).toHaveLength(1);
+    expect(writes[0]).toHaveLength(3);
+  });
+
+  it("refuses to remove a category once set (S2.8)", async () => {
+    await service.update(USER, "t1", { categoryId: "groceries" }, "user");
+    const e = await service.update(USER, "t1", { categoryId: null as never }, "user").catch((x) => x);
+    expect(e).toBeInstanceOf(ValidationError);
+    expect(e.fields.categoryId).toBe("A category can be changed but not removed.");
+  });
+
+  it("lets tags be removed down to none (S2.8)", async () => {
+    await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni"] }, "user");
+    const { transaction: t } = await service.update(USER, "t1", { tagIds: [] }, "user");
+    expect(t.tagIds).toEqual([]);
+    expect(t.categoryId).toBe("groceries");
+  });
+
+  it("refuses a kind outside the direction (S4.10)", async () => {
+    const e = await service.update(USER, "t1", { kind: "income" }, "user").catch((x) => x);
+    expect(e).toBeInstanceOf(ValidationError);
+    expect(e.fields).toHaveProperty("kind");
+    const ok = await service.update(USER, "t1", { kind: "transfer" }, "user");
+    expect(ok.transaction.kind).toBe("transfer");
+    expect(ok.transaction.userSetFields).toContain("kind");
+  });
+
+  it("refuses an unknown or another user's category or tag, and changes nothing (S2.7, FR-012)", async () => {
+    for (const changes of [{ categoryId: "nope" }, { categoryId: "their-cat" }, { tagIds: ["their-tag"] }, { tagIds: ["uni", "nope"] }]) {
+      const e = await service.update(USER, "t1", changes, "user").catch((x) => x);
+      expect(e).toBeInstanceOf(ValidationError);
+    }
+    expect(writes).toHaveLength(0);
+    expect((await txns.get(USER, "t1"))!.version).toBe(1);
+  });
+
+  it("accepts a built-in category id and the user's own category", async () => {
+    await expect(service.update(USER, "t1", { categoryId: "groceries" }, "user")).resolves.toBeTruthy();
+    await expect(service.update(USER, "t1", { categoryId: "own-cat" }, "user")).resolves.toBeTruthy();
+  });
+
+  it("never changes the amount or currency (FR-026)", async () => {
+    const { transaction: t } = await service.update(USER, "t1", { categoryId: "groceries", kind: "sinpe_sent" }, "user");
+    expect(t).toMatchObject({ amountMinor: 1400000, currency: "CRC" });
+  });
+
+  it("re-reads and applies the changes once when the version condition fails (spec Edge Cases)", async () => {
+    failures.push(cancelled("ConditionalCheckFailed"));
+    const { transaction: t } = await service.update(USER, "t1", { categoryId: "groceries" }, "user");
+    expect(t.categoryId).toBe("groceries");
+    expect(writes).toHaveLength(1);
+  });
+
+  it("answers a second version failure with ConflictError", async () => {
+    failures.push(cancelled("ConditionalCheckFailed"), cancelled("ConditionalCheckFailed"));
+    const e = await service.update(USER, "t1", { categoryId: "groceries" }, "user").catch((x) => x);
+    expect(e).toBeInstanceOf(ConflictError);
+    expect(e.message).toBe("This transaction changed while you were saving. Reload and try again.");
+  });
+
+  it("answers a missing transaction with NotFoundError", async () => {
+    const e = await service.update(USER, "missing", { categoryId: "groceries" }, "user").catch((x) => x);
+    expect(e).toBeInstanceOf(NotFoundError);
+    expect(e.message).toBe("This transaction no longer exists. Reload the page.");
+  });
+
+  it("retries a TransactionConflict cancellation up to 5 times (research R8)", async () => {
+    for (let i = 0; i < 5; i++) failures.push(cancelled("None", "TransactionConflict"));
+    const { transaction: t } = await service.update(USER, "t1", { categoryId: "groceries" }, "user");
+    expect(t.categoryId).toBe("groceries");
+    for (let i = 0; i < 6; i++) failures.push(cancelled("None", "TransactionConflict"));
+    await expect(service.update(USER, "t1", { categoryId: "eating-out" }, "user")).rejects.toThrow();
+  });
+});

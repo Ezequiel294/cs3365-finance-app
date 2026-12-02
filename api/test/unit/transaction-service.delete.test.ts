@@ -72,3 +72,21 @@ describe("TransactionService.delete — the flagged side of a pair (T155, FR-035
     expect(flagged?.version).toBe(2);
   });
 });
+
+describe("TransactionService.delete with rollups (research R7)", () => {
+  it("subtracts a categorized, tagged transaction's contribution in the same write", async () => {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const aggs = new FakeAggregates();
+    aggs.apply(aggs.addItems(USER, [
+      { month: "2026-12", dimension: "CAT", dimensionId: "groceries", currency: "CRC", expenseMinor: 500000, incomeMinor: 0, count: 1 },
+      { month: "2026-12", dimension: "TAG", dimensionId: "uni", currency: "CRC", expenseMinor: 500000, incomeMinor: 0, count: 1 },
+    ]));
+    let items: unknown[] = [];
+    const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    txns.seed(USER, transaction({ id: "a", accountId: "acc-1", version: 1, categoryId: "groceries", categorizedBy: "user", tagIds: ["uni"] }));
+    await svc.delete(USER, "a", 1);
+    expect(items).toHaveLength(4);
+    expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 0, incomeMinor: 0, count: 0 });
+    expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(0);
+  });
+});

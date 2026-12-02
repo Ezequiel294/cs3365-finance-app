@@ -10,6 +10,7 @@ export class DataStack extends Stack {
   readonly referenceTable: Table;
   readonly transactionsTable: Table;
   readonly ingestionTable: Table;
+  readonly aggregatesTable: Table;
 
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
@@ -24,6 +25,8 @@ export class DataStack extends Stack {
     });
     // UNPARSED# entries carry `ttl` = receivedAt + 30 days (research R7, FR-025a).
     this.ingestionTable = this.table('Ingestion', 'ttl');
+    // Category and tag rollups per month and currency, written with ADD (research R1).
+    this.aggregatesTable = this.table('Aggregates');
     this.seedGlobalCatalog();
   }
 

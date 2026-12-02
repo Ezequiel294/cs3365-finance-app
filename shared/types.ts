@@ -30,6 +30,8 @@ export type TransactionKind =
   | 'card_payment';
 export type Flow = 'expense' | 'refund' | 'income' | 'excluded';
 export type TransactionSource = 'manual' | 'csv' | 'gmail';
+/** How a transaction got its category; absent while it has none (data-model.md CategorizedBy). */
+export type CategorizedBy = 'user' | 'rule';
 
 /** Which claim backs each source (data-model.md Transaction.sourceRefs). */
 export interface SourceRefs {
@@ -57,6 +59,16 @@ export interface Transaction {
   userSetFields: string[];
   createdAt: string;
   version: number;
+  /** Built-in or the user's category; once set it can change but not be removed (FR-007). */
+  categoryId?: string;
+  /** The user's tags, at most 20. Absent on items saved before 002, read as []. */
+  tagIds?: string[];
+  categorizedBy?: CategorizedBy;
+  /** Normalized merchant (research R4); absent when the merchant text normalizes to nothing. */
+  merchantKey?: string;
+  /** Sparse `uncategorized` index keys, present while it waits for a category (research R2). */
+  uncatPK?: string;
+  uncatSK?: string;
 }
 
 export interface TransactionList {

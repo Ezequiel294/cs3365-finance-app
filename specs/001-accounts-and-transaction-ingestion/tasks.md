@@ -40,7 +40,7 @@ Per plan.md: Next.js app at the root (`app/`, `proxy.ts`), shared Zod schemas an
 - [ ] T003 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (sections 1a, 1b, 2a, 2d, 3a, 3c, 4, 5a, 5b), including `AuthActions`, the sign-in pages, and `TransactionDetailDialog`
 - [ ] T004 [P] Update `docs/diagrams/context.md`: remove "totals are kept in USD" and module 05's "CRC→USD conversion" wording per research R1
 - [ ] T005 [P] Update `docs/diagrams/architecture.md`: `ImportWorkerFn` no longer calls BCCR, `raw-ingest` 30-day lifecycle, the Web stack's CORS custom resource, Cognito inside `FinanceAppP3Api` (research R7, R11, R13, R15)
-- [ ] T006 Render every Mermaid block changed by T001–T005 with `npx -y @mermaid-js/mermaid-cli` into a scratch folder and fix any syntax error (constitution, Definition of Done)
+- [ ] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
 - [ ] T007 Add npm workspaces (`api`, `infra`) and scripts `test`, `typecheck`, `golden` to `package.json`, and create the root `.npmrc` with `registry=https://registry.npmjs.org/`
 - [ ] T008 [P] Create `api/package.json`, `api/.npmrc`, and `api/tsconfig.json` with the dependencies of plan.md Technical Context (Zod, Powertools event-handler and logger, AWS SDK v3 clients, `mailparser`, `mailauth`, `ulid`) and `aws-sdk-client-mock` for tests
 - [ ] T009 [P] Create `infra/package.json`, `infra/.npmrc`, `infra/cdk.json`, `infra/tsconfig.json` with `aws-cdk-lib`, `constructs`, `cdk-nextjs`, and `esbuild`

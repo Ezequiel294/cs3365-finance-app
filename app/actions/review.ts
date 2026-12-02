@@ -22,3 +22,17 @@ export async function retryMessage(messageId: string): Promise<ActionResult<{ st
   if (r.ok) revalidatePath("/review");
   return r.ok ? { ok: true, data: r.data } : { ok: false, code: r.code, message: r.message };
 }
+
+export async function mergeDuplicate(keepId: string, dropId: string, keepVersion: number, dropVersion: number): Promise<ActionResult<null>> {
+  const { client, token } = await api();
+  const r = await client.post<unknown>("/api/review/duplicates/merge", { keepId, dropId, keepVersion, dropVersion }, token);
+  if (r.ok) revalidatePath("/review");
+  return r.ok ? { ok: true, data: null } : { ok: false, code: r.code, message: r.message };
+}
+
+export async function dismissDuplicate(id: string, version: number): Promise<ActionResult<null>> {
+  const { client, token } = await api();
+  const r = await client.post<unknown>("/api/review/duplicates/dismiss", { id, version }, token);
+  if (r.ok) revalidatePath("/review");
+  return r.ok ? { ok: true, data: null } : { ok: false, code: r.code, message: r.message };
+}

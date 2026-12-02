@@ -11,6 +11,9 @@ export interface TransactionStore {
   putItem(userId: string, txn: Transaction): TransactItem;
   updateItem(userId: string, txn: Transaction, expectedVersion: number): TransactItem;
   deleteItem(userId: string, txn: Transaction): TransactItem;
+  listReview(userId: string): Promise<Transaction[]>;
+  dismissDuplicate(userId: string, id: string, version: number): Promise<void>;
+  merge?(userId: string, keepId: string, dropId: string, versions: { keep: number; drop: number }): Promise<unknown>;
 }
 
 /**
@@ -58,6 +61,39 @@ export class TransactionRepository implements TransactionStore {
 
   async findNear(userId: string, accountId: string, from: string, to: string): Promise<Transaction[]> {
     return (await this.range(userId, from, to)).filter((t) => t.accountId === accountId);
+  }
+
+  /** Transactions waiting in the review inbox as possible duplicates (sparse review GSI). */
+  async listReview(userId: string): Promise<Transaction[]> {
+    const items = await this.store.query(this.table, "reviewPK = :pk AND begins_with(reviewSK, :sk)", {
+      indexName: "review",
+      values: { ":pk": Keys.user(userId), ":sk": "DUPLICATE#" },
+      all: true,
+    });
+    return items.map((i) => strip<Transaction>(i)!);
+  }
+
+  /** Declines a pair: clears the review flags on both and records the declined ids (R4). */
+  async dismissDuplicate(userId: string, id: string, version: number): Promise<void> {
+    const txn = await this.get(userId, id);
+    if (!txn) return;
+    const partnerId = txn.possibleDuplicateOf;
+    const cleared: Transaction = { ...txn, version: version + 1, declinedDuplicateIds: [...new Set([...txn.declinedDuplicateIds, partnerId].filter(Boolean) as string[])] };
+    delete cleared.possibleDuplicateOf;
+    delete cleared.reviewPK;
+    delete cleared.reviewSK;
+    const items = [this.updateItem(userId, cleared, version)];
+    if (partnerId) {
+      const partner = await this.get(userId, partnerId);
+      if (partner) {
+        const pc: Transaction = { ...partner, version: partner.version + 1, declinedDuplicateIds: [...new Set([...partner.declinedDuplicateIds, id])] };
+        delete pc.possibleDuplicateOf;
+        delete pc.reviewPK;
+        delete pc.reviewSK;
+        items.push(this.updateItem(userId, pc, partner.version));
+      }
+    }
+    await this.store.transactWrite(items);
   }
 
   putItem(userId: string, txn: Transaction): TransactItem {

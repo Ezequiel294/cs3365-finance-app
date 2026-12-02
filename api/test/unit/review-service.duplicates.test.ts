@@ -1,0 +1,50 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { ReviewService } from "../../src/services/review-service";
+import { FakeTransactions, transaction } from "../helpers/fake-transactions";
+
+const USER = "user-1";
+
+class FakeStore {
+  unparsed: any[] = [];
+  async listUnparsed() { return this.unparsed; }
+  async getMessage() { return undefined; }
+  async updateMessage() {}
+  async deleteUnparsed() {}
+}
+
+let txns: FakeTransactions;
+let store: FakeStore;
+let service: ReviewService;
+let dismissed: { id: string; version: number }[];
+
+beforeEach(() => {
+  txns = new FakeTransactions();
+  store = new FakeStore();
+  dismissed = [];
+  service = new ReviewService({
+    ingestion: store as never,
+    pipeline: { reprocessFromStore: async () => ({ status: "imported" }) } as never,
+    transactions: {
+      listReview: async (u: string) => txns.listReview(u),
+      dismissDuplicate: async (u: string, id: string, version: number) => { dismissed.push({ id, version }); },
+    } as never,
+  });
+});
+
+describe("ReviewService duplicates (01-S04)", () => {
+  it("lists possible-duplicate pairs from the review index", async () => {
+    txns.seed(
+      USER,
+      transaction({ id: "a", possibleDuplicateOf: "b", reviewPK: "USER#user-1", reviewSK: "DUPLICATE#2026-11-10#a" }),
+      transaction({ id: "b", possibleDuplicateOf: "a", reviewPK: "USER#user-1", reviewSK: "DUPLICATE#2026-11-10#b" }),
+    );
+    const list = await service.list(USER);
+    expect(list.duplicates).toHaveLength(1);
+    expect(list.count).toBe(1);
+  });
+
+  it("dismiss records the declined ids on both and leaves the list", async () => {
+    await service.dismiss(USER, "a", 1);
+    expect(dismissed).toEqual([{ id: "a", version: 1 }]);
+  });
+});

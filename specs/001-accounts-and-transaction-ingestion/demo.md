@@ -333,3 +333,38 @@ Still needs a person: reaching the "Emails not understood" state over the wire n
 with a valid bank DKIM signature (the redacted samples are rejected at DKIM before they can
 be stored as unparsed). The unparsed path and retry are covered by the `process-email` and
 `review-service` unit tests. This also covers 01-S08 scenario 9.
+
+## Phase 10: US8 — 01-S04 Keep one record per purchase
+
+What it shows: an exact alert/statement match merged automatically, and near matches proposed
+in the review inbox for the user to decide.
+
+Tests (write-first then passing): `duplicate-matcher.test.ts` (exact only between csv and
+gmail with the same account/currency/amount/date; near up to 3 days apart from different
+routes; declined pairs skipped; same-statement rows never matched), `transaction-service.merge.test.ts`
+(the kept transaction takes the union of sources, the richer field values, and a hand-set
+merchant; the other is deleted and its counter decremented), `review-service.duplicates.test.ts`
+(list pairs, dismiss records the declined ids), and an extended create test (a near manual
+entry is flagged, not merged). `npm test` runs 210 tests; typecheck and build clean.
+
+Deploy: all three stacks ✅ (the `review` GSI already existed; this phase added `findNear`,
+`listReview`, `dismissDuplicate`, the matcher, `merge`, and the review merge/dismiss routes).
+
+Verified on the deployed API (a throwaway user): two manual entries of the same amount two
+days apart on one account are **not** proposed — correctly, because a near match requires two
+different routes (research R3); both are the `manual` route. `GET /api/review` returns the
+`{duplicates, unparsed, count}` shape.
+
+Demo steps for a person:
+
+1. Add a transaction by hand for the amount of a purchase that also arrived by alert, on the
+   same account and currency, dated two days before the alert: Review → "Possible duplicates"
+   shows the pair side by side (source, date, account, amount).
+2. "Different purchases, keep both" removes the pair and it is never proposed again; "Same
+   purchase, merge them" leaves one transaction with both sources.
+3. An alert and a statement row for the same purchase on the same day merge automatically and
+   the import counts the row under "Merged with existing".
+
+Still needs a person: the automatic exact merge and the manual+alert near pair need a real
+alert (a valid-DKIM email) alongside a statement or a manual entry; the matcher, merge, and
+dismiss are covered by the unit tests above.

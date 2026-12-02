@@ -18,12 +18,17 @@ export interface TransactionWriteStore {
   transactWrite(items: TransactItem[]): Promise<void>;
 }
 
+export interface DuplicateMatchLike {
+  findMatch(userId: string, candidate: ParsedTransaction & { id?: string }): Promise<{ type: "exact" | "near" | "none"; existing?: Transaction }>;
+}
+
 export interface TransactionServiceDeps {
   reference: AccountCounter;
   transactions: TransactionStore;
   store: TransactionWriteStore;
   clock: Clock;
   newId?: () => string;
+  matcher?: DuplicateMatchLike;
 }
 
 /** Thrown when a source's claim already exists, so the pipeline counts the row as already imported. */
@@ -48,7 +53,10 @@ export class TransactionService {
     this.store = deps.store;
     this.clock = deps.clock;
     this.newId = deps.newId ?? ulid;
+    this.matcher = deps.matcher;
   }
+
+  private readonly matcher?: DuplicateMatchLike;
 
   /** Manual entry (01-S03, 01-S05): purchase for money out, income for money in. */
   async create(userId: string, input: NewTransaction): Promise<Transaction> {
@@ -72,11 +80,87 @@ export class TransactionService {
       version: 1,
     };
 
+    if (this.matcher) {
+      const match = await this.matcher.findMatch(userId, { ...toCandidate(txn), id: txn.id });
+      if (match.type === "near" && match.existing) {
+        this.flagNear(txn, match.existing.id);
+        txn.reviewPK = `USER#${userId}`;
+      }
+    }
     await this.store.transactWrite([
       this.txns.putItem(userId, txn),
       this.ref.accountCountItem(userId, input.accountId, 1),
     ]);
     return txn;
+  }
+
+  /** The ingest save path: merges an exact match, flags a near one, else saves (01-S04). */
+  async saveParsed(userId: string, parsed: ParsedTransaction, extraItems: TransactItem[] = []): Promise<{ status: "saved" | "merged"; near: boolean }> {
+    const match = this.matcher ? await this.matcher.findMatch(userId, parsed) : { type: "none" as const };
+    if (match.type === "exact" && match.existing) {
+      await this.mergeIntoExisting(userId, match.existing, parsed, extraItems);
+      return { status: "merged", near: false };
+    }
+    const txn = this.buildFromParsed(userId, parsed);
+    if (match.type === "near" && match.existing) this.flagNear(txn, match.existing.id);
+    await this.saveBuilt(userId, txn, extraItems);
+    return { status: "saved", near: match.type === "near" };
+  }
+
+  private flagNear(txn: Transaction, existingId: string): void {
+    txn.possibleDuplicateOf = existingId;
+    txn.reviewSK = `DUPLICATE#${txn.localDate}#${txn.id}`;
+    // reviewPK (USER#<userId>) is set by the caller, which knows the user.
+  }
+
+  private async mergeIntoExisting(userId: string, existing: Transaction, parsed: ParsedTransaction, extraItems: TransactItem[]): Promise<void> {
+    const sources = [...new Set([...existing.sources, parsed.source])];
+    const merged: Transaction = {
+      ...existing,
+      sources,
+      sourceRefs: { ...existing.sourceRefs, ...(parsed.source === "csv" ? { csv: parsed.sourceRef } : { gmail: parsed.sourceRef }) },
+      statementRef: existing.statementRef ?? parsed.statementRef,
+      occurredAt: existing.occurredAt ?? parsed.occurredAt,
+      kind: parsed.source === "csv" ? parsed.kind : existing.kind,
+      version: existing.version + 1,
+    };
+    await this.store.transactWrite([this.txns.updateItem(userId, merged, existing.version), ...extraItems]);
+  }
+
+  private buildFromParsed(userId: string, parsed: ParsedTransaction): Transaction {
+    void userId;
+    return {
+      id: this.newId(),
+      accountId: parsed.accountId,
+      localDate: parsed.localDate,
+      ...(parsed.occurredAt ? { occurredAt: parsed.occurredAt } : {}),
+      direction: parsed.direction,
+      kind: parsed.kind,
+      currency: parsed.currency,
+      amountMinor: parsed.amountMinor,
+      ...(parsed.merchantRaw ? { merchantRaw: parsed.merchantRaw } : {}),
+      ...(parsed.statementRef ? { statementRef: parsed.statementRef } : {}),
+      sources: [parsed.source],
+      sourceRefs: parsed.source === "csv" ? { csv: parsed.sourceRef } : parsed.source === "gmail" ? { gmail: parsed.sourceRef } : {},
+      declinedDuplicateIds: [],
+      userSetFields: [],
+      createdAt: this.clock.now().toISOString(),
+      version: 1,
+    };
+  }
+
+  private async saveBuilt(userId: string, txn: Transaction, extraItems: TransactItem[]): Promise<void> {
+    if (txn.reviewSK) txn.reviewPK = `USER#${userId}`;
+    const items = [this.txns.putItem(userId, txn), ...extraItems];
+    try {
+      await this.store.transactWrite(items);
+    } catch (e) {
+      if (isConditionFailure(e)) {
+        const failed = failedConditionIndexes(e);
+        if (failed.length === 0 || failed.some((i) => i >= 1)) throw new AlreadyClaimedError();
+      }
+      throw e;
+    }
   }
 
   /**
@@ -107,6 +191,38 @@ export class TransactionService {
       if (isConditionFailure(e)) throw new ConflictError("This transaction changed since you opened it. Reload and try again.");
       throw e;
     }
+  }
+
+  /** Merges a possible-duplicate pair (01-S04, research R3 "Merged fields"). */
+  async merge(userId: string, keepId: string, dropId: string, versions: { keep: number; drop: number }): Promise<Transaction> {
+    const keep = await this.txns.get(userId, keepId);
+    const drop = await this.txns.get(userId, dropId);
+    if (!keep || !drop) throw new NotFoundError("One of these transactions no longer exists.");
+
+    const union = <T>(a: T[], b: T[]): T[] => [...new Set([...a, ...b])];
+    const merchantRaw = pickMerchant(keep, drop);
+    const merged: Transaction = {
+      ...keep,
+      sources: union(keep.sources, drop.sources),
+      sourceRefs: { ...drop.sourceRefs, ...keep.sourceRefs, ...(keep.sourceRefs.csv || drop.sourceRefs.csv ? { csv: keep.sourceRefs.csv ?? drop.sourceRefs.csv } : {}), ...(keep.sourceRefs.gmail || drop.sourceRefs.gmail ? { gmail: keep.sourceRefs.gmail ?? drop.sourceRefs.gmail } : {}) },
+      userSetFields: union(keep.userSetFields, drop.userSetFields),
+      declinedDuplicateIds: union(keep.declinedDuplicateIds, drop.declinedDuplicateIds),
+      occurredAt: keep.occurredAt ?? drop.occurredAt,
+      statementRef: keep.statementRef ?? drop.statementRef,
+      kind: drop.sources.includes("csv") ? drop.kind : keep.kind,
+      version: versions.keep + 1,
+    };
+    if (merchantRaw !== undefined) merged.merchantRaw = merchantRaw;
+    delete merged.possibleDuplicateOf;
+    delete merged.reviewPK;
+    delete merged.reviewSK;
+
+    await this.store.transactWrite([
+      this.txns.updateItem(userId, merged, versions.keep),
+      this.txns.deleteItem(userId, { ...drop, version: versions.drop }),
+      this.ref.accountCountItem(userId, drop.accountId, -1),
+    ]);
+    return merged;
   }
 
   /** Adds `delta` to an account's transactionCount in one write (research R6, import end). */
@@ -151,4 +267,29 @@ export class TransactionService {
     }
     return txn;
   }
+}
+
+function pickMerchant(keep: { merchantRaw?: string; userSetFields: string[] }, drop: { merchantRaw?: string; userSetFields: string[]; sources: string[] }): string | undefined {
+  if (keep.userSetFields.includes("merchantRaw") && keep.merchantRaw) return keep.merchantRaw;
+  if (drop.userSetFields.includes("merchantRaw") && drop.merchantRaw) return drop.merchantRaw;
+  // Prefer an alert's merchant (not cut short) over a statement's; otherwise the longer value.
+  const alert = drop.sources.includes("gmail") ? drop.merchantRaw : keep.merchantRaw;
+  if (alert) return alert;
+  const a = keep.merchantRaw ?? "";
+  const b = drop.merchantRaw ?? "";
+  return (a.length >= b.length ? a : b) || undefined;
+}
+
+function toCandidate(txn: { accountId: string; currency: string; amountMinor: number; localDate: string }): ParsedTransaction & { id?: string } {
+  return {
+    accountId: txn.accountId,
+    localDate: txn.localDate,
+    direction: "out",
+    kind: "purchase",
+    currency: txn.currency as ParsedTransaction["currency"],
+    amountMinor: txn.amountMinor,
+    merchantRaw: "",
+    source: "manual",
+    sourceRef: "",
+  };
 }

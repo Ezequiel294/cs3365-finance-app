@@ -37,6 +37,23 @@ export class FakeTransactions implements TransactionStore {
     return (await this.listByDate(userId, from, to)).filter((t) => t.accountId === accountId);
   }
 
+  async listReview(userId: string) {
+    return [...this.bag(userId).values()].filter((t) => t.reviewSK).map((t) => structuredClone(t));
+  }
+
+  async dismissDuplicate(userId: string, id: string, version: number) {
+    const t = this.bag(userId).get(id);
+    if (!t) return;
+    const partnerId = t.possibleDuplicateOf;
+    delete t.possibleDuplicateOf; delete t.reviewPK; delete t.reviewSK;
+    t.declinedDuplicateIds = [...t.declinedDuplicateIds, partnerId].filter(Boolean) as string[];
+    if (partnerId) {
+      const p = this.bag(userId).get(partnerId);
+      if (p) { delete p.possibleDuplicateOf; delete p.reviewPK; delete p.reviewSK; p.declinedDuplicateIds = [...p.declinedDuplicateIds, id]; }
+    }
+    void version;
+  }
+
   putItem(userId: string, txn: Transaction) {
     return { kind: "put" as const, userId, txn };
   }

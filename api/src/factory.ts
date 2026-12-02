@@ -14,6 +14,7 @@ import { GMAIL_SCRIPT } from './gmail-script/code';
 import { ReviewService } from './services/review-service';
 import { AccountService } from './services/account-service';
 import { TransactionService } from './services/transaction-service';
+import { DuplicateMatcher } from './ingest/duplicate-matcher';
 import { TransactionQueryService } from './services/transaction-query-service';
 
 /** Builds each client, repository, and service once per Lambda container. */
@@ -53,6 +54,7 @@ export class ServiceFactory {
       transactions: this.transactionRepository(),
       store: this.store(),
       clock: this.clock,
+      matcher: new DuplicateMatcher(this.transactionRepository()),
     }));
   }
 
@@ -92,6 +94,12 @@ export class ServiceFactory {
     return this.once('reviewService', () => new ReviewService({
       ingestion: this.ingestionRepository(),
       pipeline: this.ingestPipeline(),
+      transactions: {
+        listReview: (userId) => this.transactionRepository().listReview(userId),
+        dismissDuplicate: (userId, id, version) => this.transactionRepository().dismissDuplicate(userId, id, version),
+        merge: (userId, keepId, dropId, versions) => this.transactionService().merge(userId, keepId, dropId, versions),
+        get: (userId, id) => this.transactionRepository().get(userId, id),
+      },
     }));
   }
 

@@ -116,13 +116,15 @@ export class IngestPipeline {
     let imported = 0;
     let transfers = 0;
     let skipped = 0;
+    let merged = 0;
     let actualOut = 0;
     let actualIn = 0;
     for (const p of parsed) {
       const fingerprint = fingerprintOf(p);
       try {
-        await d.transactions.save(userId, p, [d.ingestion.rowClaimItem(userId, fingerprint)]);
+        const result = await d.transactions.saveParsed(userId, p, [d.ingestion.rowClaimItem(userId, fingerprint)]);
         imported += 1;
+        if (result.status === "merged") merged += 1;
         if (p.kind === "transfer") transfers += 1;
         if (p.direction === "out") actualOut += p.amountMinor;
         else actualIn += p.amountMinor;
@@ -132,15 +134,16 @@ export class IngestPipeline {
       }
     }
 
-    if (imported > 0) {
-      await d.transactions.bumpAccount(userId, account.id, imported);
+    // The account counter grows by the rows saved as new (a merged row joined an existing one).
+    if (imported - merged > 0) {
+      await d.transactions.bumpAccount(userId, account.id, imported - merged);
     }
 
     const checksum = data.checksum
       ? { ...data.checksum, actualOutMinor: actualOut, actualInMinor: actualIn, ok: data.checksum.expectedOutMinor === actualOut && data.checksum.expectedInMinor === actualIn }
       : undefined;
 
-    const done: ImportJob = { ...job, status: "DONE", imported, transfers, merged: 0, skipped, rowErrors, ...(checksum ? { checksum } : {}), ...(data.meta.iban ? { statementIban: data.meta.iban } : {}), ...(data.meta.statementDate ? { statementDate: data.meta.statementDate } : {}) } as ImportJob;
+    const done: ImportJob = { ...job, status: "DONE", imported, transfers, merged, skipped, rowErrors, ...(checksum ? { checksum } : {}), ...(data.meta.iban ? { statementIban: data.meta.iban } : {}), ...(data.meta.statementDate ? { statementDate: data.meta.statementDate } : {}) } as ImportJob;
     await d.ingestion.updateImport(userId, done);
     await d.ingestion.setFileStatus(userId, job.fileHash, "DONE");
     return done;
@@ -207,9 +210,9 @@ export class IngestPipeline {
 
     parsed.accountId = account.id;
     parsed.sourceRef = messageId;
-    const txn = await d.transactions.save(userId, parsed, []);
-    await d.transactions.bumpAccount(userId, account.id, 1);
-    return finish("imported", undefined, txn.id);
+    const result = await d.transactions.saveParsed(userId, parsed, []);
+    if (result.status === "saved") await d.transactions.bumpAccount(userId, account.id, 1);
+    return finish("imported", undefined);
   }
 
   private async fail(userId: string, job: ImportJob, reason: string): Promise<ImportJob> {

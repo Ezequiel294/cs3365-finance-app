@@ -8,6 +8,7 @@ import { Section } from "@/app/ui/Section";
 import { Tabs } from "@/app/ui/Tabs";
 import { useToast } from "@/app/ui/Toast";
 import { reasonText } from "./reasons";
+import { DuplicatePairs, type Pair } from "./DuplicatePairs";
 
 type UnparsedEmail = ReviewList["unparsed"][number];
 
@@ -24,7 +25,8 @@ export function ReviewInbox({ list, tab }: { list: ReviewList; tab: string }) {
     { label: "Possible duplicates", value: "duplicates", count: list.duplicates.length },
     { label: "Emails not understood", value: "unparsed", count: emails.length },
   ];
-  const current = tab === "duplicates" ? "duplicates" : "unparsed";
+  const defaultTab = list.duplicates.length > 0 && emails.length === 0 ? "duplicates" : "unparsed";
+  const current = tab === "duplicates" ? "duplicates" : tab === "unparsed" ? "unparsed" : defaultTab;
 
   function retry(messageId: string) {
     start(async () => {
@@ -72,7 +74,7 @@ export function ReviewInbox({ list, tab }: { list: ReviewList; tab: string }) {
           </Section>
         )
       ) : (
-        <EmptyState title="No possible duplicates" body="Pairs that might be the same purchase will appear here." />
+        <DuplicatePairs pairs={list.duplicates as unknown as Pair[]} />
       )}
     </div>
   );

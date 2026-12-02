@@ -19,6 +19,13 @@ export interface ReviewPipeline {
   reprocessFromStore(userId: string, messageId: string): Promise<{ status: string; reason?: string; transactionId?: string }>;
 }
 
+export interface ReviewTransactions {
+  listReview(userId: string): Promise<{ id: string; possibleDuplicateOf?: string; reviewSK?: string }[]>;
+  dismissDuplicate(userId: string, id: string, version: number): Promise<void>;
+  merge(userId: string, keepId: string, dropId: string, versions: { keep: number; drop: number }): Promise<unknown>;
+  get?(userId: string, id: string): Promise<unknown>;
+}
+
 export interface ReviewList {
   duplicates: unknown[];
   unparsed: UnparsedEmail[];
@@ -28,6 +35,7 @@ export interface ReviewList {
 export interface ReviewServiceDeps {
   ingestion: ReviewMessageStore;
   pipeline: ReviewPipeline;
+  transactions?: ReviewTransactions;
 }
 
 /** The review inbox: unparsed emails and (from US8) possible duplicates (class diagram 5b). */
@@ -36,7 +44,36 @@ export class ReviewService {
 
   async list(userId: string): Promise<ReviewList> {
     const unparsed = await this.deps.ingestion.listUnparsed(userId);
-    return { duplicates: [], unparsed, count: unparsed.length };
+    const duplicates = await this.listDuplicates(userId);
+    return { duplicates, unparsed, count: unparsed.length + duplicates.length };
+  }
+
+  /** The possible-duplicate pairs waiting for a decision (01-S04). */
+  async listDuplicates(userId: string): Promise<{ a: unknown; b: unknown }[]> {
+    if (!this.deps.transactions) return [];
+    const flagged = await this.deps.transactions.listReview(userId);
+    const byId = new Map(flagged.map((t) => [t.id, t]));
+    const pairs: { a: unknown; b: unknown }[] = [];
+    const seen = new Set<string>();
+    for (const t of flagged) {
+      const partnerId = t.possibleDuplicateOf;
+      if (!partnerId || seen.has(t.id)) continue;
+      const partner = byId.get(partnerId) ?? (this.deps.transactions.get ? await this.deps.transactions.get(userId, partnerId) : undefined);
+      seen.add(t.id);
+      if (partnerId) seen.add(partnerId);
+      pairs.push({ a: t, b: partner });
+    }
+    return pairs;
+  }
+
+  async merge(userId: string, keepId: string, dropId: string, versions: { keep: number; drop: number }): Promise<unknown> {
+    if (!this.deps.transactions) throw new ConflictError("Nothing to merge.");
+    return this.deps.transactions.merge(userId, keepId, dropId, versions);
+  }
+
+  async dismiss(userId: string, id: string, version: number): Promise<void> {
+    if (!this.deps.transactions) return;
+    await this.deps.transactions.dismissDuplicate(userId, id, version);
   }
 
   /** Retries an email that was not understood (01-S08c, research R7). */

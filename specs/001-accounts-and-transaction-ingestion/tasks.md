@@ -315,7 +315,7 @@ again.
 ### Tests for User Story 8 ⚠️
 
 - [ ] T124 [P] [US8] Write `api/test/unit/ingest/duplicate-matcher.test.ts`: exact only between `csv` and `gmail` with same account, currency, amount, and date; near when dates are up to 3 days apart and no source is shared; declined pairs skipped; same-statement rows never matched; each existing transaction matched to at most one row of an import (research R3, R4)
-- [ ] T125 [P] [US8] Write `api/test/unit/transaction-service.merge.test.ts`: kept transaction takes the union of sources and `sourceRefs`, the richer fields, and every `userSetFields` value; the dropped one is deleted and its account counter decremented; versions checked
+- [ ] T125 [P] [US8] Write `api/test/unit/transaction-service.merge.test.ts`: each field of the kept transaction follows research R3 "Merged fields" (one case per field, including a hand-set `merchantRaw` on either side, an alert `occurredAt`, a statement `statementRef` and `kind`, and a BN merchant cut at 30 characters losing to the alert's); the dropped one is deleted and its account counter decremented; versions checked
 - [ ] T126 [P] [US8] Extend `process-csv.test.ts`, `process-email.test.ts`, and `transaction-service.create.test.ts`: exact matches merge and count as merged; near matches are saved flagged
 - [ ] T127 [P] [US8] Write `api/test/unit/review-service.duplicates.test.ts` and extend `review-router.test.ts` for listing pairs, merge, and dismiss (declined ids recorded on both)
 
@@ -323,7 +323,7 @@ again.
 
 - [ ] T128 [US8] Add `findNear` to `api/src/repositories/transaction-repository.ts` and `listReview` over the `review` GSI (`data-model.md Transaction.reviewPK`, `Transaction.reviewSK`)
 - [ ] T129 [US8] Implement `api/src/ingest/duplicate-matcher.ts` per research R3 and R4 (`data-model.md Transaction.declinedDuplicateIds`, `Transaction.sources`)
-- [ ] T130 [US8] Implement `merge` in `api/src/services/transaction-service.ts` and call the matcher from `create`, setting `data-model.md Transaction.possibleDuplicateOf` on near matches
+- [ ] T130 [US8] Implement `merge` in `api/src/services/transaction-service.ts` per research R3 "Merged fields" and call the matcher from `create`, setting `data-model.md Transaction.possibleDuplicateOf` on near matches
 - [ ] T131 [US8] Use the matcher in `processCsv` (preloaded range, one match per row) and `processEmail` in `api/src/ingest/ingest-pipeline.ts`
 - [ ] T132 [US8] Add `listDuplicates` and `dismiss` to `api/src/services/review-service.ts` and the merge and dismiss routes to `api/src/routers/review.ts`
 - [ ] T133 [US8] Add `mergeDuplicate` and `dismissDuplicate` to `app/actions/review.ts`, and the "Possible duplicates" tab to `app/(app)/review/ReviewInbox.tsx` (pair side by side with source, date, account, amount; "Same purchase, merge them" and "Different purchases, keep both")

@@ -492,3 +492,4 @@ Task: "Stepper, StatTile, StatusBadge in app/ui/"
 - [x] T175 Let the user choose which transaction to keep when merging a pair, or record the fixed choice in research R3, per FR-029, plan: R3 (partial)
 - [x] T176 Take the alert's merchant when an alert merges into a statement row in `mergeIntoExisting`, per FR-027, plan: R3 merged fields (partial)
 - [x] T177 Label `lastSeenAt` on Connections as the script's last contact, not "Last email received", per SC-006 (partial)
+- [ ] T178 Render the Accounts page on the server in `app/(app)/accounts/page.tsx` (header, empty state, and table of accounts), keeping only the "Add an account" and "Edit" triggers and `AccountDialog` as client components, with a test through a helper in `app/lib/`, per Constitution III, plan.md Constitution Check (III: pages are server components), analyze 2026-12-02 C2 (contradicts)

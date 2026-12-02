@@ -51,7 +51,7 @@ fails, the wizard reports it with `upload-failed` (FR-017, Edge Cases: interrupt
 | `GET /api/review` | — | `200 {duplicates: DuplicatePair[], unparsed: UnparsedEmail[], count}` | |
 | `POST /api/review/duplicates/merge` | `{keepId, dropId, keepVersion, dropVersion}` | `200 Transaction` (the kept one) | `404`; `409` |
 | `POST /api/review/duplicates/dismiss` | `{id, version}` | `204` | `404`; `409` |
-| `POST /api/review/messages/{messageId}/retry` | — | `200 {status: "imported" \| "unparsed" \| "rejected" \| "duplicate", reason?}` | `404`; `409` "Nothing to retry."; `410` **Δ** "This email is no longer stored. Add the purchase by hand or import its statement." |
+| `POST /api/review/messages/{messageId}/retry` | — | `200 {status: "imported" \| "unparsed" \| "rejected" \| "duplicate", reason?}` | `404`; `409` "Nothing to retry."; `410` **Δ** "This email is no longer stored. Add the purchase by hand or import its statement."; **Δ** `503` or `500` when reprocessing fails (for example the bank's DKIM key could not be looked up): the email stays under "Emails not understood" with its reason and can be retried (T179) |
 
 `DuplicatePair = {a: Transaction, b: Transaction}`; `UnparsedEmail = {messageId, receivedAt,
 reason}`. In 001 the inbox has no "To categorize" list (feature 02).

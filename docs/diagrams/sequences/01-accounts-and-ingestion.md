@@ -456,19 +456,30 @@ sequenceDiagram
     RS->>Ing: Get MSG#messageId
     alt No such email
         RS-->>UI: 404
-    else Status is not unparsed
+    else Status is not unparsed (and not a retry left processing over 1 min)
         RS-->>UI: 409 nothing to retry
     else Received more than 30 days ago
         RS->>Ing: Delete UNPARSED# entry
         RS-->>UI: 410 the email is no longer stored
         UI-->>U: "Add the purchase by hand or import its statement."
     else Unparsed
-        RS->>Ing: Update MSG# (processing, if still unparsed), delete UNPARSED# entry
-        RS->>P: processEmail(userId, messageId, rawRef, retry)
-        Note right of P: Same steps as 01-S08b after the MSG# claim,<br/>reading the email already stored in S3
-        P-->>RS: imported, unparsed with a new reason, or rejected
-        RS-->>UI: 200 result
-        UI-->>U: The row leaves the inbox, or shows its new reason
+        RS->>Ing: Update MSG# (processing, keeping its reason, claimedAt)
+        RS->>P: processEmail(userId, messageId, rawRef, receivedAt, retry)
+        Note right of P: Same steps as 01-S08b after the MSG# claim,<br/>reading the email already stored in S3.<br/>A throw does not release the claim (the retry owns it)
+        alt Processing throws (for example DKIM 503)
+            RS->>Ing: Update MSG# (unparsed, same reason)
+            RS-->>UI: The error (503 or 500)
+            UI-->>U: The error, and the email stays listed to try again
+        else Imported or rejected
+            P-->>RS: imported or rejected
+            RS->>Ing: Delete UNPARSED# entry
+            RS-->>UI: 200 result
+            UI-->>U: The row leaves the inbox
+        else Unparsed with a new reason
+            P-->>RS: unparsed (MSG# and the same UNPARSED# entry rewritten)
+            RS-->>UI: 200 result
+            UI-->>U: The row shows its new reason
+        end
     end
 ```
 

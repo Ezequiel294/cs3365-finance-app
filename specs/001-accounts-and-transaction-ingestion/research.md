@@ -127,8 +127,12 @@ and the design disagree. Format: decision, rationale, alternatives considered.
     never recorded twice after its content is gone (FR-026).
   - An email that is not understood also gets an `UNPARSED#<receivedAt>#<messageId>` item
     with a DynamoDB TTL of `receivedAt + 30 days`. The review inbox lists these items; retry
-    deletes the item and reprocesses the stored object. A retry whose object has expired
-    returns `410` and the item is removed.
+    reprocesses the stored object and deletes the item only once that ends `imported` or
+    `rejected` (a still-`unparsed` outcome rewrites the same item with its new reason).
+    **Δ** If reprocessing throws (a DKIM `503`, a failed read or write), the `MSG#` record goes
+    back to `unparsed` with its reason and the item stays, so the email is still listed and can
+    be retried: the script will not send it again, because it was labelled on the first run
+    (T179). A retry whose object has expired returns `410` and the item is removed.
   - DynamoDB TTL and S3 lifecycle rules delete with a delay (TTL typically within 48 hours),
     so `listUnparsed` and `retry` treat every entry whose `receivedAt` is more than 30 days
     old as gone, whatever the TTL has done: it is not listed, and a retry returns `410`.

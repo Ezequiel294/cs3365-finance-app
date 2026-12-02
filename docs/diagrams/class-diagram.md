@@ -2412,9 +2412,13 @@ is a subdomain of it; other signatures on the same email are ignored. It returns
 for a definite failure, and throws `ServiceUnavailableError` when the DNS lookup fails or the
 bank's signature gives a `temperror`. `ReviewList.unparsed`
 shows each message's reason in words ("Card ending 1111 isn't linked to an account").
-`ReviewService.retry` reads the `MSG#` item and calls `processEmail` again with its stored
-`rawRef`, after the `MSG#` status is reset and the `UNPARSED#` entry removed, so an email can
-be processed once its card has been added to an account or a template has been fixed. An
+`ReviewService.retry` reads the `MSG#` item, sets it to `processing` (keeping its reason), and
+calls `processEmail` again with its stored `rawRef` and `receivedAt`, so an email can be
+processed once its card has been added to an account or a template has been fixed. The
+`UNPARSED#` entry is removed only once that ends `imported` or `rejected`; a still-`unparsed`
+outcome rewrites it with the new reason. If processing throws, the `MSG#` item goes back to
+`unparsed` with its reason and the entry stays, so the email is still listed and can be
+retried (task T179); a retry left `processing` for over a minute can be retried again. An
 email received more than 30 days ago is gone: retry throws `GoneError` (410) and removes the
 entry, and `list` does not show it (FR-025a). `ReviewList.uncategorized` arrives with
 feature 02. `dismiss` adds each transaction's id to the other's `declinedDuplicateIds`.

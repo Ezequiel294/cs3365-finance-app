@@ -5,8 +5,8 @@ Commands that talk to AWS use the variables of `docs/aws-environment.md`, writte
 `<aws-env>`. Signed-in flows were checked by invoking `ApiFn` directly with synthetic user
 ids (`synthetic-p3-003…`), because the agent's role cannot create Cognito users (as in
 [001's](../001-accounts-and-transaction-ingestion/demo.md) and
-[002's](../002-categorization-and-rules/demo.md) demos). Real users may exist in the
-deployed tables; their data was never read or changed.
+[002's](../002-categorization-and-rules/demo.md) demos). No real user existed in the
+deployed user pool (0 users when 003 was deployed); no other data was read or changed.
 
 ## Phase 1: Setup
 
@@ -62,9 +62,10 @@ Backfill (quickstart.md §2, revised): run with `--user` for the synthetic user 
 real users' data must not be read here:
 `<aws-env> npx tsx api/scripts/backfill-slices.ts --transactions-table FinanceAppP3Data-Transactions098C5767-6IMDLX8AVSI5 --aggregates-table FinanceAppP3Data-AggregatesDCEBC1D6-1CP28VEMO6UMP --user synthetic-p3-003a`
 → "read 6 items, 5 spending transactions, put 5 slices"; every budget's spent was the same
-before and after (the slices were already written by the deployed code). **The full backfill
-(without `--user`) still needs the owner**, for the transactions 001 and 002 recorded before
-this deployment.
+before and after (the slices were already written by the deployed code). The full backfill (without
+`--user`) is not needed: the user pool had 0 users when 003 was deployed, so no real
+transaction predates the slices. Run it only if real transactions are ever recorded by code
+older than 003.
 
 Verified on the deployed API (`~/tmp/p003/verify-us1.mjs`, `ApiFn` invoked with
 `synthetic-p3-003a` and `synthetic-p3-003b`), 17 of 17 checks pass:
@@ -286,6 +287,10 @@ T072 (`26f0d27`).
 - The Budgets page's load time in a browser with the SC-001 data set (the API part is 294 to
   598 ms, Phase 7).
 - `/budgets` and `/settings` at 360 px wide, including loading, empty, and error states.
-- The full slice backfill (quickstart.md §2 without `--user`) for the transactions 001 and
-  002 recorded before this deployment, which this run did not read.
 - 001's T171 (phone timings of quick-add), the exception carried from 001.
+
+## Diagram check after the merge of 002
+
+The final analyze noted that no Mermaid parse was recorded after the merge of 002
+(`a98ceb5`). On 2026-12-02 every block in `docs/diagrams/` and `docs/diagrams/sequences/` was
+parsed with the T006 validator (`mermaid@11` and `jsdom`): **63 blocks, 0 failures**.

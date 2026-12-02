@@ -183,7 +183,8 @@ more than the total; see the University budget in the Budgets section at 95%.
 3. **Given** a monthly budget in the currency shown that targets only the tag University,
    with a limit of $300, **When** the tag view is shown, **Then** the University row states
    its amount and the $300 limit in text and marks the limit on its bar; **and given** a tag
-   no such budget targets, **Then** its row shows no limit.
+   no such budget targets, **Then** its row shows no limit. *(Narrows "where one is set",
+   per `docs/requirements-changes.md`, "Tag limits on the dashboard".)*
 4. **Given** the user has budgets in the currency shown, **When** the dashboard is shown,
    **Then** the Budgets section shows the four of them with the highest percentage used, each with its name, the
    amount spent, the limit, and the percentage as 003 shows them (151% and the amount over
@@ -424,10 +425,13 @@ range "Aug 2026 – Oct 2026", and the month table.
 - The dashboard opens on the current month (FR-002) per `docs/requirements-changes.md`
   ("Dashboard month"). The same rule for the transaction list belongs to that list, which
   feature 001 built; this feature does not change it.
-- The tag limit (FR-015) is shown only where it compares like with like: a monthly budget, in
-  the month's currency, that targets the tag alone. The design marks "the limit of each tag
-  that has a budget", which would compare a weekly or multi-tag budget's limit with a
-  monthly tag total.
+- The tag limit (FR-015) is shown only where it compares like with like: one monthly budget,
+  in the currency shown, that targets the tag alone. The design marks "the limit of each tag
+  that has a budget", which would compare a weekly or yearly limit, or the limit of a budget
+  that also counts other tags or categories, with a monthly tag total. Recorded in
+  `docs/requirements-changes.md` ("Tag limits on the dashboard"); the plan corrects the
+  04-S03 sequence and §2d. Every budget, whatever its period and targets, still appears with
+  its own progress in the Budgets section and on the Budgets page.
 - The dashboard's Budgets section shows current periods (FR-017), because feature 003 shows
   only each budget's current period.
 - Figures are read when a page is opened or its month changed; the pages do not update

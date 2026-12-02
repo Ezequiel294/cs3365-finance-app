@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { RollupPlanner } from "../../../src/rollups/rollup-planner";
+import { isMonthDelta, RollupPlanner as Planner } from "../../../src/rollups/rollup-planner";
+
+// 003 adds spending slices to the same plan; these 002 tests check the category and tag deltas.
+const RollupPlanner = { plan: (...args: Parameters<typeof Planner.plan>) => Planner.plan(...args).filter(isMonthDelta) };
 import { transaction } from "../../helpers/fake-transactions";
 
 const base = transaction({ localDate: "2026-11-10", amountMinor: 1400000, currency: "CRC" });

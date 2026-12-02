@@ -150,3 +150,91 @@ export interface Rule {
   kind?: TransactionKind;
   updatedAt: string;
 }
+
+/** How long a budget's period is (003 data-model.md "Enumerations"). */
+export type BudgetPeriod = 'WEEKLY' | 'MONTHLY' | 'QUARTERLY' | 'YEARLY' | 'CUSTOM';
+
+/** A custom range before its start, inside it, or after its end; derived, never stored. */
+export type BudgetState = 'running' | 'upcoming' | 'ended';
+
+export type WeekStart = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+export const WEEK_STARTS: readonly WeekStart[] = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
+
+/** The PROFILE item (003 data-model.md UserSettings); MONDAY when never saved. */
+export interface UserSettings {
+  weekStart: WeekStart;
+}
+
+/** A limit in one currency over categories and/or tags (003 data-model.md Budget). */
+export interface Budget {
+  id: string;
+  name: string;
+  currency: Currency;
+  /** In `currency`'s minor units, at least 1. */
+  limitMinor: number;
+  period: BudgetPeriod;
+  /** Only for CUSTOM: the range, both days included. */
+  startDate?: string;
+  endDate?: string;
+  /** Empty: any category, uncategorized spending included. */
+  categoryIds: string[];
+  /** Empty: no tag condition; otherwise any of them. */
+  tagIds: string[];
+  createdAt: string;
+  version: number;
+}
+
+/** One budget's figures for its current period (003 research R6), derived at each read. */
+export interface BudgetProgress {
+  budget: Budget;
+  state: BudgetState;
+  periodStart: string;
+  periodEnd: string;
+  daysLeft: number;
+  spentMinor: number;
+  limitMinor: number;
+  remainingMinor: number;
+  overByMinor: number;
+  /** round(spent × 100 ÷ limit), half away from zero, no bound either way. */
+  percent: number;
+  /** The even-pace amount for today: round(limit × elapsed days ÷ days in period). */
+  expectedMinor: number;
+  pace: Pace;
+  /** |spent − expected|. */
+  paceByMinor: number;
+}
+
+/** Spending against an even pace (003 data-model.md "Enumerations"); derived, never stored. */
+export type Pace = 'on' | 'ahead' | 'under';
+
+/** The details chart of one budget (003 research R7). */
+export interface BurndownSeries {
+  /** Every date of the period. */
+  dates: string[];
+  /** One value per date up to today. */
+  cumulativeSpentMinor: number[];
+  /** limit × day ÷ days in period, one per date. */
+  paceMinor: number[];
+  limitMinor: number;
+}
+
+/** What the Budgets page reads: every budget's progress and the header counts. */
+export interface BudgetOverview {
+  budgets: BudgetProgress[];
+  onTrack: number;
+  over: number;
+}
+
+/** The spending of one day, currency, category, and tag set (003 data-model.md SpendingSlice). */
+export interface SpendingSlice {
+  localDate: string;
+  currency: Currency;
+  /** Absent for uncategorized spending. */
+  categoryId?: string;
+  /** Sorted. */
+  tagIds: string[];
+  tagsetKey?: string;
+  /** Expenses minus refunds; may be below zero. */
+  spentMinor: number;
+  count: number;
+}

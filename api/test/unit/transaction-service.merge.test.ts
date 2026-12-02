@@ -130,7 +130,8 @@ describe("TransactionService.merge of categorized sides (research R7, S5.3, FR-0
     expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 500000, incomeMinor: 0, count: 1 });
     expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(1);
     const adds = (items as { kind?: string }[]).filter((i) => i.kind === "add");
-    expect(adds).toHaveLength(2);
+    // CAT, TAG, and (003) the shared spending slice, each netted to one item.
+    expect(adds).toHaveLength(3);
   });
 });
 
@@ -151,5 +152,30 @@ describe("TransactionService exact match of a rule-filed statement row (research
     const existing = (await txns.get(USER, "hand"))!;
     await service.saveMatched(USER, row(existing), { type: "exact", existing });
     expect(await txns.get(USER, "hand")).toMatchObject({ categoryId: "eating-out", categorizedBy: "user", tagIds: ["mine"], kind: "purchase" });
+  });
+});
+
+// 003 T010: the merge moves the spending slices in the same write; worst case at most 68 items.
+describe("TransactionService.merge with spending slices (003 research R3)", () => {
+  it("plans at most 68 items for two sides with 20 different tags each in different months", async () => {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
+    const aggs = new FakeAggregates();
+    let items: unknown[] = [];
+    const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    const twenty = (p: string) => Array.from({ length: 20 }, (_, i) => `${p}${i}`);
+    const k = transaction({ id: "keep", localDate: "2026-11-30", version: 1, categoryId: "fuel", tagIds: twenty("k") });
+    const d = transaction({ id: "drop", localDate: "2026-12-02", version: 1, categoryId: "groceries", userSetFields: ["tagIds"], tagIds: twenty("d") });
+    txns.seed(USER, k, d);
+    aggs.apply(aggs.addItems(USER, [...RollupPlanner.plan(undefined, k), ...RollupPlanner.plan(undefined, d)]));
+    await svc.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
+    expect(items.length).toBeLessThanOrEqual(68);
+    const dims = (items as Array<{ delta?: { dimension: string } }>).filter((i) => i.delta?.dimension === "SLICE");
+    expect(dims.length).toBeGreaterThanOrEqual(2);
+    expect(dims.length).toBeLessThanOrEqual(3);
+    // Only the merged transaction's slice holds money afterwards.
+    const held = [...aggs.slices.values()].filter((s) => s.spentMinor !== 0);
+    expect(held).toHaveLength(1);
+    expect(held[0].spentMinor).toBe((await txns.get(USER, "keep"))!.amountMinor);
   });
 });

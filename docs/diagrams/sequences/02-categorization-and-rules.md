@@ -12,7 +12,8 @@ correcting it can save a rule so the same merchant files itself next time.
 Every category, tag, or type change goes through `TransactionService.update`, which moves
 the amount between the old and new category and tag rollups, in the transaction's own
 currency, in one `TransactWriteItems` (see the [conventions](README.md#conventions)).
-Budget rollups join the same write with feature 03.
+The same write also moves the transaction's spending slice (`SLICE#<localDate>#<currency>#<categoryId or ->#<tagsetKey>`):
+the old slice is subtracted and the new one added. No budget is loaded or read.
 
 ---
 
@@ -53,7 +54,7 @@ sequenceDiagram
             TS->>RP: plan(old transaction, new transaction)
             RP-->>TS: CAT and TAG deltas per month and currency, netted per key
             TS->>DB: TransactWriteItems (version = read version)
-            Note right of DB: Update TXN (categoryId, tagIds, categorizedBy user,<br/>changed fields added to userSetFields, uncatPK and uncatSK<br/>set or removed, version + 1),<br/>ADD the negative and positive deltas
+            Note right of DB: Update TXN (categoryId, tagIds, categorizedBy user,<br/>changed fields added to userSetFields, uncatPK and uncatSK<br/>set or removed, version + 1),<br/>ADD the negative and positive deltas, subtract the old SLICE# item<br/>and ADD the new one (no budgets read)
             alt Version changed meanwhile
                 DB-->>TS: TransactionCanceled
                 TS->>Tx: Re-read and apply the same changes once more
@@ -225,7 +226,7 @@ sequenceDiagram
         TS->>Tx: Query uncategorized index (uncatPK = USER#id), keep merchantKey spotify
         loop Each chunk of at most 100 items
             TS->>DB: TransactWriteItems
-            Note right of DB: Update each TXN (version check): the rule's category,<br/>its tags and kind unless set by hand, categorizedBy rule,<br/>remove uncatPK and uncatSK. ADD the netted rollup deltas
+            Note right of DB: Update each TXN (version check): the rule's category,<br/>its tags and kind unless set by hand, categorizedBy rule,<br/>remove uncatPK and uncatSK. ADD the netted rollup deltas<br/>and the SLICE# moves (no budgets read)
         end
         TS-->>RlS: filed = 2
         RlS-->>UI: 200 {rule, filed}
@@ -284,7 +285,7 @@ sequenceDiagram
         UI->>Web: updateTransaction(id, {categoryId})
         Web->>API: PATCH /api/transactions/id
         API->>TS: update(userId, id, {categoryId}, by user)
-        TS->>Tx: Update TXN (categorizedBy user), remove uncatPK and uncatSK,<br/>with the category and tag rollup deltas
+        TS->>Tx: Update TXN (categorizedBy user), remove uncatPK and uncatSK,<br/>with the category and tag rollup deltas<br/>and the SLICE# move (no budgets read)
         TS-->>UI: 200 {transaction, offerRule}
         UI->>UI: Remove row, tab count and nav badge go down by one,<br/>toast "Filed under Groceries." with the action "Always file AUTOMERCADO ESCAZU 042 this way"
     end

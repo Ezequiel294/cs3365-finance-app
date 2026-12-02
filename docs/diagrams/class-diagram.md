@@ -119,6 +119,18 @@ classDiagram
         YEARLY
         CUSTOM
     }
+    class BudgetState {
+        <<enumeration>>
+        running
+        upcoming
+        ended
+    }
+    class Pace {
+        <<enumeration>>
+        on
+        ahead
+        under
+    }
     class Transaction {
         +string id
         +string userId
@@ -166,9 +178,7 @@ classDiagram
     }
     class UserSettings {
         +string userId
-        +string timeZone
         +string weekStart
-        +Currency baseCurrency
     }
     class Category {
         +string id
@@ -190,25 +200,25 @@ classDiagram
     class Budget {
         +string id
         +string name
+        +string nameKey
+        +Currency currency
         +string[] categoryIds
         +string[] tagIds
         +BudgetPeriod period
-        +number limitCents
+        +number limitMinor
         +string startDate
         +string endDate
+        +string createdAt
         +number version
     }
-    class BudgetPeriodTotal {
-        +string budgetId
-        +string periodStart
-        +number spentCents
+    class SpendingSlice {
+        +string localDate
+        +Currency currency
+        +string categoryId
+        +string[] tagIds
+        +string tagsetKey
+        +number spentMinor
         +number count
-        +number limitCents
-    }
-    class BudgetDayTotal {
-        +string budgetId
-        +string date
-        +number spentCents
     }
     class SpendingRollup {
         +string bucket
@@ -236,8 +246,9 @@ classDiagram
     Rule "*" --> "*" Tag : sets
     Budget "*" --> "*" Category : targets
     Budget "*" --> "*" Tag : targets any of
-    Budget "1" *-- "*" BudgetPeriodTotal : per period
-    Budget "1" *-- "*" BudgetDayTotal : per day
+    Budget ..> BudgetPeriod
+    Budget ..> SpendingSlice : sums matching
+    SpendingSlice ..> Transaction : sums spending
     SpendingRollup ..> Transaction : sums
 ```
 
@@ -246,11 +257,11 @@ from the kind through `Transaction.flow()`:
 
 | Kind | Meaning | Flow | Effect on rollups and budgets |
 |---|---|---|---|
-| `purchase` | Card purchase, bill, or any other spending | `expense` | Adds to `expenseMinor` and matching budgets |
+| `purchase` | Card purchase, bill, or any other spending | `expense` | Adds to `expenseMinor` and to the transaction's spending slice |
 | `sinpe_sent` | SINPE Móvil payment to someone else | `expense` | Same as `purchase` |
 | `payment_sent` | Bank transfer (TEF) to someone else's account | `expense` | Same as `purchase` |
-| `refund` | Money back from a merchant | `refund` | Subtracts from `expenseMinor` and matching budgets |
-| `income` | Salary, interest, a client's payment | `income` | Adds to `incomeMinor`; budgets untouched |
+| `refund` | Money back from a merchant | `refund` | Subtracts from `expenseMinor` and from the transaction's spending slice |
+| `income` | Salary, interest, a client's payment | `income` | Adds to `incomeMinor`; no spending slice |
 | `sinpe_received` | SINPE from someone else | `income` | Same as `income` |
 | `transfer` | Between the user's own accounts, or to their broker | `excluded` | None |
 | `card_payment` | Paying the user's own credit card | `excluded` | None |
@@ -285,9 +296,18 @@ rollup is kept in one currency: `expenseMinor` and `incomeMinor` are minor units
 `currency`, never converted. Feature 002 writes only the `CAT` and `TAG` items,
 `MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `MONTH#<yyyy-mm>#TAG#<id>#<currency>`; the `TOTAL`
 items arrive with feature 04.
-`UserSettings` is the `PROFILE` item in `Reference`; `baseCurrency` is always `USD` in this
-iteration, and `timeZone` (`America/Costa_Rica` by default) decides each transaction's
-`localDate`.
+`UserSettings` is the `PROFILE` item in `Reference` and holds only `weekStart` (default
+`MONDAY`). It has no `timeZone`: each transaction's `localDate` is its Costa Rica date
+(`America/Costa_Rica`), taken from the clock when the transaction is recorded, not from a
+setting. `baseCurrency` is not stored until feature 05.
+
+A `SpendingSlice` is the `Aggregates` item `SLICE#<localDate>#<currency>#<categoryId or
+->#<tagsetKey>` (feature 003, research R3). It sums the `expense` and `refund` transactions
+of one day, currency, category, and tag set (`spentMinor` is expenses minus refunds and may
+be below zero; `count` is the number of transactions). `tagsetKey` is a short hash of the
+sorted `tagIds`, or `-` when there are none. A slice depends on no budget, so creating,
+editing, or deleting a budget, or changing the week-start day, writes none; a budget's
+spending is the sum of its matching slices in its period, read when the page is shown.
 
 `Account.iban` is optional: the account's Costa Rican IBAN (`CR` followed by 20 digits). A
 Costa Rican IBAN contains the bank's local account number, so when a statement row names a
@@ -648,6 +668,7 @@ classDiagram
         <<Server Actions>>
         +createBudget(input) Budget
         +updateBudget(id, changes) Budget
+        +deleteBudget(id, version) void
         +getProgress() BudgetProgress[]
         +getBurndown(id) BurndownSeries
     }
@@ -970,7 +991,7 @@ as a chart series; series colours are never used for a state.
 | 2 | **Forms open in a `Dialog`.** A create or edit form is never permanently open on a page and never sits under the data it adds to. It opens from the header's primary button or from a row's "Edit". The one exception is a single-field add (a new category or tag on `/settings`), which may sit inline in its own section |
 | 3 | **One primary action per page**, in the `PageHeader`. Everything else, including the shell's "Add transaction", is `secondary` or `link`. Destructive actions are `destructive` and always confirmed |
 | 4 | **Three states per route.** `loading.tsx` renders the `Skeleton`, `error.tsx` renders `ErrorState`, and a page with no data renders one `EmptyState` |
-| 5 | **Months.** Month pages use `MonthPicker` and its default. A month is written "Oct 2026" everywhere, including chart axes; a day is "Oct 14" (with the year only when it is not the current year); a time is "3:00 PM" in the profile's time zone |
+| 5 | **Months.** Month pages use `MonthPicker` and its default. A month is written "Oct 2026" everywhere, including chart axes; a day is "Oct 14" (with the year only when it is not the current year); a time is "3:00 PM" in Costa Rica time |
 | 6 | **Money.** Every amount goes through `Money`. The original currency is shown first and the USD amount and rate next to it (05-S01). A gain or loss goes through `Delta` |
 | 7 | **Layout.** Content is centred with a maximum width of 1200 px. Sections sit on a 2-column grid from 1024 px and in one column below it, in the order of the page's wireframe read left to right, top to bottom. At 360 px nothing scrolls sideways and no figure is cut off |
 | 8 | **Accessibility.** Text contrast is at least 4.5:1. Nothing is told by colour alone: states have an icon and a label, chart series have a label. Every input has a visible label, focus is always visible, and every action is reachable by keyboard |
@@ -1048,9 +1069,10 @@ classDiagram
         +number valueCents
     }
     class Meter {
-        +number valueCents
-        +number limitCents
-        +number markerCents
+        +Currency currency
+        +number valueMinor
+        +number limitMinor
+        +number markerMinor
         +string markerLabel
     }
     class scale {
@@ -1079,8 +1101,8 @@ classDiagram
 | Chart | Page | Question it answers | Story | Component | Data |
 |---|---|---|---|---|---|
 | Where the money went | Dashboard | Which categories (or tags) took the largest share of what I spent? | 04-S01, 04-S03 | `BarList` | `CategoryShare[]` or `TagTotal[]` |
-| Budgets | Dashboard, Budgets | How much of each budget have I used, and am I ahead of an even pace? | 03-S11 | `Meter` | `BudgetProgress` |
-| Burn-down | Budgets | When in the period did this budget's money go? | 03-S11 | `LineChart` | `BurndownSeries` |
+| Budgets | Dashboard, Budgets | How much of each budget have I used, and am I ahead of an even pace? | 03-S11 | `Meter` | `BudgetProgress` (amounts in the budget's currency) |
+| Burn-down | Budgets | When in the period did this budget's money go? | 03-S11 | `LineChart` | `BurndownSeries` (amounts in the budget's currency) |
 | Money in and out | Dashboard, Money in and out | When did money arrive, and how did spending track it? | 04-S06 | `ColumnChart` | `MonthTotal[]` |
 | What I hold | Portfolio | How is my money split across my holdings? | 07-S02 | `SegmentedBar` | `HoldingValue.marketValueCents`, `shareBps` |
 | Value against what I paid | Portfolio | Is each holding worth more or less than it cost me, fees included? | 07-S02, 07-S04 | `BarList` with marker | `HoldingValue` |
@@ -1541,20 +1563,29 @@ block-beta
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader` | Subtitle counts budgets on track and over; primary "New budget" opens `BudgetDialog` |
-| 2 | Cards | `BudgetCard` on the 2-column grid | Name; its categories and tags as `Badge`s; period and `daysLeft`; `Meter` with `markerCents = expectedCents`; the figures; `paceText()`; links "Details" (`?open=id`) and "Edit". Over-limit budgets come first |
-| 3 | Burn-down | `BurndownSection` → `ChartFrame` + `LineChart` | For the open budget only: `cumulativeSpentCents` as the main series, `paceCents` as the `context` series, `limitCents` as the limit line |
-| 4 | Dialog | `BudgetDialog` | Name, limit (USD), period (week, month, quarter, year, custom range with two dates), categories (`ChipSelect`), tags (`ChipSelect`) |
+| 2 | Cards | `BudgetCard` on the 2-column grid | Name; its categories and tags as `Badge`s; period and `daysLeft`; `Meter` with `markerMinor = expectedMinor`; the figures; `paceText()`; links "Details" (`?open=id`) and "Edit". Over-limit budgets come first, and ended custom ranges are listed after the running ones |
+| 3 | Burn-down | `BurndownSection` → `ChartFrame` + `LineChart` | For the open budget only: `cumulativeSpentMinor` as the main series, `paceMinor` as the `context` series, `limitMinor` as the limit line; amounts are formatted in the budget's currency |
+| 4 | Dialog | `BudgetDialog` | Name, currency (`CRC` or `USD`; preselected when all the user's accounts share one, read-only when editing), limit, period (week, month, quarter, year, custom range with two dates), categories (`ChipSelect`), tags (`ChipSelect`); when editing, "Delete budget", which opens a confirmation naming the budget |
 
-`BudgetCard.paceText()` compares `spentCents` with `expectedCents`. The week-start setting is
-not on this page; it is in Settings.
+`BudgetCard.paceText()` compares `spentMinor` with `expectedMinor`. Every amount on the page is
+formatted in the budget's own currency, with its cents (or céntimos) only when the amount
+has them: "$300", "$286.50" (research R10). The week-start
+setting is not on this page; it is in Settings.
 
 | Where | Text |
 |---|---|
 | Figures | "{spent} of {limit} · {percent}% · {remaining} left" or "… · {overBy} over" |
 | Pace | "On pace" (within 5% of the limit either side of the pace), "{amount} ahead of an even pace", "{amount} under an even pace" |
-| Period | "Monthly · {n} days left", "Weekly · ends {day}", "Aug 1 – Dec 15 · {n} days left" |
+| Period | "Monthly · {n} days left", "Weekly · ends {day} · {n} days left", "Aug 1 – Dec 15 · {n} days left"; upcoming custom range: "Starts {date}"; ended: "Ended {date} · final figures" |
 | Dialog titles | "New budget", "Edit budget" |
-| Fields | "Name", "Limit (USD)", "Period", "Categories", "Tags" |
+| Fields | "Name", "Currency", "Limit", "Period", "Start date", "End date", "Categories", "Tags" |
+| Currency hint (editing) | "A budget's currency can't be changed. Create a new budget for the other currency." |
+| Name taken (409) | "You already have a budget called {name}." |
+| Limit reached (409) | "You can have up to 20 budgets. Delete one you no longer keep to add another." |
+| Dates | "The end date must be on or after the start date." |
+| Delete confirmation | Title "Delete {name}?" · "Its progress will be removed. Your transactions, categories, tags, and other budgets stay as they are." · buttons "Delete budget", "Cancel" |
+| Deleted | Toast "Budget deleted" |
+| Edit refused (409) | "This budget changed since you opened it. Reload and try again." |
 | Hint under Categories and Tags | "Leave both empty to count all spending. With tags, a purchase counts if it has any of them." |
 | No tags to choose | "You have no tags yet." · link "Create tags in Settings" |
 | Burn-down title | "{budget}: spending against an even pace" |
@@ -1709,7 +1740,7 @@ reads the week start.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Preferences (feature 03) | `PreferencesForm` | Week starts on (Monday to Sunday), time zone; "Save" |
+| 1 | Preferences (feature 03) | `PreferencesForm` | Week starts on (Monday to Sunday) only; "Save" |
 | 2 | Categories | `CatalogEditor` | Built-in categories with a "Built-in" `Badge`, then the user's own; one inline field "New category" with "Add" |
 | 3 | Tags | `CatalogEditor` | The user's tags; one inline field "New tag" with "Add" |
 
@@ -1857,8 +1888,8 @@ right now, so the Gmail script sends the alert again), `FxUnavailableError` and
 | `RulesRouter` | `PUT /api/rules/{merchantKey}` | `RuleService` |
 | `ConnectionsRouter` | `POST /api/connections/gmail`, `GET /api/connections`, `POST /api/connections/gmail/{id}/rotate`, `DELETE /api/connections/{id}` | `ConnectionService` |
 | `IngestRouter` | `GET /ingest/gmail/config`, `POST /ingest/gmail`, `POST /ingest/gmail/heartbeat` | `ConnectionService`, `IngestPipeline` |
-| `BudgetsRouter` | `POST /api/budgets`, `PATCH /api/budgets/{id}` | `BudgetService` |
-| `AnalyticsRouter` | `GET /api/analytics/spending`, `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}` | `SpendingAnalyticsService`, `BudgetAnalyticsService` |
+| `BudgetsRouter` | `POST /api/budgets`, `PATCH /api/budgets/{id}`, `DELETE /api/budgets/{id}?version=n` | `BudgetService` |
+| `AnalyticsRouter` | `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}?view=burndown` (feature 03; `GET /api/analytics/spending` and `SpendingAnalyticsService` arrive with feature 04) | `BudgetAnalyticsService` |
 | `InvestmentsRouter` | `POST /api/investments/transactions`, `GET /api/investments/transactions`, `PATCH /api/investments/transactions/{id}`, `GET /api/investments/flows?months=` | `InvestmentService` |
 | `BrokersRouter` | `GET /api/brokers`, `POST /api/brokers`, `PUT /api/brokers/{id}` | `BrokerService` |
 | `PortfolioRouter` | `GET /api/portfolio/valuation`, `GET /api/portfolio/liquidation`, `GET /api/portfolio/quote?ticker=` | `ValuationService` |
@@ -1884,8 +1915,11 @@ answers `404` for a deleted transaction and `409` after one automatic retry. `Ru
 `{categoryId?, tagIds, kind?}` with at least one of `categoryId` and `kind` and at most 20
 tags; `PUT /api/rules/{merchantKey}` takes the key URL-encoded and already normalized, and
 returns `RuleSaved {rule, filed}`. `NewCatalogEntry` is `{name}`, trimmed, 1 to 40
-characters. `SettingsChanges` is `{weekStart?, timeZone?}`, where `weekStart` is a day name
-(`MONDAY` to `SUNDAY`) and `timeZone` is an IANA zone name. `GET /api/investments/flows`
+characters. `NewBudget` is `{name, currency, limitMinor, period, startDate?, endDate?,
+categoryIds, tagIds}`; `BudgetChanges` is `{name?, limitMinor?, period?, startDate?, endDate?,
+categoryIds?, tagIds?, version}` and has no `currency` (a budget's currency is fixed at
+creation). `SettingsChanges` is `{weekStart}`, where `weekStart` is a day name
+(`MONDAY` to `SUNDAY`); there is no time zone setting. `GET /api/investments/flows`
 takes `months` from 1 to 24 (default 12).
 
 ### 3b. Configuration and factories
@@ -1924,7 +1958,7 @@ classDiagram
     class Clock {
         <<interface>>
         +now() Date
-        +today(timeZone) string
+        +today() string
     }
     class SystemClock
     class ApiHandler
@@ -1970,8 +2004,8 @@ classDiagram
         +inv(date, id)$ string
         +day(date)$ string
         +month(month, dimension, id, currency)$ string
-        +budgetPeriod(budgetId, periodStart)$ string
-        +budgetDay(budgetId, date)$ string
+        +slice(localDate, currency, categoryId, tagsetKey)$ string
+        +budget(id)$ string
         +holding(brokerId, ticker)$ string
         +cash(brokerId)$ string
         +fx(date)$ string
@@ -2011,9 +2045,7 @@ classDiagram
         +getMonth(userId, month, dimension) SpendingRollup[]
         +getMonths(userId, months) SpendingRollup[]
         +getInvestmentMonths(userId, months) InvestmentMonthRollup[]
-        +getBudgetPeriods(userId, keys) BudgetPeriodTotal[]
-        +getBudgetDays(userId, budgetId, from, to) BudgetDayTotal[]
-        +replaceBudgetItems(userId, budgetId, periods, days) void
+        +querySlices(userId, from, to) SpendingSlice[]
         +addItems(deltas) TransactItem[]
         +getHoldings(userId) Holding[]
         +getCash(userId) BrokerCash[]
@@ -2040,9 +2072,11 @@ classDiagram
         +getRule(userId, merchantKey) Rule
         +listRules(userId) Rule[]
         +putRule(userId, rule) void
+        +getBudget(userId, id) Budget
         +listBudgets(userId) Budget[]
         +putBudget(userId, budget) void
         +updateBudget(userId, budget, expectedVersion) void
+        +deleteBudget(userId, id, expectedVersion) void
         +getBroker(userId, id) Broker
         +listBrokers(userId) Broker[]
         +putBroker(userId, broker) void
@@ -2119,7 +2153,7 @@ returning items, so services never see key strings.
 
 Manual entry, Gmail alerts, and CSV rows all end in `TransactionService`. It checks the
 account, asks `DuplicateMatcher` whether the transaction matches one already recorded, asks
-`RollupPlanner` for the category and tag rollup changes, and writes the transaction, its
+`RollupPlanner` for the category, tag, and spending-slice rollup changes, and writes the transaction, its
 source claims, the account's `transactionCount`, and the rollup deltas in one
 `TransactWriteItems`. Merges and deletes are guarded by `version`. Amounts are saved in
 their own currency; nothing is converted (research R1). Manual entries are normalized and
@@ -2156,6 +2190,7 @@ classDiagram
         +string key
         +number expenseMinor
         +number incomeMinor
+        +number spentMinor
         +number count
     }
     class TransactionQueryService {
@@ -2245,10 +2280,16 @@ touches no rollup; `count` moves by 1 for every counted transaction. It writes o
 `MONTH#<yyyy-mm>#TAG#<id>#<currency>` key per tag. It subtracts the old version's
 contribution and adds the new one's, then sums the deltas per key and drops every key whose
 net is zero, so each rollup item appears at most once in a `TransactWriteItems` (DynamoDB
-refuses a write that touches one item twice). Features 03 to 05 add back the rest of the
-save path: `BudgetMatcher`, the budget deltas, and `RollupDelta.limitCents` (03), the `DAY#`
-and `MONTH#…#TOTAL` items (04), and `FxService` for transfers between accounts in different
-currencies (05).
+refuses a write that touches one item twice). Feature 03 adds the slice delta to the same
+plan: for an `expense` or `refund`, one `SLICE#<localDate>#<currency>#<categoryId or
+->#<tagsetKey>` key whose `spentMinor` moves by `amountMinor` (added for an expense,
+subtracted for a refund) and whose `count` moves by 1; the old version's slice is subtracted
+and the deltas are netted per key together with the `CAT` and `TAG` deltas, so an edit that
+leaves the slice unchanged writes nothing for it. `RollupPlanner.plan(old, new)` takes no
+budget argument, and `TransactionService` neither reads budgets nor uses `BudgetMatcher`:
+the write depends only on the transaction. Features 04 and 05 add back the rest of the save
+path: the `DAY#` and `MONTH#…#TOTAL` items (04), and `FxService` for transfers between
+accounts in different currencies (05).
 
 ---
 ## 5. Module 01: Accounts and Ingestion
@@ -2686,7 +2727,6 @@ classDiagram
         +Category[] categories
         +run() void
     }
-    class BudgetService
     class ReferenceRepository
     class Category
     class Tag
@@ -2696,7 +2736,6 @@ classDiagram
     Catalog *-- Category
     Catalog *-- Tag
     SettingsService --> ReferenceRepository : getSettings, putSettings
-    SettingsService --> BudgetService : rebuildWeekly when weekStart changes
     SettingsService ..> UserSettings : returns
     GlobalCatalogSeed --> ReferenceRepository : GLOBAL CAT# items
 ```
@@ -2711,11 +2750,10 @@ classDiagram
   with the rule editor (02-S04).
 - **`SettingsService`** arrives with feature 03, the first that reads the week start; the
   Settings page of feature 002 has only the Categories and Tags sections.
-  **`SettingsService.get`** returns the `PROFILE` item, or the defaults (`timeZone`
-  `America/Costa_Rica`, `weekStart` `MONDAY`) when the user has none yet. **`update`** writes
-  it; when `weekStart` changed, it then calls `BudgetService.rebuildWeekly(userId)`, which
-  rebuilds the rollups of every weekly budget with the same backfill as 03-S10, so the change
-  takes effect at once.
+  **`SettingsService.get`** returns the `PROFILE` item, or the default
+  (`weekStart` `MONDAY`, no `timeZone`) when the user has none yet. **`update`** writes the
+  `PROFILE` item and calls nothing else: weekly periods are computed from `weekStart` when
+  the Budgets page is read, so every weekly budget follows the new day at once.
 - **`GlobalCatalogSeed`** writes the global categories below as `PK = GLOBAL`, `SK =
   CAT#<id>`, `scope = global` items when the Data stack is created and whenever the list of
   items changes, because the items are the custom resource's parameters (see the
@@ -2747,22 +2785,19 @@ classDiagram
     class BudgetService {
         +create(userId, input) Budget
         +update(userId, budgetId, changes) Budget
-        +rebuildWeekly(userId) void
-        -backfill(userId, budget) void
+        +delete(userId, budgetId, version) void
     }
     class BudgetMatcher {
-        +matches(txn, budget) boolean
-        +matching(txn, budgets) BudgetMatch[]
-    }
-    class BudgetMatch {
-        +string budgetId
-        +string periodStart
-        +number limitCents
+        +matches(slice, budget) boolean
     }
     class PeriodCalculator {
-        +periodStart(localDate, budget, weekStart) string
-        +periods(budget, count, today) string[]
-        +daysInPeriod(periodStart, budget) number
+        <<shared/>>
+        +periodStart(date, budget, weekStart) string
+        +periodEnd(date, budget, weekStart) string
+        +daysInPeriod(date, budget, weekStart) number
+        +daysLeft(today, budget, weekStart) number
+        +elapsedDays(today, budget, weekStart) number
+        +state(today, budget) BudgetState
     }
     class BudgetAnalyticsService {
         +progress(userId, today) BudgetProgress[]
@@ -2770,56 +2805,81 @@ classDiagram
     }
     class BudgetProgress {
         +Budget budget
+        +BudgetState state
         +string periodStart
         +string periodEnd
         +number daysLeft
-        +number spentCents
-        +number limitCents
-        +number remainingCents
+        +number spentMinor
+        +number limitMinor
+        +number remainingMinor
+        +number overByMinor
         +number percent
-        +number overByCents
-        +number expectedCents
+        +number expectedMinor
+        +Pace pace
+        +number paceByMinor
     }
     class BurndownSeries {
         +string[] dates
-        +number[] cumulativeSpentCents
-        +number[] paceCents
-        +number limitCents
+        +number[] cumulativeSpentMinor
+        +number[] paceMinor
+        +number limitMinor
     }
+    class SpendingSlice
     class ReferenceRepository
-    class TransactionRepository
     class AggregateRepository
-    BudgetService --> ReferenceRepository : validate IDs, BUDGET#
-    BudgetService --> TransactionRepository : listByDate for backfill
-    BudgetService --> AggregateRepository : replaceBudgetItems
-    BudgetService --> BudgetMatcher
-    BudgetService --> PeriodCalculator
-    BudgetMatcher --> PeriodCalculator
-    BudgetMatcher ..> BudgetMatch : returns
-    BudgetAnalyticsService --> ReferenceRepository : listBudgets
-    BudgetAnalyticsService --> AggregateRepository : P# and D# items
+    BudgetService --> ReferenceRepository : validate IDs, listBudgets, putBudget, updateBudget, deleteBudget
+    BudgetAnalyticsService --> ReferenceRepository : listBudgets, getBudget, getSettings
+    BudgetAnalyticsService --> AggregateRepository : querySlices
+    BudgetAnalyticsService --> BudgetMatcher
     BudgetAnalyticsService --> PeriodCalculator
+    BudgetMatcher ..> SpendingSlice : reads
     BudgetAnalyticsService ..> BudgetProgress : returns
     BudgetAnalyticsService ..> BurndownSeries : returns
 ```
 
-`BudgetMatcher.matches` returns true when `txn.countsAsSpending()`, the transaction's
-category is in `categoryIds` (or the list is empty), and it has any of `tagIds` (or the list
-is empty). `BudgetProgress.percent` is `round(spent / limit × 100)` with no upper bound, so
-an exceeded budget reads above 100. `BurndownSeries.paceCents` is the even-spending line,
-`limit × day ÷ daysInPeriod`. The week-start day and time zone come from the user's settings.
+`BudgetService` validates and stores the budget item and nothing else. `create` checks that
+the category and tag ids exist, that no other budget has the same `nameKey` (the name trimmed
+and lower-cased), and that the user has fewer than 20 budgets, then puts `BUDGET#<id>`.
+`update` is conditional on `version` and never changes `currency`. `delete` removes the item
+with its `version` (`409` when it changed, `404` when it is gone) and touches no transaction,
+category, tag, slice, or other budget. There is no backfill and no `rebuildWeekly`: no budget
+holds a total, so a new, edited, or deleted budget, or a new week-start day, needs no
+recount.
 
-`BudgetProgress.expectedCents` is the same even pace for today only, `round(limit ×
-elapsedDays ÷ daysInPeriod)`, where `elapsedDays` counts today. It is the pace tick on the
-budget's `Meter` and the basis of the card's pace sentence (section 2d). `periodStart`,
-`periodEnd`, and `daysLeft` (days after today until the period ends) come from
-`PeriodCalculator` and label the card. `BurndownSeries.dates` holds every date of the period,
-`paceCents` has one value per date, and `cumulativeSpentCents` has one value per date up to
-and including today (so it is shorter than `dates` until the period ends); the chart then
-shows the rest of the period as empty and not as flat spending. `limitCents` is the limit
-line.
-`BudgetService.rebuildWeekly` runs `backfill` for each of the user's weekly budgets; it is
-called only by `SettingsService` when the week-start day changes.
+`BudgetMatcher.matches(slice, budget)` returns true when `slice.currency` equals
+`budget.currency`, the slice's category is in `categoryIds` (or the list is empty), and the
+slice has any of `tagIds` (or the list is empty). A slice holds only spending (`expense` and
+`refund` flows), so income, transfers, and card payments never reach the matcher, and a
+transaction counts at most once per budget because it is in exactly one slice.
+
+`PeriodCalculator` lives in `shared/`, so the API and the budget dialog and cards use the
+same rules. It works on `yyyy-mm-dd` Costa Rica dates. `periodStart`, `periodEnd`,
+`daysInPeriod`, `daysLeft` (days after today until the period ends), and `elapsedDays`
+(days from the start to today, today included) follow the budget's `period` and the user's
+`weekStart`; `state` is `running`, `upcoming` (a custom range before its start), or `ended`
+(a custom range after its end), and is derived, never stored.
+
+`BudgetAnalyticsService.progress(userId, today)` lists the budgets, computes each one's
+current period, queries the slices of the date ranges those periods cover with
+`AggregateRepository.querySlices`, and sums `spentMinor` over the matching slices of each
+budget at read time; nothing is recounted. `BudgetProgress.percent` is
+`round(spent × 100 ÷ limit)` with no upper bound, so an exceeded budget reads above 100 and
+a budget with more refunds than purchases reads below 0. `remainingMinor` is limit minus
+spent and `overByMinor` is `max(0, spent − limit)`. `expectedMinor` is the even pace for
+today only, `round(limit × elapsedDays ÷ daysInPeriod)`; it is the pace tick on the budget's
+`Meter` and the basis of the card's pace sentence (section 2d). `pace` is `on` when spent is
+within 5% of the limit of `expectedMinor`, otherwise `ahead` or `under`, and `paceByMinor` is
+the distance from `expectedMinor`. The list is ordered with running and upcoming budgets by
+`percent` descending, then ended custom ranges by `endDate` descending.
+
+`BudgetAnalyticsService.burndown(userId, budgetId, today)` sums the matching slices of the
+budget's current period per date. `BurndownSeries.dates` holds every date of the period,
+`paceMinor` is the even-spending line `limit × day ÷ daysInPeriod` with one value per date,
+and `cumulativeSpentMinor` has one value per date up to and including today (so it is shorter
+than `dates` until the period ends); the chart then shows the rest of the period as empty
+and not as flat spending. `limitMinor` is the limit line. All amounts are minor units of the
+budget's currency, and the week-start day comes from the user's settings (the dates are
+Costa Rica dates, not a setting).
 
 ---
 ## 8. Module 04: Dashboard
@@ -3205,7 +3265,7 @@ liquidation below.
 
 **One price time.** A price has two times: when the market last traded it (`Quote.time`,
 stored on the `PRICE#` item as `marketTime`) and when the product fetched it (`retrievedAt`). The user is
-shown the **market time**, always with its date, in the profile's time zone: "Nov 11, 3:00
+shown the **market time**, always with its date, in Costa Rica time: "Nov 11, 3:00
 PM". `HoldingValue.priceTime` is that time for one holding. `Valuation.priceTime` and
 `Liquidation.priceTime` are both the oldest market time among the prices used, so the
 holdings table and the selling estimate can never show two different times for the same

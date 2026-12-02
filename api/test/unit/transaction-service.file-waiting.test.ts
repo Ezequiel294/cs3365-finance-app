@@ -107,3 +107,20 @@ describe("TransactionService.fileWaiting (research R6, FR-018)", () => {
     expect((await txns.get(USER, "u"))!).toMatchObject({ currency: "USD", amountMinor: 2740 });
   });
 });
+
+// 003 T010: fileWaiting chunks count slice keys towards their 100 items (research R3).
+describe("TransactionService.fileWaiting with spending slices (003 research R3)", () => {
+  it("keeps every chunk within 100 items counting the slice keys, and moves every slice", async () => {
+    const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
+    const many = Array.from({ length: 60 }, (_, i) => waiting(`w${String(i).padStart(2, "0")}`, { localDate: `2026-11-${String((i % 30) + 1).padStart(2, "0")}`, amountMinor: 1000 + i }));
+    txns.seed(USER, ...many);
+    for (const t of many) aggs.apply(aggs.addItems(USER, RollupPlanner.plan(undefined, t)));
+    const filed = await service.fileWaiting(USER, rule({ tagIds: ["uni"] }));
+    expect(filed).toBe(60);
+    expect(writes.length).toBeGreaterThan(1);
+    for (const w of writes) expect(w.length).toBeLessThanOrEqual(100);
+    const held = [...aggs.slices.values()].filter((s) => s.spentMinor !== 0);
+    expect(held.every((s) => s.categoryId === "groceries" && s.tagIds.join() === "uni")).toBe(true);
+    expect(held.reduce((n, s) => n + s.spentMinor, 0)).toBe(many.reduce((n, t) => n + t.amountMinor, 0));
+  });
+});

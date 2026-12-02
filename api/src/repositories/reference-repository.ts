@@ -1,4 +1,4 @@
-import type { Account, Category, Rule, Tag } from '@shared/types';
+import type { Account, Budget, Category, Rule, Tag, UserSettings } from '@shared/types';
 import { ConflictError } from '../errors';
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from './dynamo-store';
 import { Keys } from './keys';
@@ -29,7 +29,34 @@ export interface RuleStore {
   putRule(userId: string, rule: Rule): Promise<void>;
 }
 
-export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore {
+/** The user's budgets (003 data-model.md Budget); `nameKey` is stored but never returned. */
+export interface BudgetStore {
+  listBudgets(userId: string): Promise<Budget[]>;
+  getBudget(userId: string, id: string): Promise<Budget | undefined>;
+  putBudget(userId: string, budget: Budget): Promise<void>;
+  updateBudget(userId: string, budget: Budget, expectedVersion: number): Promise<void>;
+  deleteBudget(userId: string, id: string, expectedVersion: number): Promise<void>;
+}
+
+/** The PROFILE item (003 research R9). */
+export interface SettingsStore {
+  getSettings(userId: string): Promise<UserSettings | undefined>;
+  putSettings(userId: string, settings: UserSettings): Promise<void>;
+}
+
+/** The trimmed, lower-cased name two budgets may not share (003 data-model.md Budget.nameKey). */
+export function budgetNameKey(name: string): string {
+  return name.trim().toLocaleLowerCase('es');
+}
+
+function budgetOut(item: Record<string, unknown> | undefined): Budget | undefined {
+  const b = strip<Budget & { nameKey?: string }>(item);
+  if (!b) return undefined;
+  const { nameKey: _nameKey, ...budget } = b;
+  return budget;
+}
+
+export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore, BudgetStore, SettingsStore {
   constructor(private readonly store: DynamoStore, private readonly table: string) {}
 
   private key(userId: string, id: string) {
@@ -144,6 +171,50 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
   /** Puts the rule, replacing any earlier one for the merchant (FR-017). */
   async putRule(userId: string, rule: Rule): Promise<void> {
     await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.rule(rule.merchantKey), ...rule });
+  }
+
+  async getSettings(userId: string): Promise<UserSettings | undefined> {
+    const item = strip<UserSettings>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.profile() }));
+    return item?.weekStart ? { weekStart: item.weekStart } : undefined;
+  }
+
+  /** Puts PROFILE with the week start only (no time zone, research R9). */
+  async putSettings(userId: string, settings: UserSettings): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.profile(), weekStart: settings.weekStart });
+  }
+
+  /** At most 20 items (003 Clarification 4), one query. */
+  async listBudgets(userId: string): Promise<Budget[]> {
+    const items = await this.store.query(this.table, 'PK = :pk AND begins_with(SK, :sk)', { values: { ':pk': Keys.user(userId), ':sk': Keys.budgetPrefix }, all: true });
+    return items.map((i) => budgetOut(i)!);
+  }
+
+  async getBudget(userId: string, id: string): Promise<Budget | undefined> {
+    return budgetOut(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.budget(id) }));
+  }
+
+  async putBudget(userId: string, budget: Budget): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.budget(budget.id), ...budget, nameKey: budgetNameKey(budget.name) }, { expression: 'attribute_not_exists(SK)' });
+  }
+
+  /** Replaces the budget when its stored version is `expectedVersion`; otherwise ConflictError. */
+  async updateBudget(userId: string, budget: Budget, expectedVersion: number): Promise<void> {
+    try {
+      await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.budget(budget.id), ...budget, nameKey: budgetNameKey(budget.name) }, { expression: 'attribute_exists(SK) AND #version = :expected', names: { '#version': 'version' }, values: { ':expected': expectedVersion } });
+    } catch (e) {
+      if (isConditionFailure(e)) throw new ConflictError();
+      throw e;
+    }
+  }
+
+  /** Deletes the BUDGET# item only, when its version is `expectedVersion`; otherwise ConflictError (R8). */
+  async deleteBudget(userId: string, id: string, expectedVersion: number): Promise<void> {
+    try {
+      await this.store.delete(this.table, { PK: Keys.user(userId), SK: Keys.budget(id) }, { expression: 'attribute_exists(SK) AND #version = :expected', names: { '#version': 'version' }, values: { ':expected': expectedVersion } });
+    } catch (e) {
+      if (isConditionFailure(e)) throw new ConflictError();
+      throw e;
+    }
   }
 
   /** Adds `delta` to the account's transactionCount inside a transaction (research R6). */

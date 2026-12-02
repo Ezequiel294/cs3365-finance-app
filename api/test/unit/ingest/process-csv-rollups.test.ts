@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Rule } from "@shared/types";
 import { generateStatement } from "../../../scripts/generate-statement";
 import { IngestPipeline } from "../../../src/ingest/ingest-pipeline";
-import { RollupPlanner } from "../../../src/rollups/rollup-planner";
+import { deltaKey, isMonthDelta, RollupPlanner, type RollupDelta } from "../../../src/rollups/rollup-planner";
 import { TransactionService } from "../../../src/services/transaction-service";
 import { FakeAggregates } from "../../helpers/fake-aggregates";
 import { FakeIngestion } from "../../helpers/fake-ingestion";
@@ -49,7 +49,8 @@ function setup() {
       stats.writes += 1;
       stats.maxItems = Math.max(stats.maxItems, items.length);
       if (items.length > 100) throw Object.assign(new Error("Member must have length less than or equal to 100"), { name: "ValidationException" });
-      const keys = items.filter((i) => i.kind === "add").map((i) => `${i.delta!.month}#${i.delta!.dimension}#${i.delta!.dimensionId}#${i.delta!.currency}`);
+      // 003: spending slices are items of their own, keyed like their SK.
+      const keys = items.filter((i) => i.kind === "add").map((i) => deltaKey(i.delta as unknown as RollupDelta));
       if (keys.some((k) => inFlight.get(k))) {
         stats.conflicts += 1;
         throw cancel(items, (i) => (i.kind === "add" ? "TransactionConflict" : "None"));
@@ -97,7 +98,7 @@ describe("IngestPipeline.processCsv writes rule-filed rows without rollup confli
     // The totals equal the sum of the rows filed there.
     for (const cat of ["eating-out", "health", "fuel"]) {
       const rows = all.filter((t) => t.categoryId === cat);
-      const [expected] = RollupPlanner.plan(undefined, rows).filter((d) => d.dimension === "CAT");
+      const [expected] = RollupPlanner.plan(undefined, rows).filter(isMonthDelta).filter((d) => d.dimension === "CAT");
       expect(ctx.aggs.get(USER, "2026-10", "CAT", cat, "USD")).toEqual({ expenseMinor: expected.expenseMinor, incomeMinor: expected.incomeMinor, count: expected.count });
     }
     expect(ctx.aggs.get(USER, "2026-10", "TAG", "perf", "USD").count).toBe(450);

@@ -114,9 +114,10 @@ solid arrows are data flows; dashed arrows are optional, future, or cross-cuttin
   every module who is calling, so sharing rules can be enforced in one place.
 - **Notifications** shows budget warnings (03) and pending reviews (02) inside the app.
   Delivery through Web Push is planned for a later iteration.
-- **Rollup engine** keeps totals per period, category, tag, budget, and account current in
-  the same write as each transaction, so dashboards and budgets read stored numbers instead
-  of recomputing them.
+- **Rollup engine** keeps totals per period, category, tag, and account, plus the spending slices
+  (per day, currency, category, and tag set) that budgets sum, current in the same write as
+  each transaction. Dashboards and budgets still read stored numbers instead of
+  recomputing them.
 - **App shell and UI kit** is the one way any module reaches the screen: the navigation, the
   shared components and page states (loading, empty, error), the chart components, and the
   design tokens. A module supplies figures, lists, and forms; the shell decides how they

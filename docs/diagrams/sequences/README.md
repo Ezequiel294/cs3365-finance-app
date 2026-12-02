@@ -12,7 +12,7 @@ listed at the end and form part of the product backlog.
   method, and the DynamoDB items it reads or writes, so a code generator has an
   unambiguous order of operations instead of a sentence of intent.
 - **They show where the hard rules live.** Idempotency checks, optimistic-lock
-  conditions, the single `TransactWriteItems` that keeps rollups and budgets consistent,
+  conditions, the single `TransactWriteItems` that keeps rollups and spending slices consistent,
   and the places a failure must stop instead of guessing are all drawn explicitly.
 - **They define the class diagram.** Every service, repository, and helper that appears
   as a participant must exist as a class, and every message must exist as a method.
@@ -54,8 +54,8 @@ Rules that apply to every diagram, so they are not repeated in each one:
    delete, filing by a new rule) subtracts its old contribution and adds the new one, netted
    per rollup item. Merges and deletes carry a `version` condition; if it fails the request
    returns `409`. Transactions with `kind = transfer` or `kind = card_payment` are kept out
-   of spending, income, and the rollups. Features 03 and 04 add the budget items and the
-   daily and monthly totals to the same write.
+   of spending, income, and the rollups. Feature 03 adds the spending slice (`SLICE#`) and
+   feature 04 the daily and monthly totals to the same write.
 4. **Errors.** Services throw typed errors, and one central handler maps them to
    `{code, message}` with an HTTP status. Diagrams show only the error branches that change
    what the user sees. A `503` on `/ingest/gmail` (the bank's DKIM key could not be looked up)
@@ -78,8 +78,8 @@ Rules that apply to every diagram, so they are not repeated in each one:
 |---|---|
 | `Transactions` | `TXN#<date>#<id>` (with `sources`, `sourceRefs`, `possibleDuplicateOf`, `declinedDuplicateIds`, `categoryId`, `tagIds`, `categorizedBy`, `merchantKey`, `version`). GSI **review** (`reviewPK`, `reviewSK`; sparse: set only while a transaction is a possible duplicate, `reviewSK = DUPLICATE#<localDate>#<id>`). GSI **uncategorized** (`uncatPK = USER#<id>`, `uncatSK = <localDate>#<id>`; sparse: set only while a transaction has no category and its flow is not `excluded`) |
 | `InvestmentTx` | `INV#<date>#<id>`. GSI **ticker** (`USER#id#<ticker>`) |
-| `Aggregates` | `DAY#<date>#TOTAL`, `MONTH#<yyyy-mm>#TOTAL`, `MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `#TAG#<id>#<currency>` (the category and tag rollups, from feature 02), `#INV`, `BUDGET#<id>#P#<periodStart>`, `BUDGET#<id>#D#<date>`, `HOLDING#<broker>#<ticker>`, `CASH#<broker>`. Global: `PK = FX#USD-CRC#<date>`, `PK = PRICE#<ticker>` (`marketTime` is shown to the user; fresh for 15 min by `retrievedAt`; DynamoDB TTL 30 days so the last known price survives) |
-| `Reference` | `PROFILE` (time zone, week start), `ACCOUNT#` (bank, currency, `iban`, `cardLast4s`, `transactionCount`), `CAT#`, `TAG#`, `RULE#<merchantKey>` (the user's only: optional category, tags, optional kind), `BUDGET#`, `BROKER#` (fee schedule). Global (`PK = GLOBAL`): `CAT#` (the sixteen categories seeded at deploy); there are no global rules |
+| `Aggregates` | `DAY#<date>#TOTAL`, `MONTH#<yyyy-mm>#TOTAL`, `MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `#TAG#<id>#<currency>` (the category and tag rollups, from feature 02), `#INV`, `SLICE#<localDate>#<currency>#<categoryId or ->#<tagsetKey>` (the spending slices, from feature 03: `spentMinor`, `count`, `categoryId`, `tagIds`), `HOLDING#<broker>#<ticker>`, `CASH#<broker>`. Global: `PK = FX#USD-CRC#<date>`, `PK = PRICE#<ticker>` (`marketTime` is shown to the user; fresh for 15 min by `retrievedAt`; DynamoDB TTL 30 days so the last known price survives) |
+| `Reference` | `PROFILE` (week start only), `ACCOUNT#` (bank, currency, `iban`, `cardLast4s`, `transactionCount`), `CAT#`, `TAG#`, `RULE#<merchantKey>` (the user's only: optional category, tags, optional kind), `BUDGET#<id>` (`currency`, `limitMinor`), `BROKER#` (fee schedule). Global (`PK = GLOBAL`): `CAT#` (the sixteen categories seeded at deploy); there are no global rules |
 | `Ingestion` | `CONN#gmail#<id>`, `MSG#<Message-ID>` (status, reason, rawRef, `receivedAt`, `claimedAt`, `transactionId`; no TTL, so a re-sent email is never recorded twice; a claim still `processing` after 1 minute is taken back, and one is deleted when processing throws, so the resend is processed), `UNPARSED#<receivedAt>#<Message-ID>` (an email not understood; DynamoDB TTL on `ttl`, 30 days), `IMPORT#<id>` (status and `updatedAt`, file name, counts, checksum), `FILE#<sha256>` (latest importId, its status and `updatedAt`; reclaimable when `FAILED` or stuck: `UPLOADING` over 5 minutes, `PROCESSING` over 2 minutes), `ROWFP#<hash>` (written in the same transaction as the row's `TXN`). Lookup: `PK = TOKEN#<sha256>` |
 
 ## Index (in scope)
@@ -102,6 +102,7 @@ Rules that apply to every diagram, so they are not repeated in each one:
 | 03-S02 | A limit per category or tags | [03](03-budgets-and-limits.md#03-s02--create-a-budget-and-see-all-progress) |
 | 03-S10 | Week, month, or year budgets | [03](03-budgets-and-limits.md#03-s10--change-a-budgets-period) (2 diagrams, including the day the week starts) |
 | 03-S11 | Proportion used, including over 100% | [03](03-budgets-and-limits.md#03-s11--proportion-used) |
+| 03-S15 | Delete a budget | [03](03-budgets-and-limits.md#03-s15--delete-a-budget) |
 | 04-S01a | Open the dashboard (supports 04-S01, 04-S03, 04-S06, 03-S11) | [04](04-dashboard-and-insights.md#04-s01a--open-the-dashboard) |
 | 04-S01 | Where last month's money went | [04](04-dashboard-and-insights.md#04-s01--where-last-months-money-went) |
 | 04-S03 | Breakdown by tag and category | [04](04-dashboard-and-insights.md#04-s03--breakdown-by-tag-and-category) |
@@ -157,6 +158,8 @@ sequence diagram and are carried into the product backlog.
 - A transaction has **one category and any number of tags**. Where a one-pager says
   "spending group", read "tag". Budgets are set per category and/or tags.
 - Every amount stays in **the currency it happened in**, and totals are kept per currency.
+  Totals and budgets are kept per currency, each in its own currency's minor units and never
+  converted. A budget has one currency and counts only spending in it.
   A conversion is recorded only when money actually changes currency (an exchange, or a
   transfer between accounts in different currencies), at the rate applied. A figure that
   must combine currencies, such as net worth, is converted at the latest BCCR rate, labeled

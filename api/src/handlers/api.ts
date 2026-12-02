@@ -11,6 +11,9 @@ import { ingestRouter } from '../routers/ingest';
 import { reviewRouter } from '../routers/review';
 import { catalogRouter } from '../routers/catalog';
 import { rulesRouter } from '../routers/rules';
+import { budgetsRouter } from '../routers/budgets';
+import { analyticsRouter } from '../routers/analytics';
+import { settingsRouter } from '../routers/settings';
 
 /** `ApiFn`: one Powertools router with a feature router per route prefix (class diagram 3a). */
 export function createApp(factory: ServiceFactory = new ServiceFactory(), logger: AppLogger = defaultLogger): Router {
@@ -24,6 +27,9 @@ export function createApp(factory: ServiceFactory = new ServiceFactory(), logger
   app.includeRouter(reviewRouter(factory));
   app.includeRouter(catalogRouter(factory));
   app.includeRouter(rulesRouter(factory));
+  app.includeRouter(budgetsRouter(factory));
+  app.includeRouter(analyticsRouter(factory));
+  app.includeRouter(settingsRouter(factory));
   return app;
 }
 

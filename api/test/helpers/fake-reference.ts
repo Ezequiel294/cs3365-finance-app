@@ -35,6 +35,19 @@ export class FakeReference implements ReferenceStore {
     if (!current || current.version !== expectedVersion) throw new ConflictError();
     this.seed(userId, account);
   }
+
+  accountCountItem(userId: string, accountId: string, delta: number) {
+    return { kind: "count" as const, userId, accountId, delta };
+  }
+
+  /** Applies "count" items from a fake transactWrite; ignores the rest. */
+  apply(items: unknown[]) {
+    for (const item of items as Array<{ kind?: string; userId: string; accountId: string; delta: number }>) {
+      if (item?.kind !== "count") continue;
+      const current = this.accounts.get(item.userId)?.get(item.accountId);
+      if (current) current.transactionCount += item.delta;
+    }
+  }
 }
 
 export function account(overrides: Partial<Account> = {}): Account {

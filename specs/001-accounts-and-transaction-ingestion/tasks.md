@@ -126,26 +126,26 @@ amount, save, and see it on today's date in the account's currency.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T043 [P] [US2] Write `shared/schemas/transaction.test.ts` for `NewTransaction` (`data-model.md Transaction.amountMinor`, `Transaction.localDate`, `Transaction.currency`, `Transaction.direction`, `Transaction.merchantRaw`)
-- [ ] T044 [P] [US2] Write `shared/money.test.ts`: CRC formatted "₡14,000" (no decimals), USD "$1,234.56", minus sign "−", and `flow()` per the `Flow` table of data-model.md
-- [ ] T045 [P] [US2] Write `api/test/unit/transaction-service.create.test.ts`: money out saved as `purchase` with `sources = [manual]`, today's Costa Rica date, account currency by default; `TXN#` put and `ACCOUNT#` `transactionCount` increment in one `transactWrite`; unknown account → `NotFoundError`; nothing written on failure
-- [ ] T046 [P] [US2] Write `api/test/unit/transaction-query-service.test.ts`: list by date range newest first; `latestMonthWithData` from the newest `TXN#`
-- [ ] T047 [P] [US2] Write `api/test/unit/transactions-router.test.ts` for `POST` and `GET /api/transactions` per contracts/api.md
+- [X] T043 [P] [US2] Write `shared/schemas/transaction.test.ts` for `NewTransaction` (`data-model.md Transaction.amountMinor`, `Transaction.localDate`, `Transaction.currency`, `Transaction.direction`, `Transaction.merchantRaw`)
+- [X] T044 [P] [US2] Write `shared/money.test.ts`: CRC formatted "₡14,000" (no decimals), USD "$1,234.56", minus sign "−", and `flow()` per the `Flow` table of data-model.md
+- [X] T045 [P] [US2] Write `api/test/unit/transaction-service.create.test.ts`: money out saved as `purchase` with `sources = [manual]`, today's Costa Rica date, account currency by default; `TXN#` put and `ACCOUNT#` `transactionCount` increment in one `transactWrite`; unknown account → `NotFoundError`; nothing written on failure
+- [X] T046 [P] [US2] Write `api/test/unit/transaction-query-service.test.ts`: list by date range newest first; `latestMonthWithData` from the newest `TXN#`
+- [X] T047 [P] [US2] Write `api/test/unit/transactions-router.test.ts` for `POST` and `GET /api/transactions` per contracts/api.md
 
 ### Implementation for User Story 2
 
-- [ ] T048 [P] [US2] Add `Direction`, `TransactionKind`, `Flow`, `TransactionSource`, and `Transaction` to `shared/types.ts`, and implement `shared/money.ts`
-- [ ] T049 [P] [US2] Implement `shared/schemas/transaction.ts` (`NewTransaction`) per `data-model.md Transaction.accountId`, `Transaction.direction`, `Transaction.amountMinor`, `Transaction.currency`, `Transaction.localDate`, `Transaction.merchantRaw`
-- [ ] T050 [US2] Add the `Transactions` table with the sparse `review` GSI (`reviewPK`, `reviewSK`) to `infra/lib/data-stack.ts` and grant `ApiFn` read/write in `infra/lib/api-stack.ts`
-- [ ] T051 [US2] Add `txn()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/transaction-repository.ts` (`get`, `listByDate`, `latest`, `putItem`, `updateItem`, `deleteItem`)
-- [ ] T052 [US2] Implement `api/src/services/transaction-service.ts` `create` (manual path; `data-model.md Transaction.kind`, `Transaction.sources`, `Transaction.userSetFields`, `Transaction.version`) with the account counter in the same write (research R6)
-- [ ] T053 [US2] Implement `api/src/services/transaction-query-service.ts` and `api/src/routers/transactions.ts` (`POST`, `GET`), mounted in `api/src/handlers/api.ts`
-- [ ] T054 [US2] Implement `app/actions/transactions.ts` (`createTransaction`, `listTransactions`)
-- [ ] T055 [P] [US2] Add `Money`, `MonthPicker`, and `Badge` to `app/ui/`
-- [ ] T056 [US2] Build `app/(app)/QuickAddTransaction.tsx` (client) opened by "Add transaction" in `app/(app)/layout.tsx`: amount required, date today, account preselected when there is one, currency follows the account, optional merchant or description; closes on the same page with toast "Transaction saved"; keeps values and shows the error when the save fails; with no account, asks to add one first and opens `AccountDialog`, then continues with the new account selected and typed values kept (FR-005a)
-- [ ] T057 [US2] Build `app/(app)/transactions/page.tsx`, `loading.tsx`, `error.tsx`, and `TransactionTable.tsx`: grouped by day newest first, with columns merchant or description, account, type, and amount marked money in or out (FR-040), summary of count, spent, and money in **per currency** (no USD), transfers in secondary text with "Not counted", empty-month and no-transactions states (class diagram 2d "Transactions", without the USD line under CRC amounts)
-- [ ] T058 [US2] Add Transactions as the first primary item in `app/(app)/layout.tsx` and make `app/(app)/page.tsx` redirect to `/transactions`
-- [ ] T059 [US2] Build, run all tests, deploy, run the 01-S03 scenarios of quickstart.md, measure SC-001 (opening the form to the confirmation, amount only, under 10 s) and SC-002 (save confirmed within 1 s) on a phone, and record the demo steps and both measurements in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T048 [P] [US2] Add `Direction`, `TransactionKind`, `Flow`, `TransactionSource`, and `Transaction` to `shared/types.ts`, and implement `shared/money.ts`
+- [X] T049 [P] [US2] Implement `shared/schemas/transaction.ts` (`NewTransaction`) per `data-model.md Transaction.accountId`, `Transaction.direction`, `Transaction.amountMinor`, `Transaction.currency`, `Transaction.localDate`, `Transaction.merchantRaw`
+- [X] T050 [US2] Add the `Transactions` table with the sparse `review` GSI (`reviewPK`, `reviewSK`) to `infra/lib/data-stack.ts` and grant `ApiFn` read/write in `infra/lib/api-stack.ts`
+- [X] T051 [US2] Add `txn()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/transaction-repository.ts` (`get`, `listByDate`, `latest`, `putItem`, `updateItem`, `deleteItem`)
+- [X] T052 [US2] Implement `api/src/services/transaction-service.ts` `create` (manual path; `data-model.md Transaction.kind`, `Transaction.sources`, `Transaction.userSetFields`, `Transaction.version`) with the account counter in the same write (research R6)
+- [X] T053 [US2] Implement `api/src/services/transaction-query-service.ts` and `api/src/routers/transactions.ts` (`POST`, `GET`), mounted in `api/src/handlers/api.ts`
+- [X] T054 [US2] Implement `app/actions/transactions.ts` (`createTransaction`, `listTransactions`)
+- [X] T055 [P] [US2] Add `Money`, `MonthPicker`, and `Badge` to `app/ui/`
+- [X] T056 [US2] Build `app/(app)/QuickAddTransaction.tsx` (client) opened by "Add transaction" in `app/(app)/layout.tsx`: amount required, date today, account preselected when there is one, currency follows the account, optional merchant or description; closes on the same page with toast "Transaction saved"; keeps values and shows the error when the save fails; with no account, asks to add one first and opens `AccountDialog`, then continues with the new account selected and typed values kept (FR-005a)
+- [X] T057 [US2] Build `app/(app)/transactions/page.tsx`, `loading.tsx`, `error.tsx`, and `TransactionTable.tsx`: grouped by day newest first, with columns merchant or description, account, type, and amount marked money in or out (FR-040), summary of count, spent, and money in **per currency** (no USD), transfers in secondary text with "Not counted", empty-month and no-transactions states (class diagram 2d "Transactions", without the USD line under CRC amounts)
+- [X] T058 [US2] Add Transactions as the first primary item in `app/(app)/layout.tsx` and make `app/(app)/page.tsx` redirect to `/transactions`
+- [X] T059 [US2] Build, run all tests, deploy, run the 01-S03 scenarios of quickstart.md, measure SC-001 (opening the form to the confirmation, amount only, under 10 s) and SC-002 (save confirmed within 1 s) on a phone, and record the demo steps and both measurements in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: US1 and US2 work on the deployed app
 

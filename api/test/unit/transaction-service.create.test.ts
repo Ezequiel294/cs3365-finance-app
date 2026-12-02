@@ -1,0 +1,51 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { NotFoundError } from "../../src/errors";
+import { TransactionService } from "../../src/services/transaction-service";
+import { account, FakeReference } from "../helpers/fake-reference";
+import { FakeTransactions } from "../helpers/fake-transactions";
+
+const USER = "user-1";
+let ref: FakeReference;
+let txns: FakeTransactions;
+let service: TransactionService;
+let written: unknown[];
+
+beforeEach(() => {
+  ref = new FakeReference();
+  txns = new FakeTransactions();
+  written = [];
+  ref.seed(USER, account({ id: "acc-1", currency: "CRC" }));
+  service = new TransactionService({
+    reference: ref,
+    transactions: txns,
+    store: { async transactWrite(items: unknown[]) { written = items; txns.apply(items); ref.apply(items); } },
+    clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" },
+    newId: (() => { let n = 0; return () => `txn-${++n}`; })(),
+  });
+});
+
+describe("TransactionService.create (manual, 01-S03)", () => {
+  it("saves money out as a purchase, manual source, today, in the account currency", async () => {
+    const t = await service.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 500000, currency: "CRC", localDate: "2026-12-01" });
+    expect(t).toMatchObject({ kind: "purchase", direction: "out", currency: "CRC", amountMinor: 500000, sources: ["manual"], localDate: "2026-12-01", version: 1 });
+    expect(t.createdAt).toBe("2026-12-01T18:00:00.000Z");
+    expect(await txns.get(USER, t.id)).toBeTruthy();
+  });
+
+  it("records a typed description in userSetFields", async () => {
+    const t = await service.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01", merchantRaw: "Café" });
+    expect(t.merchantRaw).toBe("Café");
+    expect(t.userSetFields).toContain("merchantRaw");
+  });
+
+  it("writes the TXN item and the account counter increment in one transactWrite", async () => {
+    await service.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01" });
+    expect(written).toHaveLength(2);
+    expect((await ref.getAccount(USER, "acc-1"))!.transactionCount).toBe(1);
+  });
+
+  it("rejects an unknown account with NotFoundError and writes nothing", async () => {
+    await expect(service.create(USER, { accountId: "missing", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01" })).rejects.toBeInstanceOf(NotFoundError);
+    expect(written).toHaveLength(0);
+  });
+});

@@ -15,6 +15,7 @@ export function buildApp(app = new App()): App {
     env,
     synthesizer: synthesizer(),
     referenceTable: data.referenceTable,
+    transactionsTable: data.transactionsTable,
   });
   new WebStack(app, 'FinanceAppP3Web', {
     env,

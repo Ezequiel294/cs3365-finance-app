@@ -1,10 +1,14 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { signOut } from "@/app/actions/auth";
 import { ToastProvider } from "@/app/ui/Toast";
 import { PrimaryNav, type NavItem } from "./PrimaryNav";
+import { QuickAddSlot } from "./QuickAddSlot";
 
 // Pages built in feature 001 only (research R2); each story adds its own item.
-const PRIMARY: NavItem[] = [];
+const PRIMARY: NavItem[] = [
+  { label: "Transactions", href: "/transactions" },
+];
 const MORE: NavItem[] = [
   { label: "Accounts", href: "/accounts" },
 ];
@@ -19,6 +23,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
             Finance App
           </Link>
           <div className="flex items-center gap-2">
+            <Suspense fallback={null}>
+              <QuickAddSlot />
+            </Suspense>
             <PrimaryNav primary={PRIMARY} more={MORE} signOutAction={signOut} />
           </div>
         </div>

@@ -17,3 +17,49 @@ export interface Account {
   transactionCount: number;
   version: number;
 }
+
+export type Direction = 'out' | 'in';
+export type TransactionKind =
+  | 'purchase'
+  | 'refund'
+  | 'income'
+  | 'sinpe_sent'
+  | 'sinpe_received'
+  | 'payment_sent'
+  | 'transfer'
+  | 'card_payment';
+export type Flow = 'expense' | 'refund' | 'income' | 'excluded';
+export type TransactionSource = 'manual' | 'csv' | 'gmail';
+
+/** Which claim backs each source (data-model.md Transaction.sourceRefs). */
+export interface SourceRefs {
+  csv?: string;
+  gmail?: string;
+}
+
+export interface Transaction {
+  id: string;
+  accountId: string;
+  localDate: string;
+  occurredAt?: string;
+  direction: Direction;
+  kind: TransactionKind;
+  currency: Currency;
+  amountMinor: number;
+  merchantRaw?: string;
+  statementRef?: string;
+  sources: TransactionSource[];
+  sourceRefs: SourceRefs;
+  possibleDuplicateOf?: string;
+  reviewPK?: string;
+  reviewSK?: string;
+  declinedDuplicateIds: string[];
+  userSetFields: string[];
+  createdAt: string;
+  version: number;
+}
+
+export interface TransactionList {
+  transactions: Transaction[];
+  latestMonthWithData: string | null;
+}

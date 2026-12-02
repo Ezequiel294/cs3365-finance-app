@@ -1,14 +1,23 @@
 import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
-import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
+import { AttributeType, BillingMode, ProjectionType, Table } from 'aws-cdk-lib/aws-dynamodb';
 import type { Construct } from 'constructs';
 
 /** `FinanceAppP3Data`: the DynamoDB tables (data-model.md). Stories add the tables they use. */
 export class DataStack extends Stack {
   readonly referenceTable: Table;
+  readonly transactionsTable: Table;
 
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
     this.referenceTable = this.table('Reference');
+    this.transactionsTable = this.table('Transactions');
+    // Sparse review GSI: set only while a transaction waits in the review inbox (data-model.md).
+    this.transactionsTable.addGlobalSecondaryIndex({
+      indexName: 'review',
+      partitionKey: { name: 'reviewPK', type: AttributeType.STRING },
+      sortKey: { name: 'reviewSK', type: AttributeType.STRING },
+      projectionType: ProjectionType.ALL,
+    });
   }
 
   /** On-demand, PITR, RETAIN, and no physical name (constitution, AWS constraints). */

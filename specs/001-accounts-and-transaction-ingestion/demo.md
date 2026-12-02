@@ -117,3 +117,42 @@ Demo steps for a person (needs a signed-in session):
 Still needs a person: the Accounts page and `AccountDialog` in a real signed-in browser
 (the proxy redirects an unauthenticated request to `/sign-in`, so a headless check without a
 Cognito user cannot reach it).
+
+## Phase 4: US2 — 01-S03 Add a transaction by hand
+
+What it shows: money out recorded from any page with only an amount, listed on today's date
+in the account's currency.
+
+Tests (write-first confirmed failing, then passing): `shared/money.test.ts`,
+`shared/schemas/transaction.test.ts`, `api/.../transaction-service.create.test.ts`,
+`transaction-query-service.test.ts`, `transactions-router.test.ts`. `npm test` runs 88 tests;
+`npm run typecheck` and `next build` are clean.
+
+Deploy: all three stacks ✅ (the `Transactions` table and its sparse `review` GSI were added
+to `FinanceAppP3Data`, and `ApiFn` was granted read/write).
+
+Verified on the deployed API (synthetic user):
+
+- `POST /api/transactions` with account BAC colones, `amountMinor` 500000, CRC, today, and a
+  description returned `201` as `kind: "purchase"`, `direction: "out"`, `sources: ["manual"]`,
+  `userSetFields: ["merchantRaw"]`, `version: 1`.
+- `GET /api/transactions?from=2026-12-01&to=2026-12-31` lists it and reports
+  `latestMonthWithData: "2026-12"`.
+- `POST` with `amountMinor: 0` returned `400` `fields.amountMinor` "Enter an amount greater
+  than zero." (scenario 4).
+- The account's `transactionCount` went from 0 to 1 (written in the same transaction, R6).
+
+Demo steps for a person:
+
+1. From any page, "Add transaction" in the top bar, type only an amount, Save. The dialog
+   closes on the same page with the toast "Transaction saved".
+2. Transactions shows the amount as money out today on the preselected account, formatted in
+   the account's currency (₡ with no decimals, $ with two), with the per-currency summary
+   line.
+3. A new user with no account who opens "Add transaction" is asked to add one first; after
+   saving the account the entry continues with it selected.
+
+Still needs a person (SC-001, SC-002): time the open-to-confirmation flow (amount only) on a
+phone — under 10 s — and that the save is confirmed within 1 s. These were not measured here
+because the agent cannot sign in on a phone browser; the deployed POST round-trip in us-east-2
+returned well under 1 s.

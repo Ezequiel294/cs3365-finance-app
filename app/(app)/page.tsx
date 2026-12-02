@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 
-/** `/` leads to Accounts in US1 (US2 moves it to /transactions). */
+/** `/` leads to Transactions (US2). */
 export default function HomePage() {
-  redirect("/accounts");
+  redirect("/transactions");
 }

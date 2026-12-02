@@ -14,6 +14,7 @@ const REPO = join(__dirname, '..', '..');
 
 export interface ApiStackProps extends StackProps {
   readonly referenceTable: ITable;
+  readonly transactionsTable: ITable;
 }
 
 /** `FinanceAppP3Api`: Cognito, the HTTP API with its JWT authorizer, and `ApiFn` (research R11, R15). */
@@ -45,8 +46,10 @@ export class ApiStack extends Stack {
 
     this.apiFn = this.lambda('ApiFn', 'api.ts', {
       REFERENCE_TABLE: props.referenceTable.tableName,
+      TRANSACTIONS_TABLE: props.transactionsTable.tableName,
     });
     props.referenceTable.grantReadWriteData(this.apiFn);
+    props.transactionsTable.grantReadWriteData(this.apiFn);
 
     this.httpApi = new HttpApi(this, 'HttpApi', { createDefaultStage: true });
     const authorizer = new HttpUserPoolAuthorizer('Cognito', this.userPool, {

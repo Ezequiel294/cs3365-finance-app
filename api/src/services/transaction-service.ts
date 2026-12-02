@@ -31,6 +31,13 @@ export interface TransactionServiceDeps {
   matcher?: DuplicateMatchLike;
 }
 
+/** What saving a parsed row or alert did, and the id of the transaction saved or merged into. */
+export interface SaveResult {
+  status: "saved" | "merged";
+  near: boolean;
+  transactionId: string;
+}
+
 /** Thrown when a source's claim already exists, so the pipeline counts the row as already imported. */
 export class AlreadyClaimedError extends Error {
   constructor() {
@@ -95,16 +102,9 @@ export class TransactionService {
   }
 
   /** The ingest save path: merges an exact match, flags a near one, else saves (01-S04). */
-  async saveParsed(userId: string, parsed: ParsedTransaction, extraItems: TransactItem[] = []): Promise<{ status: "saved" | "merged"; near: boolean }> {
+  async saveParsed(userId: string, parsed: ParsedTransaction, extraItems: TransactItem[] = []): Promise<SaveResult> {
     const match = this.matcher ? await this.matcher.findMatch(userId, parsed) : { type: "none" as const };
-    if (match.type === "exact" && match.existing) {
-      await this.mergeIntoExisting(userId, match.existing, parsed, extraItems);
-      return { status: "merged", near: false };
-    }
-    const txn = this.buildFromParsed(userId, parsed);
-    if (match.type === "near" && match.existing) this.flagNear(txn, match.existing.id);
-    await this.saveBuilt(userId, txn, extraItems);
-    return { status: "saved", near: match.type === "near" };
+    return this.saveMatched(userId, parsed, match, extraItems);
   }
 
   /** The account's transactions in [from, to], loaded once for an import's in-memory matching (research R10). */
@@ -113,15 +113,15 @@ export class TransactionService {
   }
 
   /** Saves a statement row against a match the caller already made in memory (research R10). */
-  async saveMatched(userId: string, parsed: ParsedTransaction, match: { type: "exact" | "near" | "none"; existing?: Transaction }, extraItems: TransactItem[] = []): Promise<{ status: "saved" | "merged"; near: boolean }> {
+  async saveMatched(userId: string, parsed: ParsedTransaction, match: { type: "exact" | "near" | "none"; existing?: Transaction }, extraItems: TransactItem[] = []): Promise<SaveResult> {
     if (match.type === "exact" && match.existing) {
       await this.mergeIntoExisting(userId, match.existing, parsed, extraItems);
-      return { status: "merged", near: false };
+      return { status: "merged", near: false, transactionId: match.existing.id };
     }
     const txn = this.buildFromParsed(userId, parsed);
     if (match.type === "near" && match.existing) this.flagNear(txn, match.existing.id);
     await this.saveBuilt(userId, txn, extraItems);
-    return { status: "saved", near: match.type === "near" };
+    return { status: "saved", near: match.type === "near", transactionId: txn.id };
   }
 
   private flagNear(txn: Transaction, existingId: string): void {
@@ -141,6 +141,9 @@ export class TransactionService {
       kind: parsed.source === "csv" ? parsed.kind : existing.kind,
       version: existing.version + 1,
     };
+    // R3 merged fields: a merchant set by hand stays; otherwise the alert's, which a BN
+    // statement may have cut at 30 characters (FR-027).
+    if (!existing.userSetFields.includes("merchantRaw") && parsed.source === "gmail" && parsed.merchantRaw) merged.merchantRaw = parsed.merchantRaw;
     await this.store.transactWrite([this.txns.updateItem(userId, merged, existing.version), ...extraItems]);
   }
 
@@ -192,15 +195,15 @@ export class TransactionService {
       this.txns.deleteItem(userId, { ...txn, version }),
       this.ref.accountCountItem(userId, txn.accountId, -1),
     ];
-    if (txn.possibleDuplicateOf) {
-      const partner = await this.txns.get(userId, txn.possibleDuplicateOf);
-      if (partner && partner.possibleDuplicateOf === id) {
-        const cleared = { ...partner, version: partner.version + 1 };
-        delete cleared.possibleDuplicateOf;
-        delete cleared.reviewPK;
-        delete cleared.reviewSK;
-        items.push(this.txns.updateItem(userId, cleared, partner.version));
-      }
+    // Clear the flag of every transaction proposed as a duplicate of this one. A near match flags
+    // only the newer side, so the flagged one is found through the review index (FR-035, R5).
+    const pointing = (await this.txns.listReview(userId)).filter((t) => t.id !== id && t.possibleDuplicateOf === id);
+    for (const partner of pointing) {
+      const cleared = { ...partner, version: partner.version + 1 };
+      delete cleared.possibleDuplicateOf;
+      delete cleared.reviewPK;
+      delete cleared.reviewSK;
+      items.push(this.txns.updateItem(userId, cleared, partner.version));
     }
     try {
       await this.store.transactWrite(items);
@@ -234,11 +237,17 @@ export class TransactionService {
     delete merged.reviewPK;
     delete merged.reviewSK;
 
-    await this.store.transactWrite([
-      this.txns.updateItem(userId, merged, versions.keep),
-      this.txns.deleteItem(userId, { ...drop, version: versions.drop }),
-      this.ref.accountCountItem(userId, drop.accountId, -1),
-    ]);
+    try {
+      await this.store.transactWrite([
+        this.txns.updateItem(userId, merged, versions.keep),
+        this.txns.deleteItem(userId, { ...drop, version: versions.drop }),
+        this.ref.accountCountItem(userId, drop.accountId, -1),
+      ]);
+    } catch (e) {
+      // A version condition failed: one side changed since the pair was shown (contracts/api.md 409).
+      if (isConditionFailure(e)) throw new ConflictError("One of these transactions changed since you opened it. Reload and try again.");
+      throw e;
+    }
     return merged;
   }
 

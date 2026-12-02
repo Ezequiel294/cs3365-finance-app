@@ -166,3 +166,97 @@ describe("IngestPipeline.processCsv — deleted rows (01-S10, FR-036)", () => {
     });
   });
 });
+
+describe("IngestPipeline.processCsv — status and interruptions (T150, FR-017)", () => {
+  it("marks the job and its file PROCESSING when it starts", async () => {
+    const ctx = setup();
+    const seen: string[] = [];
+    const update = ctx.ingestion.updateImport.bind(ctx.ingestion);
+    ctx.ingestion.updateImport = async (u, job) => { seen.push(job.status); return update(u, job); };
+    const fileSeen: string[] = [];
+    const setFile = ctx.ingestion.setFileStatus.bind(ctx.ingestion);
+    ctx.ingestion.setFileStatus = async (u, sha, status) => { fileSeen.push(status); return setFile(u, sha, status); };
+    await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(seen).toEqual(["PROCESSING", "DONE"]);
+    expect(fileSeen).toEqual(["PROCESSING", "DONE"]);
+  });
+
+  it("marks the job and its file FAILED with a reason when a write throws, and does not throw", async () => {
+    const ctx = setup();
+    let writes = 0;
+    const original = (ctx.pipeline as any).deps.transactions.store;
+    (ctx.pipeline as any).deps.transactions.store = {
+      async transactWrite(items: unknown[]) {
+        writes += 1;
+        if (writes === 10) throw new Error("ProvisionedThroughputExceededException");
+        return original.transactWrite(items);
+      },
+    };
+    const job = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toBe("The import stopped before it finished. Import the file again; rows already saved are skipped.");
+    expect((await ctx.ingestion.getImport(USER, "imp-1"))!.status).toBe("FAILED");
+    expect(ctx.ingestion.fileStatus.get(ctx.ingestion.key(USER, "bac-statement-usd.csv"))).toBe("FAILED");
+  });
+});
+
+describe("IngestPipeline.processCsv — columns (T152, FR-013, US4/AC9)", () => {
+  it("refuses a BAC statement whose detail header differs from the template, recording nothing", async () => {
+    const ctx = setup();
+    const text = Buffer.from(sampleBytes("bac-statement-usd.csv")).toString("latin1").replace(/Balance de Transacci.n/, "Saldo");
+    ctx.raw.put(`imports/${USER}/imp-c.csv`, new Uint8Array(Buffer.from(text, "latin1")));
+    await ctx.ingestion.putImport(USER, { id: "imp-c", accountId: BAC_USD, fileHash: "c", fileName: "c.csv", status: "PROCESSING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+    const job = await ctx.pipeline.processCsv(USER, "imp-c");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toBe("The statement's columns are not the expected ones for BAC.");
+    expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
+  });
+});
+
+describe("IngestPipeline.processCsv — totals with rows already imported (T164, FR-018, US4/AC7, US4/AC11)", () => {
+  it("counts rows skipped as already imported in the totals, so a re-run does not report a mismatch", async () => {
+    const ctx = setup();
+    await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    const again = await startImport(ctx, "imp-2", BAC_USD, "bac-statement-usd.csv");
+    expect(again.skipped).toBe(65);
+    expect(again.checksum).toMatchObject({ ok: true, actualOutMinor: 203243, actualInMinor: 191367 });
+  });
+});
+
+describe("IngestPipeline.processCsv — counter after an error (T166, FR-004)", () => {
+  it("adds the rows saved before the error to the account counter, and stops writing after it", async () => {
+    const ctx = setup();
+    let writes = 0;
+    const original = (ctx.pipeline as any).deps.transactions.store;
+    (ctx.pipeline as any).deps.transactions.store = {
+      async transactWrite(items: unknown[]) {
+        writes += 1;
+        if (writes === 20) throw new Error("ProvisionedThroughputExceededException");
+        return original.transactWrite(items);
+      },
+    };
+    const job = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(job.status).toBe("FAILED");
+    const saved = ctx.txns.items.get(USER)!.size;
+    expect(saved).toBeGreaterThan(0);
+    expect(saved).toBeLessThan(65);
+    expect((await ctx.ref.getAccount(USER, BAC_USD))!.transactionCount).toBe(saved);
+  });
+});
+
+describe("IngestPipeline.processCsv — BAC debit and credit counts (T167, FR-012)", () => {
+  it("compares the Total line's counts as well as its sums", async () => {
+    const ctx = setup();
+    const ok = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(ok.checksum).toMatchObject({ ok: true, expectedOutCount: 61, actualOutCount: 61, expectedInCount: 4, actualInCount: 4 });
+
+    const other = setup();
+    const text = Buffer.from(sampleBytes("bac-statement-usd.csv")).toString("latin1").replace("Total, 61, 2032.43, 4, 1913.67", "Total, 60, 2032.43, 4, 1913.67");
+    expect(text).toContain("Total, 60,");
+    other.raw.put(`imports/${USER}/imp-n.csv`, new Uint8Array(Buffer.from(text, "latin1")));
+    await other.ingestion.putImport(USER, { id: "imp-n", accountId: BAC_USD, fileHash: "n", fileName: "n.csv", status: "UPLOADING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+    const job = await other.pipeline.processCsv(USER, "imp-n");
+    expect(job.status).toBe("DONE");
+    expect(job.checksum).toMatchObject({ ok: false, expectedOutCount: 60, actualOutCount: 61 });
+  });
+});

@@ -539,3 +539,163 @@ and its two manual entries), `synthetic-p3-perf` and `synthetic-p3-perf2` (T142)
 
 Afterwards a scan found no items in any of the three tables and no objects in the bucket,
 which is unversioned. No other user had data there. No table, bucket, or stack was deleted.
+
+## Phase 13: Convergence
+
+What it shows: the fixes for the gaps `speckit.converge` found in code that earlier phases
+marked done (T146–T177), each with a test that failed on the old code first.
+
+UI fixes are tested through small helpers moved out of the components into `app/lib/`
+(`account-form.ts`, `quick-add.ts`), because the test setup has no DOM (backlog TECH-02). Each
+helper's test was first run against a copy of the old behavior and failed.
+
+### T146–T155
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T146 | `app/lib/account-form.test.ts`: one dialog key for every account; a locked BN/USD account submitted BAC/CRC | The edit dialog is keyed by account id and mounted per account; a locked account always sends its own bank and currency |
+| T147 | same file: the typed values were not kept | The dialog keeps the submitted values in state and shows them again after a refused save |
+| T148 | `app/lib/quick-add.test.ts`: `pickerAccounts` | The quick-add picker is derived from the `accounts` prop plus accounts added from the entry |
+| T149 | same file: `-50`, `5,000`, `12a`, `12.345` were read as amounts | `toMinor` accepts only digits with up to two decimals |
+| T150 | `process-csv.test.ts` (PROCESSING at start; a write error ended in a throw), `import-service.test.ts` (upload failure, stuck jobs), `imports-router.test.ts`, `ingestion-repository.test.ts` (claim rule) | The worker sets the job and `FILE#` claim to `PROCESSING`; an error ends them `FAILED` with a reason; the wizard reports a failed upload through `POST /api/imports/{id}/upload-failed`; a claim stuck in `UPLOADING` over 5 minutes or `PROCESSING` over 2 can be claimed again, and `GET /api/imports/{id}` reports such a job as `FAILED` |
+| T151 | `synth.test.ts`: worker memory | `ImportWorkerFn` memory 1,024 → 3,008 MB. SC-004 is still not met (below) |
+| T152 | `process-csv.test.ts`: a BAC file with a changed detail header imported with row errors | The BAC detail header is compared with the template; a difference fails the file with "The statement's columns are not the expected ones for BAC." The BN header is line 1, which detection already compares in full, so a BN file with other columns is "not a BAC or Banco Nacional statement" |
+| T153 | `ingestion-repository.test.ts`, `app/lib/review-reasons.test.ts` | `deleteUnparsed` deletes the item; `listUnparsed` skips entries an earlier retry left without a reason; `reasonText(undefined)` gives the default text |
+| T154 | `process-email.test.ts`: a failed save left the claim, so the resend was `duplicate`; `ingestion-repository.test.ts` | The claim is released when processing throws, and a `processing` claim over 1 minute old can be claimed again |
+| T155 | `transaction-service.delete.test.ts`: deleting the older side left the newer one flagged; `review-service.duplicates.test.ts`: a pair with no partner was listed | Delete clears every transaction whose `possibleDuplicateOf` is the deleted id (found through the review index); `listDuplicates` skips a pair with no partner |
+
+### T151: SC-004 with more memory
+
+Measured as in T142: `api/scripts/generate-statement.ts` (5,000 rows, 423,145 bytes) uploaded
+through the presigned POST into a new synthetic user's "BAC dólares", then
+`GET /api/imports/{id}` polled through `ApiFn`. Worker time is the `Duration` of the
+`ImportWorkerFn` `REPORT` log line; "upload to DONE" is the job's `updatedAt` at `DONE` minus
+the object's `LastModified` (whole seconds).
+
+| Memory | Run | Worker `Duration` | Init | Upload to `DONE` | Result |
+|---|---|---|---|---|---|
+| 1,024 MB | T142 (Phase 12), cold | 10,556 ms | 381 ms | — (13.1 s to the first poll that saw it) | DONE, 5,000 rows |
+| 1,769 MB | `synthetic-p3-p13perf1`, cold | 9,913 ms | 478 ms | 11.9 s | DONE, 5,000 rows, 0 row errors, totals match |
+| 1,769 MB | `synthetic-p3-p13perf2`, warm | 10,491 ms | — | 11.0 s | same |
+| 3,008 MB | `synthetic-p3-p13perf3`, cold | 10,090 ms | 345 ms | 11.0 s | same |
+| 3,008 MB | `synthetic-p3-p13perf4`, warm | 9,829 ms | — | 10.3 s | same |
+
+**SC-004 (10 s after upload) is still not met.** Memory does not move the worker's time: it
+waits on 5,000 conditional `TransactWriteItems`, 16 in flight (about 31 ms per round of 16),
+not on CPU. 3,008 MB is kept as the best measured setting (research R10 records it), T151 stays
+unchecked, and the SC-004 target is unchanged. Meeting it needs another decision: more writes
+in flight, or a different target.
+
+### T156–T166
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T156 | `dkim-verifier.test.ts`: a `temperror` and a throwing DNS lookup were answered `false` (rejected) | A DNS failure or a `temperror` on the bank's signature throws `ServiceUnavailableError` (503), which releases the message claim (T154) so the script sends the alert again; only a definite failure is `rejected` (contract revised first) |
+| T157 | `transaction-service.merge.test.ts`, `review-service.duplicates.test.ts`: a stale version came back as `TransactionCanceledException` (500) | Merge and dismiss map a failed version condition to `409` "One of these transactions changed since you opened it. Reload and try again." |
+| T158 | `connection-service.test.ts`: `list` returned `tokenHash`, `userId`, and `type` | `GET /api/connections` returns only `id, status, tokenPrefix, lastSeenAt, createdAt, revokedAt` |
+| T159 | `app/lib/duplicate-pair.test.ts`: `pairSide` | Each side of a pair shows its account (and its source in words) |
+| T160 | `synth.test.ts`: the Ingestion table had no `TimeToLiveSpecification` | `timeToLiveAttribute: 'ttl'` on the Ingestion table |
+| T161 | `app/lib/load.test.ts`: `loaded` | The transaction, review, and connection loaders throw a `LoadError` instead of returning an empty list, so the page's `error.tsx` renders. `StaleBannerSlot` sits in the shared layout, outside every page's `error.tsx`, so a failed check shows its own error bar ("The Gmail connection could not be checked. Reload the page to try again.") instead of nothing |
+| T162 | `gmail-script.test.ts` (passes on the current script; no fix) | See below |
+| T163 | — (structure; `next build` and the type check cover it) | `TransactionTable`, the review inbox, the duplicate pairs, and the Connections page are server components. The browser runs only `TransactionRow` (opens the detail dialog), `ReviewRow` (Try again), `PairActions` (the two decisions), and `GmailActions` (Connect, Replace the key, Disconnect, their confirmations, and the one-time key). `GmailActions` stays at one place in the tree, so the key survives the page re-rendering after Connect |
+| T164 | `process-csv.test.ts`: a re-run reported actual totals of 0 against the bank's | Rows skipped as already imported count towards the totals check |
+| T165 | `date-parser.test.ts` (31/02/2026 was read), `shared/schemas/transaction.test.ts` (2026-02-30 accepted), `parsed-row-schema.test.ts` (the reason was the validator's JSON) | `DateParser.dmy`, `NewTransaction`, and `ParsedRowSchema` refuse dates that do not exist; a schema failure becomes "The date could not be read.", "The amount could not be read.", or "The currency could not be read." |
+| T166 | `process-csv.test.ts`: after a write error the counter missed the saved rows, and writers kept going | Recorded as an exception in spec.md (Edge Cases, FR-004) in a `revise(implement)` commit: an import cut off at the worker's time limit may not count its rows. The code now stops every writer at the first error and counts the rows saved before it |
+
+### T162: does the Gmail script skip a later alert in a labelled thread?
+
+No, so the script is unchanged. Gmail search terms match messages, and a thread is returned
+when any of its messages matches. Apps Script labels whole threads (`GmailThread.addLabel`
+applies the label to the messages the thread has at that moment), and a message that joins
+the thread later does not carry it. So `from:(…) -label:financeapp-processed` finds the thread
+again through the new, unlabelled alert, and `run()` sends every message of each thread it
+finds: the old ones are answered `duplicate` (their `MSG#` claims are permanent) and the new
+one is recorded. Sources: a Stack Overflow answer on searching by star, where a thread
+matches "if any message in a thread does not have the specified star"
+(stackoverflow.com/questions/77760585), and one on labelling, where new messages arriving in
+an already processed thread are not marked as processed (stackoverflow.com/questions/27055359).
+The new test in `gmail-script.test.ts` pins the script's side: the query keeps the
+`-label:` term, and both messages of a returned thread are sent. Whether Gmail ever gives a
+new message its thread's user label is Gmail's behavior, which no test here can check; a
+person with a mailbox can confirm it by replying in a labelled alert thread.
+
+### T167–T177
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T167 | `process-csv.test.ts`: a `Total` line with 60 debits for 61 rows matched | The BAC `Total` line's debit and credit counts are kept and compared with the rows' (data-model.md revised first); a difference is a totals warning |
+| T168 | `import-service.test.ts`, `imports-router.test.ts`: every job was named "statement.csv" | The job keeps the uploaded file's name |
+| T169 | — (wiring; `pickerAccounts` is tested) | With no account, the import wizard opens the account form itself and continues with the new account selected |
+| T170 | `app/lib/transaction-row.test.ts`: `rowAmount` | A transfer row stays muted ("Not counted") but is signed by its direction (+ in, − out) |
+| T171 | — | Needs a person with a phone (below); not checked |
+| T172 | `process-email.test.ts`: the response and the `MSG#` claim had no `transactionId` | `saveParsed` and `saveMatched` return the id saved or merged into; `POST /ingest/gmail` returns it and the claim keeps it |
+| T173 | `connection-service.test.ts`, `review-service.duplicates.test.ts` | Rotate and revoke of an unknown connection, and dismiss of an unknown transaction, answer `404` |
+| T174 | `connection-service.test.ts` (two writes), `ingestion-repository.test.ts` | `createGmail` revokes the old connections and creates the new one in one `TransactWriteItems` |
+| T175 | `app/lib/duplicate-pair.test.ts`: `mergeArgs` | Code fix: each pair asks which transaction to keep ("The first (date)" / "The second (date)"); the merge keeps that one and its date |
+| T176 | `transaction-service.merge.test.ts`: an alert merging into a statement row kept the row's "FM ESC" | The alert's merchant is taken, unless the merchant was set by hand |
+| T177 | `app/lib/transaction-row.test.ts`: `lastContactLabel` | Connections reads "Last contact from your script …" (or "Your script has not made contact yet") |
+
+### Phase 13 on the deployed app
+
+Tests: `npx vitest run`, 50 files, 288 tests, all pass (Phase 12 ended at 42 files and 225
+tests). `npm run typecheck` and `npx next build` are clean. `cdk synth` showed no
+`AWS::SSM::Parameter` before each of the three deploys. Deploy: all three stacks ✅
+(`UPDATE_COMPLETE`): Data with the Ingestion table's TTL, Api with the new code and
+`ImportWorkerFn` at 3,008 MB, Web with the new pages. App
+`https://d1e1bv50ijakn8.cloudfront.net`, API `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+
+Run through `ApiFn` for the synthetic user `synthetic-p3-p13` (accounts "BN dólares" and "BAC
+dólares"), and through the public ingest routes:
+
+| Fix | Scenario | Result |
+|---|---|---|
+| T146 | BN dólares with 1 transaction: PATCH with BAC/CRC (what the old dialog sent) | `400` "The bank and currency can't change once the account has transactions." |
+| T146 | Same account, PATCH with its own BN/USD and card 3333 (what the dialog sends now) | `200`, cards `["3333"]` ✅ |
+| T165 | Manual entry dated 2026-02-30 | `400`, `fields.localDate` "Enter a date." ✅ |
+| T150 | `POST /api/imports` (BN sample), then `upload-failed` | `200`, `FAILED`, "The file could not be uploaded. Try again."; again → `409`; the same file → `201` at once ✅ |
+| T168, T164 | BN sample into BN dólares, then the same rows in a copy with one more blank line | `DONE`, 5 imported, `fileName` "bn-statement-usd.csv", totals match; the copy: 0 imported, 5 already imported, totals **match** (before T164 a re-run showed a mismatch) ✅ |
+| T167 | BAC sample into BAC dólares | `DONE`, 65 imported, totals match with counts out 61/61, in 4/4 ✅ (2 transfers, not 58: this user registered only the two dólares accounts, so the colones IBAN is not their own) |
+| T152 | BAC sample with "Balance de Transacción" renamed | `FAILED` "The statement's columns are not the expected ones for BAC." ✅ |
+| T155 | A manual $15.49 on 2026-09-29 next to the statement's $15.49 row of 2026-10-01 | One pair in the review list; deleting the manual entry → `204`, then 0 pairs and no flag left on the row ✅ |
+| T157 | Dismiss and merge of that pair with stale versions | `409` "One of these transactions changed since you opened it. Reload and try again." ✅ |
+| T173 | Dismiss an unknown id; rotate and revoke an unknown connection | `404`, `404`, `404` ✅ |
+| T174, T158 | Connect Gmail twice | The first key `401` at once, the second `200`; `GET /api/connections` fields are `createdAt, id, status, tokenPrefix` (plus `lastSeenAt`, `revokedAt` when set), no `tokenHash` or `userId` ✅ |
+| T156 | `bac-card-alert.eml` (its redacted signature no longer verifies) to `POST /ingest/gmail` | `200 {"status":"rejected"}`, a definite failure is still rejected; sent again → `duplicate` ✅ |
+| T160 | `describe-time-to-live` on the Ingestion table | `ENABLED`, attribute `ttl` ✅ |
+| T151 | `get-function-configuration` of `ImportWorkerFn` | `MemorySize` 3008 |
+
+Without a session the app's `/transactions`, `/review`, `/connections`, and `/import` redirect
+to `/sign-in` (`307`), and `/sign-in` serves `200`.
+
+**Still needs a person** (the agent cannot create a Cognito user or receive a real alert):
+
+- **T171 (SC-001, SC-002), not checked**: on a phone, on the deployed app, time from opening
+  "Add transaction" to the confirmation with only an amount typed (target under 10 s), and
+  from Save to the confirmation (target 1 s), and record both here.
+- The UI fixes in a browser: editing a BN or USD account (T146), a refused save keeping what was
+  typed (T147), a new account appearing in the quick-add picker (T148), "-50" refused (T149),
+  the import wizard adding the first account (T169), signed transfer amounts (T170), the
+  pair's account and keep choice (T159, T175), "Last contact from your script" (T177), and the
+  server-rendered lists with their dialogs (T163), including that the Gmail key stays shown
+  after Connect.
+- With a real bank alert: an alert merged into a statement row keeps the alert's merchant
+  (T176), `POST /ingest/gmail` returns its `transactionId` (T172), and a reply in a labelled
+  alert thread is still sent by the script (T162).
+- SC-004 (T151) is still open: about 10 s of worker time for 5,000 rows at any memory size.
+
+### Phase 13 synthetic data clean-up
+
+After the checks, every item owned by a Phase 13 synthetic user was deleted from the
+`FinanceAppP3` tables (owner: the `USER#<id>` partition, or the `userId` of a `TOKEN#` item),
+and so were their objects in the raw-ingest bucket. Before deleting, a scan found no other
+owner in any table.
+
+| Store | synthetic-p3-p13perf1 | -perf2 | -perf3 | -perf4 | synthetic-p3-p13 | Total |
+|---|---|---|---|---|---|---|
+| `Reference` items | 1 | 1 | 1 | 1 | 2 | 6 |
+| `Transactions` items | 5,000 | 5,000 | 5,000 | 5,000 | 71 | 20,071 |
+| `Ingestion` items | 5,002 | 5,002 | 5,002 | 5,002 | 82 | 20,090 |
+| Raw-ingest objects (`imports/`, `raw/`) | 1 | 1 | 1 | 1 | 5 (4 `imports/`, 1 `raw/`) | 9 |
+
+Afterwards a scan found no items in any of the three tables and no objects in the bucket.
+No table, bucket, or stack was deleted.

@@ -13,7 +13,7 @@ export function importsRouter(factory: ServiceFactory): Router {
   r.post("/api/imports", async ({ event, req }) => {
     const { userId } = AuthContext.fromEvent(event);
     const input = parse(NewImport, await readJson(req));
-    const result = await factory.importService().createImport(userId, input.accountId, input.sha256, input.size);
+    const result = await factory.importService().createImport(userId, input.accountId, input.sha256, input.size, input.fileName);
     return json(201, result);
   });
 
@@ -22,6 +22,11 @@ export function importsRouter(factory: ServiceFactory): Router {
     const job = await factory.importService().getImport(userId, params.id);
     if (!job) throw new NotFoundError("That import no longer exists.");
     return json(200, job);
+  });
+
+  r.post("/api/imports/:id/upload-failed", async ({ event, params }) => {
+    const { userId } = AuthContext.fromEvent(event);
+    return json(200, await factory.importService().markUploadFailed(userId, params.id));
   });
 
   return r;

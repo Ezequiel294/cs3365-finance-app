@@ -46,3 +46,12 @@ describe("NewTransaction (data-model.md Transaction)", () => {
     expect(errorsOf({ ...valid, accountId: "" })).toHaveProperty("accountId");
   });
 });
+
+describe("NewTransaction impossible dates (T165)", () => {
+  it("refuses a date that does not exist", () => {
+    const base = { accountId: "a", direction: "out", amountMinor: 100, currency: "CRC" };
+    expect(NewTransaction.safeParse({ ...base, localDate: "2026-02-30" }).success).toBe(false);
+    expect(NewTransaction.safeParse({ ...base, localDate: "2026-13-01" }).success).toBe(false);
+    expect(NewTransaction.safeParse({ ...base, localDate: "2026-02-28" }).success).toBe(true);
+  });
+});

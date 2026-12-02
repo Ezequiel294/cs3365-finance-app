@@ -83,7 +83,8 @@ function extractTable(lines: string[], template: CsvTemplate): StatementData {
     if (!fields[template.columns.date]) continue;
     rows.push({ fields, line: i + 1 });
   }
-  return { meta: {}, rows, checksum };
+  // The header is line 1, which detection compared with the template already (bank-formats.md §2).
+  return { meta: {}, rows, checksum, columnsOk: true };
 }
 
 function rowFromField(header: string[], values: string[]): Record<string, string> {
@@ -121,6 +122,11 @@ function extractSectioned(lines: string[], template: CsvTemplate): StatementData
 
   const markerIdx = lines.findIndex((l) => CsvReader.normalize(l) === template.detailMarker);
   const headerIdx = markerIdx + 1;
+  // The line after the marker must be the template's column header (bank-formats.md §3, §5).
+  const found = dropTrailingEmpty(CsvReader.split(lines[headerIdx] ?? "", template.delimiter).map(CsvReader.normalize));
+  if (markerIdx === -1 || found.length !== header.length || found.some((h, i) => h !== header[i])) {
+    return { meta, rows: [], checksum: undefined, columnsOk: false };
+  }
   let i = headerIdx + 1;
   for (; i < lines.length; i += 1) {
     if (!lines[i].trim()) break; // first blank line ends the detail section
@@ -131,9 +137,14 @@ function extractSectioned(lines: string[], template: CsvTemplate): StatementData
   for (; i < lines.length; i += 1) {
     const values = CsvReader.split(lines[i], template.delimiter);
     if (CsvReader.normalize(values[0] ?? "") === "total") {
-      checksum = { expectedOutMinor: AmountParser.parse(values[2] ?? ""), expectedInMinor: AmountParser.parse(values[4] ?? "") };
+      checksum = {
+        expectedOutCount: Number((values[1] ?? "").trim()),
+        expectedOutMinor: AmountParser.parse(values[2] ?? ""),
+        expectedInCount: Number((values[3] ?? "").trim()),
+        expectedInMinor: AmountParser.parse(values[4] ?? ""),
+      };
       break;
     }
   }
-  return { meta, rows, checksum };
+  return { meta, rows, checksum, columnsOk: true };
 }

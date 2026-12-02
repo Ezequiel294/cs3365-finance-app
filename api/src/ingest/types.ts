@@ -39,12 +39,17 @@ export interface StatementMeta {
 export interface Checksum {
   expectedOutMinor: number;
   expectedInMinor: number;
+  /** BAC's Total line also prints how many debits and credits there are (bank-formats.md §3). */
+  expectedOutCount?: number;
+  expectedInCount?: number;
 }
 
 export interface StatementData {
   meta: StatementMeta;
   rows: RawRow[];
   checksum?: Checksum;
+  /** False when the detail header is missing or differs from the template's (bank-formats.md §5). */
+  columnsOk?: boolean;
 }
 
 /** What a template produces before duplicate matching turns it into a Transaction. */

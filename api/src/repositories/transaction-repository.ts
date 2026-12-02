@@ -1,4 +1,5 @@
 import type { Transaction } from "@shared/types";
+import { NotFoundError } from "../errors";
 import { strip, type DynamoStore, type TransactItem } from "./dynamo-store";
 import { Keys } from "./keys";
 
@@ -76,7 +77,7 @@ export class TransactionRepository implements TransactionStore {
   /** Declines a pair: clears the review flags on both and records the declined ids (R4). */
   async dismissDuplicate(userId: string, id: string, version: number): Promise<void> {
     const txn = await this.get(userId, id);
-    if (!txn) return;
+    if (!txn) throw new NotFoundError("That transaction no longer exists.");
     const partnerId = txn.possibleDuplicateOf;
     const cleared: Transaction = { ...txn, version: version + 1, declinedDuplicateIds: [...new Set([...txn.declinedDuplicateIds, partnerId].filter(Boolean) as string[])] };
     delete cleared.possibleDuplicateOf;

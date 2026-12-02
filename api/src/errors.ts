@@ -58,3 +58,13 @@ export class GoneError extends AppError {
     super(message);
   }
 }
+
+/** A dependency failed for now (a DKIM key lookup); the caller retries (contracts/gmail-ingest.md). */
+export class ServiceUnavailableError extends AppError {
+  readonly code = 'UNAVAILABLE';
+  readonly status = 503;
+
+  constructor(message = 'This could not be checked right now. Try again later.') {
+    super(message);
+  }
+}

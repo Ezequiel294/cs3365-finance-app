@@ -158,18 +158,27 @@ and the design disagree. Format: decision, rationale, alternatives considered.
   maintained). Skipping DKIM (rejected: anyone could forge an alert to the ingest route
   with a stolen token's help).
 
-## R10. Import throughput (SC-004: 5,000 rows in 10 s)
+## R10. Import throughput (SC-004: 5,000 rows in 15 s)
 
 - **Decision**: `processCsv` parses and validates all rows first, loads every transaction of
   the account between the statement's first date − 3 days and last date + 3 days in one
   paginated query, matches duplicates in memory (each existing transaction to at most one
   row, R3), then writes rows with a concurrency of 16
   `TransactWriteItems`. No two row writes touch the same item: the account counter is
-  updated once at the end (R6). `ImportWorkerFn`: 1,024 MB memory, 60 s timeout. The browser polls
+  updated once at the end (R6). `ImportWorkerFn`: 3,008 MB memory (Lambda gives CPU in
+  proportion to memory), 60 s timeout. The browser polls
   `GET /api/imports/{id}` every 2 s.
 - **Rationale**: One write per row is required so a bad row cannot stop the file and a
   re-run is safe (`requirements-changes.md`, Import durability). Sequential writes at
-  ~20 ms each would take ~100 s for 5,000 rows.
+  ~20 ms each would take ~100 s for 5,000 rows. At 1,024 MB a 5,000-row import took
+  10.6 s of worker time (`demo.md`, T142), over SC-004. At 1,769 MB (one full vCPU) it took
+  9.9 s cold and 10.5 s warm, and at 3,008 MB 10.1 s cold and 9.8 s warm (`demo.md`,
+  Phase 13). Memory barely changes it: the time goes to waiting on 5,000 conditional
+  `TransactWriteItems` 16 at a time, not to CPU. 3,008 MB is kept as the best measured
+  setting. The team set SC-004 to 15 s from these measurements (about 10.3 to 11.9 s from
+  upload to `DONE`), recorded in `docs/requirements-changes.md` (Import speed), instead of
+  putting more writes in flight, which would risk throttling for a file far larger than a
+  real statement.
 - **Alternatives considered**: Batch writes of 25 items (rejected: `BatchWriteItem` has no
   conditions, so the row claim and the transaction could not be atomic).
 

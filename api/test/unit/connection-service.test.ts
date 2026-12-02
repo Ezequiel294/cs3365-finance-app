@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ConflictError, UnauthorizedError } from "../../src/errors";
+import { ConflictError, NotFoundError, UnauthorizedError } from "../../src/errors";
 import { ConnectionService } from "../../src/services/connection-service";
 
 const USER = "user-1";
@@ -15,7 +15,16 @@ class FakeConn {
   async getToken(hash: string) {
     return this.tokens.get(hash);
   }
+  writeCalls = 0;
+  async writeConnections(_userId: string, writes: { connection: any; putToken?: { hash: string; userId: string; connectionId: string }; deleteTokenHash?: string }[]) {
+    this.writeCalls += 1;
+    for (const w of writes) await this.apply(w.connection, w.putToken, w.deleteTokenHash);
+  }
   async writeConnection(connection: any, putToken?: { hash: string; userId: string; connectionId: string }, deleteTokenHash?: string) {
+    this.writeCalls += 1;
+    await this.apply(connection, putToken, deleteTokenHash);
+  }
+  async apply(connection: any, putToken?: { hash: string; userId: string; connectionId: string }, deleteTokenHash?: string) {
     this.connections.set(connection.id, { ...connection, userId: USER });
     if (deleteTokenHash) this.tokens.delete(deleteTokenHash);
     if (putToken) this.tokens.set(putToken.hash, { userId: putToken.userId, connectionId: putToken.connectionId });
@@ -135,5 +144,32 @@ describe("ConnectionService.list stale (01-S09, FR-031)", () => {
       await service.heartbeat(setup.token);
       expect(await staleOf("conn-1")).toBe(false);
     }
+  });
+});
+
+describe("ConnectionService.list fields (T158, contracts/api.md, Constitution VII)", () => {
+  it("returns only id, status, tokenPrefix, lastSeenAt, createdAt, revokedAt; never tokenHash or userId", async () => {
+    await service.createGmail(USER);
+    const [view] = await service.list(USER);
+    expect(Object.keys(view.connection).sort()).toEqual(["createdAt", "id", "status", "tokenPrefix"]);
+    await service.createGmail(USER);
+    const revoked = (await service.list(USER)).find((v) => v.connection.status === "revoked")!;
+    expect(Object.keys(revoked.connection).sort()).toEqual(["createdAt", "id", "revokedAt", "status", "tokenPrefix"]);
+  });
+});
+
+describe("ConnectionService unknown connections and one write (T173, T174)", () => {
+  it("answers rotate and revoke of an unknown connection with NotFoundError (404)", async () => {
+    await expect(service.rotate(USER, "nope")).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.revoke(USER, "nope")).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("revokes the old connection and creates the new one in a single write (research R8, FR-019a)", async () => {
+    await service.createGmail(USER);
+    store.writeCalls = 0;
+    await service.createGmail(USER);
+    expect(store.writeCalls).toBe(1);
+    expect(store.connections.get("conn-1").status).toBe("revoked");
+    expect(store.connections.get("conn-2").status).toBe("pending");
   });
 });

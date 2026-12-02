@@ -4,6 +4,7 @@ import { NewAccount, parseCardList } from "@shared/schemas/account";
 import { BANKS, BANK_NAMES, CURRENCIES, type Account, type Bank, type Currency } from "@shared/types";
 import { useState, useTransition } from "react";
 import { createAccount, updateAccount } from "@/app/actions/accounts";
+import { accountFormValues, accountPayload, isLocked, readAccountForm, type AccountFormValues } from "@/app/lib/account-form";
 import { Button } from "@/app/ui/Button";
 import { Dialog } from "@/app/ui/Dialog";
 import { fieldAria, FormField, inputClass } from "@/app/ui/FormField";
@@ -22,20 +23,26 @@ const CARDS_HINT = "Last 4 digits of each card, separated by commas. Bank alert 
 
 export function AccountDialog({ open, onClose, account, onSaved }: AccountDialogProps) {
   const editing = Boolean(account);
-  const locked = (account?.transactionCount ?? 0) > 0;
+  const locked = isLocked(account);
   const toast = useToast();
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
-  const [bank, setBank] = useState<Bank>(account?.bank ?? "BAC");
-  const [currency, setCurrency] = useState<Currency>(account?.currency ?? "CRC");
+  // The callers key this dialog by account (accountDialogKey), so these start from the account
+  // being edited. `values` keeps what was typed, so a refused save shows it again (US1/AC2).
+  const [values, setValues] = useState<AccountFormValues>(() => accountFormValues(account));
+  const [bank, setBank] = useState<Bank>(values.bank);
+  const [currency, setCurrency] = useState<Currency>(values.currency);
 
   function submit(form: FormData) {
+    const typed = readAccountForm(form, bank, currency);
+    setValues(typed);
+    const sent = accountPayload(typed, account);
     const raw = {
-      name: String(form.get("name") ?? ""),
-      bank,
-      currency,
-      iban: String(form.get("iban") ?? ""),
-      cardLast4s: parseCardList(String(form.get("cards") ?? "")),
+      name: sent.name,
+      bank: sent.bank,
+      currency: sent.currency,
+      iban: sent.iban,
+      cardLast4s: parseCardList(sent.cards),
     };
     const parsed = NewAccount.safeParse(raw);
     if (!parsed.success) {
@@ -50,6 +57,12 @@ export function AccountDialog({ open, onClose, account, onSaved }: AccountDialog
         : await createAccount(parsed.data);
       if (result.ok) {
         setErrors({});
+        if (!editing) {
+          const fresh = accountFormValues(undefined);
+          setValues(fresh);
+          setBank(fresh.bank);
+          setCurrency(fresh.currency);
+        }
         toast(editing ? "Account updated" : "Account added", "positive");
         onSaved?.(result.data);
         onClose();
@@ -78,7 +91,7 @@ export function AccountDialog({ open, onClose, account, onSaved }: AccountDialog
     >
       <form id="account-form" action={submit} noValidate>
         <FormField id="name" label="Name" error={errors.name}>
-          <input {...fieldAria("name", undefined, errors.name)} name="name" defaultValue={account?.name} className={inputClass} placeholder="BAC colones" required />
+          <input {...fieldAria("name", undefined, errors.name)} name="name" defaultValue={values.name} className={inputClass} placeholder="BAC colones" required />
         </FormField>
         <FormField id="bank" label="Bank" error={errors.bank}>
           <select {...fieldAria("bank", undefined, errors.bank)} value={bank} onChange={(e) => setBank(e.target.value as Bank)} disabled={locked} className={inputClass}>
@@ -100,10 +113,10 @@ export function AccountDialog({ open, onClose, account, onSaved }: AccountDialog
         </FormField>
         {locked ? <p className="mb-4 -mt-2 text-xs text-text-secondary">The bank and currency can&apos;t change once the account has transactions.</p> : null}
         <FormField id="iban" label="IBAN" hint={IBAN_HINT} error={errors.iban}>
-          <input {...fieldAria("iban", IBAN_HINT, errors.iban)} name="iban" defaultValue={account?.iban} className={`${inputClass} font-mono`} placeholder="CR00 0102 0000 0123 4567 81" inputMode="text" />
+          <input {...fieldAria("iban", IBAN_HINT, errors.iban)} name="iban" defaultValue={values.iban} className={`${inputClass} font-mono`} placeholder="CR00 0102 0000 0123 4567 81" inputMode="text" />
         </FormField>
         <FormField id="cards" label="Cards" hint={CARDS_HINT} error={errors.cardLast4s}>
-          <input {...fieldAria("cards", CARDS_HINT, errors.cardLast4s)} name="cards" defaultValue={account?.cardLast4s.join(", ")} className={`${inputClass} font-mono`} placeholder="1111, 2222" inputMode="numeric" />
+          <input {...fieldAria("cards", CARDS_HINT, errors.cardLast4s)} name="cards" defaultValue={values.cards} className={`${inputClass} font-mono`} placeholder="1111, 2222" inputMode="numeric" />
         </FormField>
       </form>
     </Dialog>

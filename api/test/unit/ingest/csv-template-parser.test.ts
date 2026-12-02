@@ -50,7 +50,7 @@ describe("CsvTemplateParser — BAC sectioned", () => {
     expect(data.meta).toMatchObject({ currency: "USD", iban: "CR00010200001234567890", holderName: "ANA MARIA PRUEBA SOLANO" });
     expect(data.rows).toHaveLength(2);
     expect(data.rows[0].line).toBe(6);
-    expect(data.checksum).toEqual({ expectedOutMinor: 1549, expectedInMinor: 0 });
+    expect(data.checksum).toEqual({ expectedOutMinor: 1549, expectedInMinor: 0, expectedOutCount: 1, expectedInCount: 0 });
   });
 
   it("flags a row with neither a debit nor a credit as an error", () => {

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
+import { loaded } from "@/app/lib/load";
 import { api } from "@/app/lib/server-api";
 
 export interface GmailSetup {
@@ -24,7 +25,7 @@ export async function connectGmail(): Promise<ActionResult<GmailSetup>> {
 export async function listConnections(): Promise<ConnectionView[]> {
   const { client, token } = await api();
   const r = await client.get<ConnectionView[]>("/api/connections", token);
-  return r.ok ? r.data : [];
+  return loaded(r);
 }
 
 export async function rotateGmail(id: string): Promise<ActionResult<GmailSetup>> {

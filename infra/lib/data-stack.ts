@@ -19,12 +19,14 @@ export class DataStack extends Stack {
       sortKey: { name: 'reviewSK', type: AttributeType.STRING },
       projectionType: ProjectionType.ALL,
     });
-    this.ingestionTable = this.table('Ingestion');
+    // UNPARSED# entries carry `ttl` = receivedAt + 30 days (research R7, FR-025a).
+    this.ingestionTable = this.table('Ingestion', 'ttl');
   }
 
   /** On-demand, PITR, RETAIN, and no physical name (constitution, AWS constraints). */
-  protected table(id: string): Table {
+  protected table(id: string, timeToLiveAttribute?: string): Table {
     return new Table(this, id, {
+      timeToLiveAttribute,
       partitionKey: { name: 'PK', type: AttributeType.STRING },
       sortKey: { name: 'SK', type: AttributeType.STRING },
       billingMode: BillingMode.PAY_PER_REQUEST,

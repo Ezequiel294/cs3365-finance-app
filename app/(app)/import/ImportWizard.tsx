@@ -2,7 +2,9 @@
 
 import { BANK_NAMES, type Account, type ImportJob } from "@shared/types";
 import { useRef, useState } from "react";
-import { getImport, startImport } from "@/app/actions/imports";
+import { getImport, reportUploadFailed, startImport } from "@/app/actions/imports";
+import { AccountDialog } from "@/app/(app)/accounts/AccountDialog";
+import { pickerAccounts } from "@/app/lib/quick-add";
 import { Button, ButtonLink } from "@/app/ui/Button";
 import { DataTable } from "@/app/ui/DataTable";
 import { EmptyState } from "@/app/ui/EmptyState";
@@ -22,9 +24,14 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** The import wizard (class diagram 2d "Import a statement"). */
-export function ImportWizard({ accounts }: { accounts: Account[] }) {
+export function ImportWizard({ accounts: fromPage }: { accounts: Account[] }) {
   const [step, setStep] = useState(0);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  // An account added from here (Edge Cases: no account) joins the list at once, selected.
+  const [addedHere, setAddedHere] = useState<Account[]>([]);
+  const [addingAccount, setAddingAccount] = useState(false);
+  const accounts = pickerAccounts(fromPage, addedHere);
+  const [chosenId, setAccountId] = useState("");
+  const accountId = accounts.some((a) => a.id === chosenId) ? chosenId : (accounts[0]?.id ?? "");
   const [error, setError] = useState<string | undefined>();
   const [conflict, setConflict] = useState<string | undefined>();
   const [busy, setBusy] = useState<string | undefined>();
@@ -34,11 +41,23 @@ export function ImportWizard({ accounts }: { accounts: Account[] }) {
 
   if (accounts.length === 0) {
     return (
-      <EmptyState
-        title="Add an account first"
-        body="A statement imports into one of your accounts."
-        actions={<ButtonLink href="/accounts" variant="primary">Add an account</ButtonLink>}
-      />
+      <>
+        <EmptyState
+          title="Add an account first"
+          body="A statement imports into one of your accounts. Add it here, then choose the file."
+          actions={<Button variant="primary" onClick={() => setAddingAccount(true)}>Add an account</Button>}
+        />
+        <AccountDialog
+          open={addingAccount}
+          onClose={() => setAddingAccount(false)}
+          onSaved={(created) => {
+            setAddingAccount(false);
+            setAddedHere((list) => [...list, created]);
+            setAccountId(created.id);
+            setStep(0);
+          }}
+        />
+      </>
     );
   }
 
@@ -81,8 +100,10 @@ export function ImportWizard({ accounts }: { accounts: Account[] }) {
     const form = new FormData();
     for (const [k, v] of Object.entries(started.data.upload.fields)) form.append(k, v);
     form.append("file", new Blob([bytes]));
-    const res = await fetch(started.data.upload.url, { method: "POST", body: form });
-    if (!res.ok) {
+    const res = await fetch(started.data.upload.url, { method: "POST", body: form }).catch(() => undefined);
+    if (!res?.ok) {
+      // Free the file's claim, so choosing the same file again is not refused as already imported.
+      await reportUploadFailed(started.data.importId).catch(() => undefined);
       setBusy(undefined);
       setError("The file could not be uploaded. Try again.");
       return;

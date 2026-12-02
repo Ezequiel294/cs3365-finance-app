@@ -78,7 +78,7 @@ export class ApiStack extends Stack {
       TRANSACTIONS_TABLE: props.transactionsTable.tableName,
       INGESTION_TABLE: props.ingestionTable.tableName,
       RAW_BUCKET: this.rawBucket.bucketName,
-    }, 1024, 60);
+    }, 3008, 60);
     props.referenceTable.grantReadWriteData(this.importWorkerFn);
     props.transactionsTable.grantReadWriteData(this.importWorkerFn);
     props.ingestionTable.grantReadWriteData(this.importWorkerFn);

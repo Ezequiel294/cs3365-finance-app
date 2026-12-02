@@ -9,13 +9,7 @@ import { Button } from "@/app/ui/Button";
 import { Dialog } from "@/app/ui/Dialog";
 import { fieldAria, FormField, inputClass } from "@/app/ui/FormField";
 import { useToast } from "@/app/ui/Toast";
-
-/** Amount in minor units from typed major units: "5000" CRC → 500000, "12.34" USD → 1234. */
-function toMinor(value: string): number | null {
-  const n = Number(value.replace(/[^0-9.]/g, ""));
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.round(n * 100);
-}
+import { pickerAccounts, toMinor } from "@/app/lib/quick-add";
 
 /**
  * "Add transaction" in the app shell (01-S03). US2: money out, amount and date, the account
@@ -29,9 +23,12 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
   const [pending, start] = useTransition();
   const [errors, setErrors] = useState<Record<string, string>>({});
   const today = useMemo(() => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Costa_Rica" }).format(new Date()), []);
-  // Accounts added from here (FR-005a) join the picker at once, before the page revalidates.
-  const [accts, setAccts] = useState<Account[]>(accounts);
-  const [accountId, setAccountId] = useState<string>(accounts[0]?.id ?? "");
+  // The picker follows the accounts the layout passes in (an account added on the Accounts page
+  // appears without a reload); one added from here (FR-005a) joins at once, before revalidation.
+  const [addedHere, setAddedHere] = useState<Account[]>([]);
+  const accts = pickerAccounts(accounts, addedHere);
+  const [chosenId, setAccountId] = useState<string>("");
+  const accountId = accts.some((a) => a.id === chosenId) ? chosenId : (accts[0]?.id ?? "");
   // Kept so the entry survives adding the first account (FR-005a).
   const [draft, setDraft] = useState<{ amount: string; merchant: string; date: string }>({ amount: "", merchant: "", date: today });
   const [direction, setDirection] = useState<Direction>("out");
@@ -178,7 +175,7 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
         onClose={() => setAddingAccount(false)}
         onSaved={(created) => {
           setAddingAccount(false);
-          setAccts((list) => [...list, created]);
+          setAddedHere((list) => [...list, created]);
           setAccountId(created.id);
           setOpen(true);
         }}

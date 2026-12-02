@@ -1,7 +1,14 @@
 import type { ImportJob } from "@shared/types";
-import type { Connection } from "../services/connection-service";
+import type { Connection, ConnectionWrite } from "../services/connection-service";
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from "./dynamo-store";
 import { Keys } from "./keys";
+
+/** An `UPLOADING` claim older than the upload link (5 minutes) is stuck (data-model.md FileClaim). */
+export const STUCK_UPLOAD_MS = 5 * 60 * 1000;
+/** A `PROCESSING` claim older than this is stuck: `ImportWorkerFn` stops at 60 s. */
+export const STUCK_PROCESSING_MS = 2 * 60 * 1000;
+/** A `processing` message claim older than this is stuck: `ApiFn` stops at 15 s (data-model.md MessageClaim). */
+export const STUCK_MESSAGE_MS = 60 * 1000;
 
 /** The `Ingestion` table (data-model.md). Stories add the keys they use. */
 export class IngestionRepository {
@@ -12,15 +19,28 @@ export class IngestionRepository {
   }
 
   /**
-   * Claims a file for an import. `attribute_not_exists(PK) OR status = FAILED`, so a file whose
-   * last import failed can be imported again; a done file returns its import id (FR-017).
+   * Claims a file for an import. A new file, one whose last import FAILED, or one whose claim is
+   * stuck (UPLOADING over 5 minutes, PROCESSING over 2, or not DONE and without a time) can be
+   * imported again; a done or running file returns its import id (FR-017, data-model.md).
    */
-  async claimFile(userId: string, sha256: string, importId: string): Promise<{ ok: true } | { ok: false; importId: string }> {
+  async claimFile(userId: string, sha256: string, importId: string, now: Date = new Date()): Promise<{ ok: true } | { ok: false; importId: string }> {
     try {
       await this.store.put(
         this.table,
-        { PK: this.pk(userId), SK: Keys.file(sha256), importId, status: "UPLOADING" },
-        { expression: "attribute_not_exists(SK) OR #status = :failed", names: { "#status": "status" }, values: { ":failed": "FAILED" } },
+        { PK: this.pk(userId), SK: Keys.file(sha256), importId, status: "UPLOADING", updatedAt: now.toISOString() },
+        {
+          expression:
+            "attribute_not_exists(SK) OR #status = :failed OR (#status = :uploading AND #at < :uploadCutoff) OR (#status = :processing AND #at < :processingCutoff) OR (#status <> :done AND attribute_not_exists(#at))",
+          names: { "#status": "status", "#at": "updatedAt" },
+          values: {
+            ":failed": "FAILED",
+            ":uploading": "UPLOADING",
+            ":processing": "PROCESSING",
+            ":done": "DONE",
+            ":uploadCutoff": new Date(now.getTime() - STUCK_UPLOAD_MS).toISOString(),
+            ":processingCutoff": new Date(now.getTime() - STUCK_PROCESSING_MS).toISOString(),
+          },
+        },
       );
       return { ok: true };
     } catch (e) {
@@ -30,8 +50,8 @@ export class IngestionRepository {
     }
   }
 
-  async setFileStatus(userId: string, sha256: string, status: string): Promise<void> {
-    await this.store.update(this.table, { PK: this.pk(userId), SK: Keys.file(sha256) }, "SET #status = :s", { names: { "#status": "status" }, values: { ":s": status } });
+  async setFileStatus(userId: string, sha256: string, status: string, at: string = new Date().toISOString()): Promise<void> {
+    await this.store.update(this.table, { PK: this.pk(userId), SK: Keys.file(sha256) }, "SET #status = :s, updatedAt = :at", { names: { "#status": "status" }, values: { ":s": status, ":at": at } });
   }
 
   async putImport(userId: string, job: ImportJob): Promise<void> {
@@ -56,18 +76,34 @@ export class IngestionRepository {
       },
     };
   }
-  /** Message claim: the permanent record an email was processed, no TTL (data-model.md). */
-  async claimMessage(userId: string, messageId: string): Promise<boolean> {
+  /**
+   * Message claim: the permanent record an email was processed, no TTL (data-model.md). A claim
+   * still `processing` after a minute belongs to a request that has ended, so it is taken back.
+   */
+  async claimMessage(userId: string, messageId: string, now: Date = new Date()): Promise<boolean> {
     try {
       await this.store.put(
         this.table,
-        { PK: this.pk(userId), SK: Keys.message(messageId), status: "processing" },
-        { expression: "attribute_not_exists(SK)" },
+        { PK: this.pk(userId), SK: Keys.message(messageId), status: "processing", claimedAt: now.toISOString() },
+        {
+          expression: "attribute_not_exists(SK) OR (#status = :processing AND (attribute_not_exists(claimedAt) OR claimedAt < :cutoff))",
+          names: { "#status": "status" },
+          values: { ":processing": "processing", ":cutoff": new Date(now.getTime() - STUCK_MESSAGE_MS).toISOString() },
+        },
       );
       return true;
     } catch (e) {
       if (isConditionFailure(e)) return false;
       throw e;
+    }
+  }
+
+  /** Deletes a claim still `processing` after processing threw, so the resend is processed (FR-021). */
+  async releaseMessage(userId: string, messageId: string): Promise<void> {
+    try {
+      await this.store.delete(this.table, { PK: this.pk(userId), SK: Keys.message(messageId) }, { expression: "#status = :processing", names: { "#status": "status" }, values: { ":processing": "processing" } });
+    } catch (e) {
+      if (!isConditionFailure(e)) throw e;
     }
   }
 
@@ -86,7 +122,7 @@ export class IngestionRepository {
   }
 
   async deleteUnparsed(userId: string, entry: { messageId: string; receivedAt: string }): Promise<void> {
-    await this.store.update(this.table, { PK: this.pk(userId), SK: Keys.unparsed(entry.receivedAt, entry.messageId) }, "REMOVE reason", {});
+    await this.store.delete(this.table, { PK: this.pk(userId), SK: Keys.unparsed(entry.receivedAt, entry.messageId) });
   }
 
   /** Unparsed entries newer than 30 days (research R7). */
@@ -97,8 +133,9 @@ export class IngestionRepository {
     });
     const cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
     return items
-      .map((i) => strip<{ messageId: string; reason: string; receivedAt: string }>(i)!)
-      .filter((e) => new Date(e.receivedAt).getTime() >= cutoff);
+      .map((i) => strip<{ messageId: string; reason?: string; receivedAt: string }>(i)!)
+      // An entry without a reason is what an earlier retry left behind (it removed only the reason).
+      .filter((e): e is { messageId: string; reason: string; receivedAt: string } => Boolean(e.reason) && new Date(e.receivedAt).getTime() >= cutoff);
   }
 
   async getToken(hash: string): Promise<{ userId: string; connectionId: string } | undefined> {
@@ -117,12 +154,21 @@ export class IngestionRepository {
   async writeConnection(connection: Connection, putToken?: { hash: string; userId: string; connectionId: string }, deleteTokenHash?: string): Promise<void> {
     const userId = putToken?.userId ?? (connection as { userId?: string }).userId;
     if (!userId) throw new Error("writeConnection needs a userId");
+    await this.store.transactWrite(this.connectionItems(userId, { connection, putToken, deleteTokenHash }));
+  }
+
+  /** Several connections and their tokens in one TransactWriteItems (createGmail, research R8). */
+  async writeConnections(userId: string, writes: ConnectionWrite[]): Promise<void> {
+    await this.store.transactWrite(writes.flatMap((w) => this.connectionItems(userId, w)));
+  }
+
+  private connectionItems(userId: string, { connection, putToken, deleteTokenHash }: ConnectionWrite): TransactItem[] {
     const items: TransactItem[] = [
-      { Put: { TableName: this.table, Item: { PK: this.pk(userId), SK: Keys.connection(connection.id), userId, ...connection } } },
+      { Put: { TableName: this.table, Item: { PK: this.pk(userId), SK: Keys.connection(connection.id), ...connection, userId } } },
     ];
     if (deleteTokenHash) items.push({ Delete: { TableName: this.table, Key: { PK: Keys.token(deleteTokenHash), SK: "TOKEN" } } });
     if (putToken) items.push({ Put: { TableName: this.table, Item: { PK: Keys.token(putToken.hash), SK: "TOKEN", userId: putToken.userId, connectionId: putToken.connectionId } } });
-    await this.store.transactWrite(items);
+    return items;
   }
 
   async touchConnection(userId: string, connectionId: string, at: string): Promise<void> {

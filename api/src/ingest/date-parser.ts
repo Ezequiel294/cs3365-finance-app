@@ -3,6 +3,15 @@ const MONTHS: Record<string, number> = {
   ago: 8, aug: 8, set: 9, sep: 9, oct: 10, nov: 11, dic: 12, dec: 12,
 };
 
+/** Whether a yyyy-mm-dd string is a date that exists (no 31 February, no month 13). */
+export function isCalendarDate(iso: string): boolean {
+  const m = iso.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const date = new Date(Date.UTC(y, mo - 1, d));
+  return date.getUTCFullYear() === y && date.getUTCMonth() === mo - 1 && date.getUTCDate() === d;
+}
+
 /** Date and time helpers (bank-formats.md §1). */
 export const DateParser = {
   /** dd/mm/yyyy → yyyy-mm-dd. */
@@ -10,7 +19,9 @@ export const DateParser = {
     const m = text.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
     if (!m) throw new Error(`Unreadable date: ${text}`);
     const [, d, mo, y] = m;
-    return `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    const iso = `${y}-${mo.padStart(2, "0")}-${d.padStart(2, "0")}`;
+    if (!isCalendarDate(iso)) throw new Error(`Unreadable date: ${text}`);
+    return iso;
   },
 
   /** Three-letter month, Spanish or English, any case → 1–12. */

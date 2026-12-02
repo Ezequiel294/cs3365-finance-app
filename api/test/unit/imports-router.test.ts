@@ -53,3 +53,27 @@ describe("Statement import routes (contracts/api.md)", () => {
     expect(status).toBe(404);
   });
 });
+
+describe("POST /api/imports/{id}/upload-failed (T150)", () => {
+  it("returns 200 with the FAILED job", async () => {
+    const service = { markUploadFailed: async (_u: string, id: string) => ({ id, status: "FAILED", failureReason: "The file could not be uploaded. Try again." }) };
+    const { status, body } = await call(service, { method: "POST", path: "/api/imports/imp-1/upload-failed" });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: "imp-1", status: "FAILED" });
+  });
+
+  it("returns 409 when the job is no longer waiting for its file", async () => {
+    const service = { markUploadFailed: async () => { throw new ConflictError("This import is no longer waiting for its file."); } };
+    const { status } = await call(service, { method: "POST", path: "/api/imports/imp-1/upload-failed" });
+    expect(status).toBe(409);
+  });
+});
+
+describe("POST /api/imports passes the file name (T168)", () => {
+  it("hands fileName to the service", async () => {
+    let seen: unknown[] = [];
+    const service = { createImport: async (...args: unknown[]) => { seen = args; return { importId: "imp-1", upload: { url: "u", fields: {} } }; } };
+    await call(service, { method: "POST", path: "/api/imports", body: { accountId: "acc-1", fileName: "bn.csv", sha256: "a".repeat(64), size: 1000 } });
+    expect(seen[4]).toBe("bn.csv");
+  });
+});

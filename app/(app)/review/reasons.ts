@@ -1,6 +1,6 @@
 /** Turns an unparsed reason code into words (data-model.md reasons table). */
-export function reasonText(reason: string): string {
-  const [code, arg] = reason.split(":");
+export function reasonText(reason: string | undefined): string {
+  const [code, arg] = (reason ?? "").split(":");
   switch (code) {
     case "UNKNOWN_CARD":
       return `Card ending ${arg} isn't linked to an account. Add the card to an account, then try again.`;

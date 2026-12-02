@@ -22,15 +22,17 @@ function setup(withCard1111 = true) {
   const messages = new Map<string, any>();
   const unparsed = new Map<string, any>();
   (ingestion as any).claimMessage = async (u: string, id: string) => { if (messages.has(id)) return false; messages.set(id, { status: "processing", receivedAt: "2026-11-10T18:18:49.000Z" }); return true; };
+  (ingestion as any).releaseMessage = async (u: string, id: string) => { if (messages.get(id)?.status === "processing") messages.delete(id); };
   (ingestion as any).getMessage = async (u: string, id: string) => messages.get(id);
   (ingestion as any).updateMessage = async (u: string, m: any) => messages.set(m.messageId, m);
   (ingestion as any).putUnparsed = async (u: string, e: any) => unparsed.set(e.messageId, e);
   (ingestion as any).deleteUnparsed = async (u: string, e: any) => unparsed.delete(e.messageId);
   const dkim = { verify: async () => true };
-  const store = { async transactWrite(items: unknown[]) { txns.apply(items); ref.apply(items); } };
+  const failures = { next: 0 };
+  const store = { async transactWrite(items: unknown[]) { if (failures.next > 0) { failures.next -= 1; throw new Error("ServiceUnavailable"); } txns.apply(items); ref.apply(items); } };
   const txnService = new TransactionService({ reference: ref, transactions: txns, store, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: (() => { let n = 0; return () => `t-${++n}`; })() });
   const pipeline = new IngestPipeline({ ingestion, reference: ref, raw, transactions: txnService, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, dkim, senders: () => ["notificacionbac@baccredomatic.cr", "bncontacto@bncr.fi.cr"] });
-  return { ref, txns, ingestion, raw, pipeline, messages, unparsed };
+  return { ref, txns, ingestion, raw, pipeline, messages, unparsed, failures };
 }
 
 function eml(file: string) {
@@ -74,5 +76,30 @@ describe("IngestPipeline.processEmail (01-S08)", () => {
     expect(result.status).toBe("unparsed");
     expect(result.reason).toBe("UNKNOWN_CARD:1111");
     expect(noCard.unparsed.has("msg-bac")).toBe(true);
+  });
+});
+
+describe("IngestPipeline.processEmail — a failure does not lose the alert (T154, FR-021, US6/AC10)", () => {
+  it("releases the claim when processing throws, so the script's resend is recorded and not a duplicate", async () => {
+    const ctx = setup();
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    const meta = { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" };
+    ctx.failures.next = 1;
+    await expect(ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", meta)).rejects.toThrow();
+    expect(ctx.messages.has("msg-bac")).toBe(false);
+    const again = await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", meta);
+    expect(again.status).toBe("imported");
+    expect(ctx.txns.items.get(USER)!.size).toBe(1);
+  });
+});
+
+describe("IngestPipeline.processEmail transaction id (T172, contracts/gmail-ingest.md, data-model.md MessageClaim)", () => {
+  it("returns the saved transaction's id and keeps it on the MSG# claim", async () => {
+    const ctx = setup();
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    const result = await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    const [saved] = [...ctx.txns.items.get(USER)!.values()];
+    expect(result).toMatchObject({ status: "imported", transactionId: saved.id });
+    expect(ctx.messages.get("msg-bac")).toMatchObject({ status: "imported", transactionId: saved.id });
   });
 });

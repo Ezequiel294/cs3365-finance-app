@@ -1,5 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
+  DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
   PutCommand,
@@ -107,6 +108,18 @@ export class DynamoStore {
     };
     const out = await this.client.send(new UpdateCommand(input));
     return out.Attributes;
+  }
+
+  async delete(table: string, key: Key, condition?: Condition): Promise<void> {
+    await this.client.send(
+      new DeleteCommand({
+        TableName: table,
+        Key: key,
+        ConditionExpression: condition?.expression,
+        ExpressionAttributeNames: condition?.names,
+        ExpressionAttributeValues: condition?.values,
+      }),
+    );
   }
 
   async transactWrite(items: TransactItem[]): Promise<void> {

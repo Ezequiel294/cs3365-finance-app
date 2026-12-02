@@ -46,7 +46,7 @@ checked on the deployed app ([quickstart.md](quickstart.md)).
 **Project Type**: Web application: Next.js front end, serverless API, CDK infrastructure.
 
 **Performance Goals**: Manual save confirmed within 1 s (SC-002); 5,000-row statement imported
-within 10 s of upload (SC-004, research R10); an alert recorded within 15 minutes of reaching
+within 15 s of upload (SC-004, research R10); an alert recorded within 15 minutes of reaching
 the mailbox (SC-006).
 
 **Constraints**: Only the AWS services and naming rules of `docs/aws-environment.md`; no Docker;

@@ -71,6 +71,11 @@ export interface ChecksumResult {
   expectedInMinor: number;
   actualOutMinor: number;
   actualInMinor: number;
+  /** BAC only: the Total line's counts and the imported rows' counts (data-model.md). */
+  expectedOutCount?: number;
+  expectedInCount?: number;
+  actualOutCount?: number;
+  actualInCount?: number;
   ok: boolean;
 }
 
@@ -97,4 +102,6 @@ export interface ImportJob {
   skipped: number;
   checksum?: ChecksumResult;
   rowErrors: ImportRowError[];
+  /** Time of the last status change (data-model.md). */
+  updatedAt?: string;
 }

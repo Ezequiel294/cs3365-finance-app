@@ -1,7 +1,7 @@
 "use server";
 
 import type { BudgetChanges, NewBudget } from "@shared/schemas/budget";
-import type { Budget, BudgetOverview } from "@shared/types";
+import type { Budget, BudgetOverview, BurndownSeries } from "@shared/types";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
 import type { ApiResult } from "@/app/lib/api-client";
@@ -31,4 +31,10 @@ export async function updateBudget(id: string, changes: BudgetChanges): Promise<
   const r = await client.patch<Budget>(`/api/budgets/${encodeURIComponent(id)}`, changes, token);
   if (r.ok) revalidatePath("/budgets");
   return toResult(r);
+}
+
+/** The details chart of one budget (03-S11, research R7). */
+export async function getBurndown(id: string): Promise<BurndownSeries> {
+  const { client, token } = await api();
+  return loaded(await client.get<BurndownSeries>(`/api/analytics/budgets/${encodeURIComponent(id)}?view=burndown`, token));
 }

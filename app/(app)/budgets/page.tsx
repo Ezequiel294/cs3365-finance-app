@@ -8,6 +8,7 @@ import { PageHeader } from "@/app/ui/PageHeader";
 import Link from "next/link";
 import { BudgetCard } from "./BudgetCard";
 import { BudgetDialog } from "./BudgetDialog";
+import { BurndownSection } from "./BurndownSection";
 
 const EMPTY = "A budget is a limit for a category, a tag, or both. For example, $300 a month for everything tagged University.";
 
@@ -18,6 +19,8 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/budgets"
   const editId = typeof params.edit === "string" ? params.edit : undefined;
   const editing = editId ? overview.budgets.find((p) => p.budget.id === editId)?.budget : undefined;
   const creating = params.new === "1";
+  const openId = typeof params.open === "string" ? params.open : undefined;
+  const opened = openId ? overview.budgets.find((p) => p.budget.id === openId) : undefined;
   const newButton = (
     <Link href="/budgets?new=1" className={buttonClass("primary")}>
       New budget
@@ -38,6 +41,7 @@ export default async function BudgetsPage({ searchParams }: PageProps<"/budgets"
           ))}
         </ul>
       )}
+      {opened ? <BurndownSection progress={opened} /> : null}
       {creating ? <BudgetDialog key="new" catalog={catalog} preselected={preselectedCurrency(accounts)} /> : null}
       {editing ? <BudgetDialog key={`${editing.id}-${editing.version}`} budget={editing} catalog={catalog} /> : null}
     </>

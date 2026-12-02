@@ -1,15 +1,13 @@
 import type { BudgetProgress, Catalog } from "@shared/types";
 import Link from "next/link";
-import { budgetFigures } from "@/app/lib/budget-labels";
+import { budgetFigures, paceSentence, periodLine } from "@/app/lib/budget-labels";
 import { Badge } from "@/app/ui/Badge";
 import { buttonClass } from "@/app/ui/Button";
-
-const PERIOD_LABEL = { MONTHLY: "Monthly" } as const;
+import { Meter } from "@/app/ui/Meter";
 
 /** One budget on the Budgets page (class diagram 2d): name, filters, period, figures, Edit. */
 export function BudgetCard({ progress, catalog }: { progress: BudgetProgress; catalog: Catalog }) {
   const b = progress.budget;
-  const over = progress.overByMinor > 0;
   const categories = b.categoryIds.map((id) => catalog.categories.find((c) => c.id === id)?.name ?? id);
   const tags = b.tagIds.map((id) => catalog.tags.find((t) => t.id === id)?.name ?? id);
   return (
@@ -39,11 +37,12 @@ export function BudgetCard({ progress, catalog }: { progress: BudgetProgress; ca
           </li>
         ))}
       </ul>
-      <p className="text-sm text-text-secondary">{PERIOD_LABEL[b.period]}</p>
-      <p className={`text-sm font-medium ${over ? "text-negative" : "text-text"}`}>
-        {over ? <span aria-hidden="true">▲ </span> : null}
-        {budgetFigures(progress)}
-      </p>
+      <p className="text-sm text-text-secondary">{periodLine(progress)}</p>
+      <Meter label={`${b.name} used`} valueMinor={progress.spentMinor} limitMinor={progress.limitMinor} markerMinor={progress.expectedMinor} figures={budgetFigures(progress)} />
+      <p className="text-sm text-text-secondary">{paceSentence(progress)}</p>
+      <Link href={`/budgets?open=${encodeURIComponent(b.id)}`} className={buttonClass("link", "self-start")} aria-label={`Details of ${b.name}`}>
+        Details
+      </Link>
     </article>
   );
 }

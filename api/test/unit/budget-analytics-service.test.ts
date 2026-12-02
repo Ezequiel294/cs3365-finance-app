@@ -161,3 +161,58 @@ describe("SC-002 invariant: every budget's spent equals the sum of its matching 
     await check("budget edit");
   });
 });
+
+describe("BudgetAnalyticsService.progress figures (03-S11; research R6)", () => {
+  const one = async (limitMinor: number, spent: number[], today = "2026-12-15", currency: "CRC" | "USD" = "CRC") => {
+    ref.budgets.clear();
+    aggs.slices.clear();
+    ref.seedBudgets(USER, budget({ id: "x", limitMinor, currency }));
+    spent.forEach((s, i) => aggs.seedSlice(USER, { ...slice(`2026-11-${String(i + 1).padStart(2, "0")}`.replace("2026-11", today.slice(0, 7)), s), currency }));
+    return (await analytics.progress(USER, today)).budgets[0];
+  };
+
+  it("reads ₡68,000 of ₡45,000 as 151% and ₡23,000 over (S2.2)", async () => {
+    expect(await one(4500000, [6800000])).toMatchObject({ percent: 151, overByMinor: 2300000, remainingMinor: -2300000 });
+  });
+
+  it("rounds the percentage half away from zero, with no bound either way", async () => {
+    expect((await one(200, [1])).percent).toBe(1); // 0.5% → 1
+    expect((await one(200, [-1])).percent).toBe(-1); // -0.5% → -1
+    expect((await one(1000, [-300])).percent).toBe(-30); // refunds exceed purchases
+    expect((await one(100, [1000])).percent).toBe(1000);
+  });
+
+  it("reads 0% with nothing spent and 100% at the limit with nothing left (S2.6)", async () => {
+    expect(await one(30000, [])).toMatchObject({ percent: 0, spentMinor: 0, remainingMinor: 30000 });
+    expect(await one(30000, [30000])).toMatchObject({ percent: 100, remainingMinor: 0, overByMinor: 0 });
+  });
+
+  it("gives the period, days left, and expectedMinor = round(limit × elapsed ÷ days)", async () => {
+    expect(await one(31000, [], "2026-12-10")).toMatchObject({ periodStart: "2026-12-01", periodEnd: "2026-12-31", daysLeft: 21, expectedMinor: 10000 });
+    expect((await one(1000, [], "2026-12-01")).expectedMinor).toBe(32); // 1000 × 1 ÷ 31 = 32.26
+  });
+
+  it("is on pace within 5% of the limit, else ahead or under: $300 on day 15 of 30 (S2.4, FR-015)", async () => {
+    const at = (s: number) => one(30000, [s], "2026-11-15", "USD");
+    expect(await at(15000)).toMatchObject({ expectedMinor: 15000, pace: "on", paceByMinor: 0 });
+    expect(await at(16000)).toMatchObject({ pace: "on", paceByMinor: 1000 });
+    expect(await at(16500)).toMatchObject({ pace: "on", paceByMinor: 1500 });
+    expect(await at(17000)).toMatchObject({ pace: "ahead", paceByMinor: 2000 });
+    expect(await at(13000)).toMatchObject({ pace: "under", paceByMinor: 2000 });
+  });
+
+  it("orders budgets by percent, highest first", async () => {
+    ref.seedBudgets(USER, budget({ id: "a", name: "A", tagIds: ["a"], limitMinor: 1000 }), budget({ id: "b", name: "B", tagIds: ["b"], limitMinor: 1000 }), budget({ id: "c", name: "C", tagIds: ["c"], limitMinor: 1000 }));
+    aggs.seedSlice(USER, slice("2026-12-02", 500, { tagIds: ["a"] }));
+    aggs.seedSlice(USER, slice("2026-12-02", 1500, { tagIds: ["b"] }));
+    aggs.seedSlice(USER, slice("2026-12-02", 900, { tagIds: ["c"] }));
+    expect((await analytics.progress(USER, "2026-12-02")).budgets.map((p) => [p.budget.id, p.percent])).toEqual([["b", 150], ["c", 90], ["a", 50]]);
+  });
+
+  it("uses a new limit set partway through the period at the next read (spec Edge Cases)", async () => {
+    await one(30000, [15000], "2026-11-15", "USD");
+    const b = (await ref.getBudget(USER, "x"))!;
+    await ref.updateBudget(USER, { ...b, limitMinor: 20000, version: 2 }, 1);
+    expect((await analytics.progress(USER, "2026-11-15")).budgets[0]).toMatchObject({ limitMinor: 20000, percent: 75, remainingMinor: 5000, overByMinor: 0, expectedMinor: 10000 });
+  });
+});

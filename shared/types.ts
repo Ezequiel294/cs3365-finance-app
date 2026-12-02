@@ -173,10 +173,34 @@ export interface Budget {
 /** One budget's figures for its current period (003 research R6), derived at each read. */
 export interface BudgetProgress {
   budget: Budget;
+  periodStart: string;
+  periodEnd: string;
+  daysLeft: number;
   spentMinor: number;
   limitMinor: number;
   remainingMinor: number;
   overByMinor: number;
+  /** round(spent × 100 ÷ limit), half away from zero, no bound either way. */
+  percent: number;
+  /** The even-pace amount for today: round(limit × elapsed days ÷ days in period). */
+  expectedMinor: number;
+  pace: Pace;
+  /** |spent − expected|. */
+  paceByMinor: number;
+}
+
+/** Spending against an even pace (003 data-model.md "Enumerations"); derived, never stored. */
+export type Pace = 'on' | 'ahead' | 'under';
+
+/** The details chart of one budget (003 research R7). */
+export interface BurndownSeries {
+  /** Every date of the period. */
+  dates: string[];
+  /** One value per date up to today. */
+  cumulativeSpentMinor: number[];
+  /** limit × day ÷ days in period, one per date. */
+  paceMinor: number[];
+  limitMinor: number;
 }
 
 /** What the Budgets page reads: every budget's progress and the header counts. */

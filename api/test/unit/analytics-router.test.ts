@@ -39,3 +39,18 @@ describe("GET /api/analytics/budgets (contracts/api.md 'Progress')", () => {
     expect(status).toBe(401);
   });
 });
+
+describe("GET /api/analytics/budgets/{id}?view=burndown (contracts/api.md 'Progress')", () => {
+  it("200 BurndownSeries, 404 for a missing budget, 400 without view=burndown", async () => {
+    const ref = new FakeReference();
+    const aggs = new FakeAggregates();
+    ref.seedBudgets("user-1", budget({ id: "uni", tagIds: ["uni"] }));
+    aggs.seedSlice("user-1", { localDate: "2026-12-01", currency: "CRC", tagIds: ["uni"], tagsetKey: tagsetKey(["uni"]), spentMinor: 1400000, count: 1 });
+    const ok = await call({ path: "/api/analytics/budgets/uni", query: { view: "burndown" } }, ref, aggs);
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ limitMinor: 10000000, cumulativeSpentMinor: [1400000] });
+    expect(ok.body.dates).toHaveLength(31);
+    expect((await call({ path: "/api/analytics/budgets/nope", query: { view: "burndown" } }, ref, aggs)).status).toBe(404);
+    expect((await call({ path: "/api/analytics/budgets/uni" }, ref, aggs)).status).toBe(400);
+  });
+});

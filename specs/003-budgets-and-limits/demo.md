@@ -92,3 +92,38 @@ Verified on the deployed API (`~/tmp/p003/verify-us1.mjs`, `ApiFn` invoked with
 Needs a person (Cognito sign-in): the Budgets page in a browser (cards, the "New budget"
 dialog with the currency preselected, the empty state, the Budgets link after Review), and
 SC-005, the time from opening the form to seeing the card (under 1 minute).
+
+## Phase 4: US2 (03-S11) See what proportion of each budget I have used
+
+What it shows: every budget states its percentage, past 100% when over, with the amount left
+or over, the days left, an even-pace tick and sentence, and a day-by-day details chart.
+
+Tests (written first and confirmed failing: 20 tests in 5 files, `daysLeft`, `elapsedDays`,
+`burndown`, the burn-down route, and the new labels did not exist): `periods.test.ts`
+(`daysLeft` and `elapsedDays` on the first, a middle, and the last day),
+`budget-analytics-service.test.ts` (151% and ₡23,000 over; half away from zero both ways;
+below zero; 0% and 100%; `expectedMinor`; US2 scenario 4's $300 budget on day 15 reading on
+pace at $160 and $165 and $20 ahead at $170; order by percent; a new limit at the next read),
+`budget-analytics-service.burndown.test.ts`, `analytics-router.test.ts` (burn-down 200, 404,
+400 without `view=burndown`), and `budget-labels.test.ts` (figures with the percentage, pace
+sentences, "Monthly · {n} days left", the chart title). `npx vitest run`: 82 files, 533 tests,
+all pass. `npm run typecheck` clean.
+
+Deploy: `~/tmp/p003/deploy.sh us2`; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`, Data unchanged.
+
+Verified on the deployed API (`~/tmp/p003/verify-us2.mjs`, user `synthetic-p3-003c`), 7 of 7:
+
+| Scenario | Request | Result |
+|---|---|---|
+| S2.2 | ₡68,000 of eating out, budget "Eating out" ₡45,000 monthly | `percent` 151, `overByMinor` ₡23,000, listed first ✅ |
+| S2.6 | A budget with nothing spent | 0%, ₡45,000 left ✅ |
+| S2.3 | Period of the card on 2 December | 1 to 31 December, 29 days left, `expectedMinor` ₡2,903 ✅ |
+| S2.4 | Pace of "Eating out" | `ahead` by `spent − expected` ✅ |
+| S2.5 | `GET /api/analytics/budgets/{id}?view=burndown` | 31 dates, 2 cumulative values (1 and 2 December), the last equal to the card's ₡68,000; pace ends at the limit; `ApiFn` 19 ms ✅ |
+| — | Burn-down of a missing budget | `404` ✅ |
+| Edge case | Limit raised to ₡100,000 | 68%, ₡32,000 left, not over ✅ |
+
+Needs a person (Cognito sign-in): the card's `Meter` (fill, critical fill and ▲ over the
+limit, the even-pace tick), the pace sentence, and "Details" opening the chart with its
+three labelled lines and "Show as table".

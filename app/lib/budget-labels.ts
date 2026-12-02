@@ -6,11 +6,30 @@ export function budgetAmount(minor: number, currency: Currency): string {
   return formatMoney(minor, currency, { dropZeroCents: true });
 }
 
-/** "{spent} of {limit} · {remaining} left", or "… · {overBy} over" (class diagram 2d). */
+/** "{spent} of {limit} · {percent}% · {remaining} left", or "… · {overBy} over" (class diagram 2d). */
 export function budgetFigures(p: BudgetProgress): string {
   const c = p.budget.currency;
   const tail = p.overByMinor > 0 ? `${budgetAmount(p.overByMinor, c)} over` : `${budgetAmount(p.remainingMinor, c)} left`;
-  return `${budgetAmount(p.spentMinor, c)} of ${budgetAmount(p.limitMinor, c)} · ${tail}`;
+  return `${budgetAmount(p.spentMinor, c)} of ${budgetAmount(p.limitMinor, c)} · ${p.percent}% · ${tail}`;
+}
+
+/** The pace sentence under the meter (Clarification 3, FR-015). */
+export function paceSentence(p: BudgetProgress): string {
+  if (p.pace === "on") return "On pace";
+  return `${budgetAmount(p.paceByMinor, p.budget.currency)} ${p.pace === "ahead" ? "ahead of" : "under"} an even pace`;
+}
+
+const PERIOD_NAMES = { MONTHLY: "Monthly" } as const;
+
+/** "Monthly · {n} days left" (class diagram 2d). */
+export function periodLine(p: BudgetProgress): string {
+  const left = p.daysLeft === 0 ? "last day" : p.daysLeft === 1 ? "1 day left" : `${p.daysLeft} days left`;
+  return `${PERIOD_NAMES[p.budget.period]} · ${left}`;
+}
+
+/** The details chart's title. */
+export function burndownTitle(name: string): string {
+  return `${name}: spending against an even pace`;
 }
 
 /** The Budgets header subtitle. */

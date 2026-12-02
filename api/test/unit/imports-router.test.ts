@@ -53,3 +53,18 @@ describe("Statement import routes (contracts/api.md)", () => {
     expect(status).toBe(404);
   });
 });
+
+describe("POST /api/imports/{id}/upload-failed (T150)", () => {
+  it("returns 200 with the FAILED job", async () => {
+    const service = { markUploadFailed: async (_u: string, id: string) => ({ id, status: "FAILED", failureReason: "The file could not be uploaded. Try again." }) };
+    const { status, body } = await call(service, { method: "POST", path: "/api/imports/imp-1/upload-failed" });
+    expect(status).toBe(200);
+    expect(body).toMatchObject({ id: "imp-1", status: "FAILED" });
+  });
+
+  it("returns 409 when the job is no longer waiting for its file", async () => {
+    const service = { markUploadFailed: async () => { throw new ConflictError("This import is no longer waiting for its file."); } };
+    const { status } = await call(service, { method: "POST", path: "/api/imports/imp-1/upload-failed" });
+    expect(status).toBe(409);
+  });
+});

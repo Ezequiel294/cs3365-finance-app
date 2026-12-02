@@ -75,6 +75,7 @@ export class ServiceFactory {
       ingestion: this.ingestionRepository(),
       reference: this.referenceRepository(),
       raw: this.rawObjectStore(),
+      clock: this.clock,
     }));
   }
 

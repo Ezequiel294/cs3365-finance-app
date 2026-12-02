@@ -8,6 +8,7 @@ import { DataTable } from "@/app/ui/DataTable";
 import { EmptyState } from "@/app/ui/EmptyState";
 import { PageHeader } from "@/app/ui/PageHeader";
 import { Section } from "@/app/ui/Section";
+import { accountDialogKey } from "@/app/lib/account-form";
 import { AccountDialog } from "./AccountDialog";
 import { groupIban, maskedCard } from "./formatting";
 
@@ -50,8 +51,9 @@ export function AccountsClient({ accounts }: { accounts: Account[] }) {
           />
         </Section>
       )}
-      <AccountDialog open={adding} onClose={() => setAdding(false)} />
-      <AccountDialog open={Boolean(editing)} account={editing} onClose={() => setEditing(undefined)} />
+      <AccountDialog key={accountDialogKey(undefined)} open={adding} onClose={() => setAdding(false)} />
+      {/* Keyed by account, so editing a BN or USD account starts from its own bank and currency. */}
+      {editing ? <AccountDialog key={accountDialogKey(editing)} open account={editing} onClose={() => setEditing(undefined)} /> : null}
       <p className="mt-4 text-xs text-text-secondary">
         Bank alert emails name a card, so the cards here are how an alert finds its account.{" "}
         <ButtonLink href="/import" variant="link">

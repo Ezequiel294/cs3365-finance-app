@@ -192,15 +192,15 @@ export class TransactionService {
       this.txns.deleteItem(userId, { ...txn, version }),
       this.ref.accountCountItem(userId, txn.accountId, -1),
     ];
-    if (txn.possibleDuplicateOf) {
-      const partner = await this.txns.get(userId, txn.possibleDuplicateOf);
-      if (partner && partner.possibleDuplicateOf === id) {
-        const cleared = { ...partner, version: partner.version + 1 };
-        delete cleared.possibleDuplicateOf;
-        delete cleared.reviewPK;
-        delete cleared.reviewSK;
-        items.push(this.txns.updateItem(userId, cleared, partner.version));
-      }
+    // Clear the flag of every transaction proposed as a duplicate of this one. A near match flags
+    // only the newer side, so the flagged one is found through the review index (FR-035, R5).
+    const pointing = (await this.txns.listReview(userId)).filter((t) => t.id !== id && t.possibleDuplicateOf === id);
+    for (const partner of pointing) {
+      const cleared = { ...partner, version: partner.version + 1 };
+      delete cleared.possibleDuplicateOf;
+      delete cleared.reviewPK;
+      delete cleared.reviewSK;
+      items.push(this.txns.updateItem(userId, cleared, partner.version));
     }
     try {
       await this.store.transactWrite(items);

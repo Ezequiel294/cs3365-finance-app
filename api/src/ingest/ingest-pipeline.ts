@@ -2,6 +2,8 @@ import type { Account, ImportJob } from "@shared/types";
 import type { Clock } from "../clock";
 import type { TransactItem } from "../repositories/dynamo-store";
 import { AlreadyClaimedError } from "../services/transaction-service";
+import { INTERRUPTED_REASON } from "../services/import-service";
+import { logger } from "../logger";
 import type { TransactionService } from "../services/transaction-service";
 import { CsvReader } from "./csv-reader";
 import { CsvTemplateParser, RowError } from "./csv-template-parser";
@@ -18,9 +20,10 @@ import { simpleParser } from "mailparser";
 export interface IngestionWriter {
   getImport(userId: string, id: string): Promise<ImportJob | undefined>;
   updateImport(userId: string, job: ImportJob): Promise<void>;
-  setFileStatus(userId: string, sha256: string, status: string): Promise<void>;
+  setFileStatus(userId: string, sha256: string, status: string, at?: string): Promise<void>;
   rowClaimItem(userId: string, fingerprint: string): TransactItem;
-  claimMessage?(userId: string, messageId: string): Promise<boolean>;
+  claimMessage?(userId: string, messageId: string, now?: Date): Promise<boolean>;
+  releaseMessage?(userId: string, messageId: string): Promise<void>;
   getMessage?(userId: string, messageId: string): Promise<unknown>;
   updateMessage?(userId: string, message: Record<string, unknown>): Promise<void>;
   putUnparsed?(userId: string, entry: Record<string, unknown>): Promise<void>;
@@ -82,9 +85,27 @@ const BANK_NAME: Record<string, string> = { BAC: "BAC", BN: "Banco Nacional" };
 export class IngestPipeline {
   constructor(private readonly deps: IngestPipelineDeps) {}
 
+  /**
+   * Imports one uploaded statement. The job and its file claim are PROCESSING while it runs;
+   * an error ends them FAILED with a reason instead of leaving them stuck (FR-017).
+   */
   async processCsv(userId: string, importId: string): Promise<ImportJob> {
     const d = this.deps;
-    const job = (await d.ingestion.getImport(userId, importId))!;
+    const stored = (await d.ingestion.getImport(userId, importId))!;
+    const at = d.clock.now().toISOString();
+    const job: ImportJob = { ...stored, status: "PROCESSING", updatedAt: at };
+    await d.ingestion.updateImport(userId, job);
+    await d.ingestion.setFileStatus(userId, job.fileHash, "PROCESSING", at);
+    try {
+      return await this.importRows(userId, importId, job);
+    } catch (e) {
+      logger.requestFailed(e, { method: "S3", route: "imports" });
+      return this.fail(userId, job, INTERRUPTED_REASON);
+    }
+  }
+
+  private async importRows(userId: string, importId: string, job: ImportJob): Promise<ImportJob> {
+    const d = this.deps;
     const account = await d.reference.getAccount(userId, job.accountId);
     if (!account) return this.fail(userId, job, "That account no longer exists.");
 
@@ -98,7 +119,7 @@ export class IngestPipeline {
     if (template.currencySource === "preamble" && data.meta.currency && data.meta.currency !== account.currency) {
       return this.fail(userId, job, MESSAGES.currency(data.meta.currency, account.name, account.currency));
     }
-    if (data.rows.length === 0 && !data.checksum) return this.fail(userId, job, MESSAGES.columns(template.bank));
+    if (data.columnsOk === false || (data.rows.length === 0 && !data.checksum)) return this.fail(userId, job, MESSAGES.columns(BANK_NAME[template.bank]));
 
     const accounts = await d.reference.listAccounts(userId);
     const ownIbans = accounts.map((a) => a.iban).filter(Boolean) as string[];
@@ -166,9 +187,9 @@ export class IngestPipeline {
       ? { ...data.checksum, actualOutMinor: actualOut, actualInMinor: actualIn, ok: data.checksum.expectedOutMinor === actualOut && data.checksum.expectedInMinor === actualIn }
       : undefined;
 
-    const done: ImportJob = { ...job, status: "DONE", imported, transfers, merged, skipped, rowErrors, ...(checksum ? { checksum } : {}), ...(data.meta.iban ? { statementIban: data.meta.iban } : {}), ...(data.meta.statementDate ? { statementDate: data.meta.statementDate } : {}) } as ImportJob;
+    const done: ImportJob = { ...job, status: "DONE", updatedAt: d.clock.now().toISOString(), imported, transfers, merged, skipped, rowErrors, ...(checksum ? { checksum } : {}), ...(data.meta.iban ? { statementIban: data.meta.iban } : {}), ...(data.meta.statementDate ? { statementDate: data.meta.statementDate } : {}) } as ImportJob;
     await d.ingestion.updateImport(userId, done);
-    await d.ingestion.setFileStatus(userId, job.fileHash, "DONE");
+    await d.ingestion.setFileStatus(userId, job.fileHash, "DONE", done.updatedAt);
     return done;
   }
 
@@ -200,9 +221,20 @@ export class IngestPipeline {
   async processEmail(userId: string, messageId: string, rawRef: string, meta: EmailMeta, options: { skipClaim?: boolean } = {}): Promise<IngestResult> {
     const d = this.deps;
     if (!options.skipClaim) {
-      const claimed = (await d.ingestion.claimMessage?.(userId, messageId)) ?? true;
+      const claimed = (await d.ingestion.claimMessage?.(userId, messageId, d.clock.now())) ?? true;
       if (!claimed) return { status: "duplicate" };
     }
+    try {
+      return await this.readEmail(userId, messageId, rawRef, meta);
+    } catch (e) {
+      // Release the claim, so the script's resend after this 5xx is processed (FR-021, FR-026).
+      await d.ingestion.releaseMessage?.(userId, messageId).catch(() => undefined);
+      throw e;
+    }
+  }
+
+  private async readEmail(userId: string, messageId: string, rawRef: string, meta: EmailMeta): Promise<IngestResult> {
+    const d = this.deps;
 
     const finish = async (status: IngestResult["status"], reason?: string, transactionId?: string): Promise<IngestResult> => {
       await d.ingestion.updateMessage?.(userId, { messageId, status, reason, transactionId, receivedAt: meta.receivedAt });
@@ -239,9 +271,10 @@ export class IngestPipeline {
   }
 
   private async fail(userId: string, job: ImportJob, reason: string): Promise<ImportJob> {
-    const failed: ImportJob = { ...job, status: "FAILED", failureReason: reason } as ImportJob;
+    const at = this.deps.clock.now().toISOString();
+    const failed: ImportJob = { ...job, status: "FAILED", failureReason: reason, updatedAt: at } as ImportJob;
     await this.deps.ingestion.updateImport(userId, failed);
-    await this.deps.ingestion.setFileStatus(userId, job.fileHash, "FAILED");
+    await this.deps.ingestion.setFileStatus(userId, job.fileHash, "FAILED", at);
     return failed;
   }
 }

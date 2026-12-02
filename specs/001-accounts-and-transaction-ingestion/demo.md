@@ -539,3 +539,49 @@ and its two manual entries), `synthetic-p3-perf` and `synthetic-p3-perf2` (T142)
 
 Afterwards a scan found no items in any of the three tables and no objects in the bucket,
 which is unversioned. No other user had data there. No table, bucket, or stack was deleted.
+
+## Phase 13: Convergence
+
+What it shows: the fixes for the gaps `speckit.converge` found in code that earlier phases
+marked done (T146–T177), each with a test that failed on the old code first.
+
+UI fixes are tested through small helpers moved out of the components into `app/lib/`
+(`account-form.ts`, `quick-add.ts`), because the test setup has no DOM (backlog TECH-02). Each
+helper's test was first run against a copy of the old behavior and failed.
+
+### T146–T155
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T146 | `app/lib/account-form.test.ts`: one dialog key for every account; a locked BN/USD account submitted BAC/CRC | The edit dialog is keyed by account id and mounted per account; a locked account always sends its own bank and currency |
+| T147 | same file: the typed values were not kept | The dialog keeps the submitted values in state and shows them again after a refused save |
+| T148 | `app/lib/quick-add.test.ts`: `pickerAccounts` | The quick-add picker is derived from the `accounts` prop plus accounts added from the entry |
+| T149 | same file: `-50`, `5,000`, `12a`, `12.345` were read as amounts | `toMinor` accepts only digits with up to two decimals |
+| T150 | `process-csv.test.ts` (PROCESSING at start; a write error ended in a throw), `import-service.test.ts` (upload failure, stuck jobs), `imports-router.test.ts`, `ingestion-repository.test.ts` (claim rule) | The worker sets the job and `FILE#` claim to `PROCESSING`; an error ends them `FAILED` with a reason; the wizard reports a failed upload through `POST /api/imports/{id}/upload-failed`; a claim stuck in `UPLOADING` over 5 minutes or `PROCESSING` over 2 can be claimed again, and `GET /api/imports/{id}` reports such a job as `FAILED` |
+| T151 | `synth.test.ts`: worker memory | `ImportWorkerFn` memory 1,024 → 3,008 MB. SC-004 is still not met (below) |
+| T152 | `process-csv.test.ts`: a BAC file with a changed detail header imported with row errors | The BAC detail header is compared with the template; a difference fails the file with "The statement's columns are not the expected ones for BAC." The BN header is line 1, which detection already compares in full, so a BN file with other columns is "not a BAC or Banco Nacional statement" |
+| T153 | `ingestion-repository.test.ts`, `app/lib/review-reasons.test.ts` | `deleteUnparsed` deletes the item; `listUnparsed` skips entries an earlier retry left without a reason; `reasonText(undefined)` gives the default text |
+| T154 | `process-email.test.ts`: a failed save left the claim, so the resend was `duplicate`; `ingestion-repository.test.ts` | The claim is released when processing throws, and a `processing` claim over 1 minute old can be claimed again |
+| T155 | `transaction-service.delete.test.ts`: deleting the older side left the newer one flagged; `review-service.duplicates.test.ts`: a pair with no partner was listed | Delete clears every transaction whose `possibleDuplicateOf` is the deleted id (found through the review index); `listDuplicates` skips a pair with no partner |
+
+### T151: SC-004 with more memory
+
+Measured as in T142: `api/scripts/generate-statement.ts` (5,000 rows, 423,145 bytes) uploaded
+through the presigned POST into a new synthetic user's "BAC dólares", then
+`GET /api/imports/{id}` polled through `ApiFn`. Worker time is the `Duration` of the
+`ImportWorkerFn` `REPORT` log line; "upload to DONE" is the job's `updatedAt` at `DONE` minus
+the object's `LastModified` (whole seconds).
+
+| Memory | Run | Worker `Duration` | Init | Upload to `DONE` | Result |
+|---|---|---|---|---|---|
+| 1,024 MB | T142 (Phase 12), cold | 10,556 ms | 381 ms | — (13.1 s to the first poll that saw it) | DONE, 5,000 rows |
+| 1,769 MB | `synthetic-p3-p13perf1`, cold | 9,913 ms | 478 ms | 11.9 s | DONE, 5,000 rows, 0 row errors, totals match |
+| 1,769 MB | `synthetic-p3-p13perf2`, warm | 10,491 ms | — | 11.0 s | same |
+| 3,008 MB | `synthetic-p3-p13perf3`, cold | 10,090 ms | 345 ms | 11.0 s | same |
+| 3,008 MB | `synthetic-p3-p13perf4`, warm | 9,829 ms | — | 10.3 s | same |
+
+**SC-004 (10 s after upload) is still not met.** Memory does not move the worker's time: it
+waits on 5,000 conditional `TransactWriteItems`, 16 in flight (about 31 ms per round of 16),
+not on CPU. 3,008 MB is kept as the best measured setting (research R10 records it), T151 stays
+unchecked, and the SC-004 target is unchanged. Meeting it needs another decision: more writes
+in flight, or a different target.

@@ -57,3 +57,18 @@ describe("TransactionService.delete (01-S10)", () => {
     await expect(service.delete(USER, "missing", 1)).rejects.toBeInstanceOf(NotFoundError);
   });
 });
+
+describe("TransactionService.delete — the flagged side of a pair (T155, FR-035, US8/AC3-5)", () => {
+  it("clears the flag of a transaction whose possibleDuplicateOf is the deleted one", async () => {
+    txns.seed(
+      USER,
+      transaction({ id: "old", accountId: "acc-1", version: 1 }),
+      transaction({ id: "new", accountId: "acc-1", version: 1, possibleDuplicateOf: "old", reviewPK: "USER#user-1", reviewSK: "DUPLICATE#2026-12-01#new" }),
+    );
+    await service.delete(USER, "old", 1);
+    const flagged = await txns.get(USER, "new");
+    expect(flagged?.possibleDuplicateOf).toBeUndefined();
+    expect(flagged?.reviewSK).toBeUndefined();
+    expect(flagged?.version).toBe(2);
+  });
+});

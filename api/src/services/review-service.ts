@@ -61,6 +61,8 @@ export class ReviewService {
       const partner = byId.get(partnerId) ?? (this.deps.transactions.get ? await this.deps.transactions.get(userId, partnerId) : undefined);
       seen.add(t.id);
       if (partnerId) seen.add(partnerId);
+      // A partner deleted before the flag was cleared leaves no pair to decide on (plan: R5).
+      if (!partner) continue;
       pairs.push({ a: t, b: partner });
     }
     return pairs;

@@ -24,5 +24,10 @@ export function importsRouter(factory: ServiceFactory): Router {
     return json(200, job);
   });
 
+  r.post("/api/imports/:id/upload-failed", async ({ event, params }) => {
+    const { userId } = AuthContext.fromEvent(event);
+    return json(200, await factory.importService().markUploadFailed(userId, params.id));
+  });
+
   return r;
 }

@@ -107,6 +107,12 @@ describe('synthesized stacks (research R15, docs/aws-environment.md)', () => {
     for (const rule of rules) if (rule.Prefix) expect(rule.ExpirationInDays).toBe(30);
   });
 
+  it('gives ImportWorkerFn 3,008 MB (research R10, SC-004)', () => {
+    const worker = resources(templates.FinanceAppP3Api).find(([id, r]) => r.Type === 'AWS::Lambda::Function' && id.startsWith('ImportWorkerFn'));
+    expect(worker?.[1].Properties.MemorySize).toBe(3008);
+    expect(worker?.[1].Properties.Timeout).toBe(60);
+  });
+
   it('invokes a second Lambda on imports/*.csv object creation', () => {
     const text = JSON.stringify(templates.FinanceAppP3Api);
     // CDK wires S3 notifications through a custom resource, not inline on the bucket.

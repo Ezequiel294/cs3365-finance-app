@@ -2,7 +2,7 @@
 
 import { BANK_NAMES, type Account, type ImportJob } from "@shared/types";
 import { useRef, useState } from "react";
-import { getImport, startImport } from "@/app/actions/imports";
+import { getImport, reportUploadFailed, startImport } from "@/app/actions/imports";
 import { Button, ButtonLink } from "@/app/ui/Button";
 import { DataTable } from "@/app/ui/DataTable";
 import { EmptyState } from "@/app/ui/EmptyState";
@@ -81,8 +81,10 @@ export function ImportWizard({ accounts }: { accounts: Account[] }) {
     const form = new FormData();
     for (const [k, v] of Object.entries(started.data.upload.fields)) form.append(k, v);
     form.append("file", new Blob([bytes]));
-    const res = await fetch(started.data.upload.url, { method: "POST", body: form });
-    if (!res.ok) {
+    const res = await fetch(started.data.upload.url, { method: "POST", body: form }).catch(() => undefined);
+    if (!res?.ok) {
+      // Free the file's claim, so choosing the same file again is not refused as already imported.
+      await reportUploadFailed(started.data.importId).catch(() => undefined);
       setBusy(undefined);
       setError("The file could not be uploaded. Try again.");
       return;

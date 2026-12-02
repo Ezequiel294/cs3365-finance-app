@@ -28,3 +28,9 @@ export async function getImport(id: string): Promise<ImportJob | null> {
   const r = await client.get<ImportJob>(`/api/imports/${id}`, token);
   return r.ok ? r.data : null;
 }
+
+/** Tells the API the browser's upload failed, so the same file can be chosen again at once (T150). */
+export async function reportUploadFailed(id: string): Promise<void> {
+  const { client, token } = await api();
+  await client.post<ImportJob>(`/api/imports/${id}/upload-failed`, {}, token);
+}

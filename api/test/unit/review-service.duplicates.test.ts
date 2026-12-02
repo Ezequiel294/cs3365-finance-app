@@ -48,3 +48,12 @@ describe("ReviewService duplicates (01-S04)", () => {
     expect(dismissed).toEqual([{ id: "a", version: 1 }]);
   });
 });
+
+describe("ReviewService.listDuplicates without a partner (T155, plan: R5)", () => {
+  it("skips a flagged transaction whose partner no longer exists", async () => {
+    txns.seed(USER, transaction({ id: "a", possibleDuplicateOf: "gone", reviewPK: "USER#user-1", reviewSK: "DUPLICATE#2026-11-10#a" }));
+    const list = await service.list(USER);
+    expect(list.duplicates).toEqual([]);
+    expect(list.count).toBe(0);
+  });
+});

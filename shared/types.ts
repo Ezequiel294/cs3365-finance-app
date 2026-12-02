@@ -97,4 +97,6 @@ export interface ImportJob {
   skipped: number;
   checksum?: ChecksumResult;
   rowErrors: ImportRowError[];
+  /** Time of the last status change (data-model.md). */
+  updatedAt?: string;
 }

@@ -29,6 +29,7 @@ export function analyticsRouter(factory: ServiceFactory): Router {
     const q = parse(SpendingQuery, query);
     const service = factory.spendingAnalyticsService();
     if (isRangeQuery(q)) return json(200, await service.summary(userId, q.from, q.to));
+    if (q.groupBy === "tag") return json(200, await service.byTag(userId, q.month, q.currency));
     return json(200, await service.byCategory(userId, q.month, q.currency));
   });
 

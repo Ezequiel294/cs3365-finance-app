@@ -3,7 +3,7 @@ import { isMonthDelta, RollupPlanner as Planner } from "../../../src/rollups/rol
 
 // 003 adds spending slices and 004 the month total to the same plan; these 002 tests check the
 // category and tag deltas.
-const RollupPlanner = { plan: (...args: Parameters<typeof Planner.plan>) => Planner.plan(...args).filter(isMonthDelta).filter((d) => d.dimension !== "TOTAL") };
+const RollupPlanner = { plan: (...args: Parameters<typeof Planner.plan>) => Planner.plan(...args).filter(isMonthDelta).filter((d) => d.dimension === "CAT" || d.dimension === "TAG") };
 import { transaction } from "../../helpers/fake-transactions";
 
 const base = transaction({ localDate: "2026-11-10", amountMinor: 1400000, currency: "CRC" });

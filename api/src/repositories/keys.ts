@@ -25,9 +25,9 @@ export const Keys = {
   rulePrefix: 'RULE#',
   /**
    * A month rollup in one currency: a category or tag (002 research R1), or, with no id, the
-   * month total (004 research R1).
+   * month total and the month's untagged spending (004 research R1, R2).
    */
-  month: (month: string, dimension: 'CAT' | 'TAG' | 'TOTAL', id: string | undefined, currency: string) => `MONTH#${month}#${dimension}${id ? `#${id}` : ''}#${currency}`,
+  month: (month: string, dimension: 'CAT' | 'TAG' | 'TOTAL' | 'UNTAGGED', id: string | undefined, currency: string) => `MONTH#${month}#${dimension}${id ? `#${id}` : ''}#${currency}`,
   monthPrefix: 'MONTH#',
   /** The spending of one day, currency, category (`-` for none), and tag set (003 research R3). */
   slice: (localDate: string, currency: string, categoryId: string | undefined, tagsetKey: string) => `SLICE#${localDate}#${currency}#${categoryId ?? '-'}#${tagsetKey}`,

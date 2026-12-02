@@ -58,3 +58,13 @@ describe("backfill-month-totals (004 research R3)", () => {
     expect([...aggregates.keys()].filter((k) => k.includes("#TOTAL#"))).toEqual(["USER#u2|MONTH#2026-10#TOTAL#USD"]);
   });
 });
+
+// 004 T040: the backfill also puts the UNTAGGED items (research R3).
+describe("backfill-month-totals untagged items", () => {
+  it("puts one UNTAGGED item per month and currency for spending without tags", async () => {
+    const result = await backfillMonthTotals(client(), options);
+    expect(result.untagged).toBe(2);
+    expect(aggregates.get("USER#u1|MONTH#2026-11#UNTAGGED#CRC")).toEqual({ PK: "USER#u1", SK: "MONTH#2026-11#UNTAGGED#CRC", month: "2026-11", dimension: "UNTAGGED", currency: "CRC", incomeMinor: 0, expenseMinor: 300, count: 2 });
+    expect(aggregates.get("USER#u2|MONTH#2026-10#UNTAGGED#USD")).toMatchObject({ expenseMinor: 4000, count: 1 });
+  });
+});

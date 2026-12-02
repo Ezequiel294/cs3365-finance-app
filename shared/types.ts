@@ -278,3 +278,22 @@ export interface CategoryBreakdown {
   spentMinor: number;
   rows: CategoryShare[];
 }
+
+/** One tag's spending in a month and currency (004 data-model.md TagTotal); tags overlap. */
+export interface TagTotal {
+  tagId: string;
+  name: string;
+  expenseMinor: number;
+  /** Only when exactly one MONTHLY budget in the same currency targets this tag alone (research R6). */
+  limitMinor?: number;
+  budgetName?: string;
+}
+
+/** GET /api/analytics/spending?month&currency&groupBy=tag; rows unordered. */
+export interface TagBreakdown {
+  month: string;
+  currency: Currency;
+  rows: TagTotal[];
+  /** The month's spending with no tag (the UNTAGGED item). */
+  untaggedMinor: number;
+}

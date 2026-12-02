@@ -77,8 +77,9 @@ describe("TransactionService.update (02-S02, research R5)", () => {
   it("writes the transaction and its netted rollup deltas in one transactWrite", async () => {
     await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni"] }, "user");
     expect(writes).toHaveLength(1);
-    // TXN#, CAT, TAG, and (003) the old slice out and the new slice in.
-    expect(writes[0]).toHaveLength(5);
+    // TXN#, CAT, TAG, (003) the old slice out and the new slice in, and (004) the first tag
+    // moving the amount out of the month's UNTAGGED item.
+    expect(writes[0]).toHaveLength(6);
   });
 
   it("refuses to remove a category once set (S2.8)", async () => {
@@ -210,7 +211,9 @@ describe("TransactionService.update with month totals (004 research R1)", () => 
     expect(aggs.month(USER, "2026-11", "TOTAL", "CRC")).toEqual({ expenseMinor: 1400000 - 300000, incomeMinor: 0, count: 2 });
     await service.update(USER, "in1", { kind: "transfer" }, "user");
     expect(aggs.month(USER, "2026-11", "TOTAL", "CRC")).toEqual({ expenseMinor: 1400000, incomeMinor: 0, count: 1 });
-    const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
-    expect(actual).toEqual(expected);
+    for (const dim of ["TOTAL", "UNTAGGED"] as const) {
+      const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER, dim);
+      expect(actual).toEqual(expected);
+    }
   });
 });

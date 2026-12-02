@@ -116,8 +116,8 @@ describe("TransactionService.create with a category and tags (S2.6, research R3)
     const t = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01" });
     expect(t.categoryId).toBeUndefined();
     expect(t.tagIds).toEqual([]);
-    // No CAT item; only (004) the month total.
-    expect([...aggs.totals.keys()]).toEqual([`${USER}|MONTH#2026-12#TOTAL#CRC`]);
+    // No CAT item; only (004) the month total and the month's untagged spending.
+    expect([...aggs.totals.keys()].sort()).toEqual([`${USER}|MONTH#2026-12#TOTAL#CRC`, `${USER}|MONTH#2026-12#UNTAGGED#CRC`]);
   });
 
   it("refuses an unknown category or tag (S2.7)", async () => {

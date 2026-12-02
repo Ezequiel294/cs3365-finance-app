@@ -1,4 +1,4 @@
-import type { CategoryBreakdown, Currency, SpendingSummary } from "@shared/types";
+import type { CategoryBreakdown, Currency, SpendingSummary, TagBreakdown } from "@shared/types";
 import { loaded } from "./load";
 import { api } from "./server-api";
 
@@ -17,5 +17,10 @@ export const AnalyticsLoader = {
   async spendingByCategory(month: string, currency: Currency): Promise<CategoryBreakdown> {
     const { client, token } = await api();
     return loaded(await client.get<CategoryBreakdown>(`/api/analytics/spending?month=${encodeURIComponent(month)}&currency=${currency}&groupBy=category`, token));
+  },
+
+  async spendingByTag(month: string, currency: Currency): Promise<TagBreakdown> {
+    const { client, token } = await api();
+    return loaded(await client.get<TagBreakdown>(`/api/analytics/spending?month=${encodeURIComponent(month)}&currency=${currency}&groupBy=tag`, token));
   },
 };

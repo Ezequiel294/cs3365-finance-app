@@ -4,12 +4,12 @@ import { sortedTags, tagsetKey } from "./slice-key";
 
 /**
  * One `ADD` on a month rollup item (002 data-model.md SpendingRollup): a category or tag, or
- * with no id the month total (004 research R1).
+ * with no id the month total and the month's untagged spending (004 research R1, R2).
  */
 export interface MonthDelta {
   month: string;
-  dimension: "CAT" | "TAG" | "TOTAL";
-  /** Absent for TOTAL. */
+  dimension: "CAT" | "TAG" | "TOTAL" | "UNTAGGED";
+  /** Absent for TOTAL and UNTAGGED. */
   dimensionId?: string;
   currency: Currency;
   expenseMinor: number;
@@ -49,8 +49,9 @@ const isZero = (d: RollupDelta) => (d.dimension === "SLICE" ? d.spentMinor === 0
  * The rollup deltas of a write (002 research R1, 003 research R3): the old versions'
  * contributions with a negative sign, the new ones' with a positive sign, summed per key, with
  * zero-net keys dropped so each item appears at most once in a TransactWriteItems. Each counted
- * transaction contributes to its category and tags of the month, to the month total (004
- * research R1), and to one spending slice; no budget is involved.
+ * transaction contributes to its category and tags of the month, to the month total, to the
+ * month's untagged spending when it is spending without tags (004 research R1, R2), and to one
+ * spending slice; no budget is involved.
  */
 export const RollupPlanner = {
   plan(old: Side, next: Side): RollupDelta[] {
@@ -86,6 +87,7 @@ function contribution(t: Transaction): RollupDelta[] {
   if (t.categoryId) out.push({ ...base, dimension: "CAT", dimensionId: t.categoryId });
   for (const tag of new Set(t.tagIds ?? [])) out.push({ ...base, dimension: "TAG", dimensionId: tag });
   out.push({ ...base, dimension: "TOTAL" });
+  if ((f === "expense" || f === "refund") && !(t.tagIds ?? []).length) out.push({ ...base, dimension: "UNTAGGED" });
   if (f === "expense" || f === "refund") {
     const tags = sortedTags(t.tagIds);
     out.push({ dimension: "SLICE", localDate: t.localDate, currency: t.currency, ...(t.categoryId ? { categoryId: t.categoryId } : {}), tagIds: tags, tagsetKey: tagsetKey(tags), spentMinor: expenseMinor, count: 1 });

@@ -146,5 +146,8 @@ describe("TransactionService.fileWaiting with month totals (004 research R3)", (
     const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
     expect(actual).toEqual(expected);
     expect(Object.keys(actual).length).toBe(4);
+    // 004 T040: the rule's tag moves every filed transaction out of its UNTAGGED item.
+    const untagged = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER, "UNTAGGED");
+    expect(untagged.actual).toEqual(untagged.expected);
   });
 });

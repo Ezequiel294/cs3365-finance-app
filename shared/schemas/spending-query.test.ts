@@ -50,3 +50,10 @@ describe("SpendingQuery, month shape", () => {
     expect(SpendingQuery.safeParse({ month: "2026-10", currency: "CRC", groupBy: "category", to: "2026-12" }).success).toBe(false);
   });
 });
+
+// 004 T042: groupBy=tag.
+describe("SpendingQuery, groupBy=tag", () => {
+  it("accepts groupBy=tag", () => {
+    expect(SpendingQuery.parse({ month: "2026-10", currency: "USD", groupBy: "tag" })).toEqual({ month: "2026-10", currency: "USD", groupBy: "tag" });
+  });
+});

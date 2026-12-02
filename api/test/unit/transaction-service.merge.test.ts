@@ -202,3 +202,32 @@ describe("TransactionService.merge with month totals (004 research R3)", () => {
     expect(actual).toEqual(expected);
   });
 });
+
+// 004 T040: with the UNTAGGED keys the worst-case merge plans at most 74 items (research R3).
+describe("TransactionService.merge with untagged spending (004 research R3)", () => {
+  it("plans at most 74 items and keeps every UNTAGGED item equal to its transactions", async () => {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
+    const { monthInvariant } = await import("../helpers/month-invariant");
+    const aggs = new FakeAggregates();
+    let items: unknown[] = [];
+    const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    const twenty = (p: string) => Array.from({ length: 20 }, (_, i) => `${p}${i}`);
+    const k = transaction({ id: "keep", localDate: "2026-11-30", version: 1, categoryId: "fuel", tagIds: twenty("k") });
+    const d = transaction({ id: "drop", localDate: "2026-12-02", version: 1, categoryId: "groceries", userSetFields: ["tagIds"], tagIds: twenty("d") });
+    txns.seed(USER, k, d);
+    aggs.apply(aggs.addItems(USER, [...RollupPlanner.plan(undefined, k), ...RollupPlanner.plan(undefined, d)]));
+    await svc.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
+    expect(items.length).toBeLessThanOrEqual(74);
+    // An untagged side merged into a tagged one moves its UNTAGGED item.
+    const a = transaction({ id: "a", localDate: "2026-10-05", version: 1, tagIds: [] });
+    const b = transaction({ id: "b", localDate: "2026-10-05", version: 1, tagIds: ["uni"], sources: ["csv"] });
+    txns.seed(USER, a, b);
+    aggs.apply(aggs.addItems(USER, RollupPlanner.plan(undefined, [a, b])));
+    await svc.merge(USER, "a", "b", { keep: 1, drop: 1 });
+    for (const dim of ["TOTAL", "UNTAGGED"] as const) {
+      const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER, dim);
+      expect(actual).toEqual(expected);
+    }
+  });
+});

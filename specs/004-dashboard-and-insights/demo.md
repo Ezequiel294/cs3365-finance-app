@@ -143,3 +143,52 @@ ordered with the page's own `categoryView`), 10 of 10:
 Needs a person (Cognito sign-in): the section in a browser (bars, the tail opening, "Show as
 table", the not-filed link) and S1.7 / SC-002, the four tiles and the headline sentence on
 the first screen at 360 × 640 px with the stale banner shown.
+
+## Phase 5: US3 (04-S03) See spending by tag as well as by category
+
+What it shows: the "Category | Tag" switch on "Where the money went" (`groupBy` in the
+address, month and currency kept), the tag view with six rows and "{n} more tags", the
+overlap note, the untagged line, "Limit {amount}" and a marker on a tag with exactly one
+monthly budget on it alone, and the Budgets section beside it. Every spending write without
+tags now also keeps `MONTH#<yyyy-mm>#UNTAGGED#<currency>`.
+
+Tests (written first and confirmed failing: 8 files, 19 tests; the `UNTAGGED` delta,
+`byTag`, `groupBy=tag`, the tag view, and `budget-strip.ts` did not exist):
+`rollup-planner.untagged.test.ts`, `transaction-service.merge.test.ts` (at most 74 items, and
+the `UNTAGGED` invariant after a merge), the `UNTAGGED` invariant in the update and
+`fileWaiting` tests, `backfill-month-totals.test.ts` (`UNTAGGED` items),
+`spending-analytics-service.by-tag.test.ts` (two-tag purchases in both rows, the limit rule
+with one, two, a weekly, a multi-tag, a category-and-tag, and an other-currency budget, and
+another user's items and budgets), `analytics-router.spending.test.ts` and
+`spending-query.test.ts` (`groupBy=tag`), `breakdown.test.ts` (tag view), and
+`budget-strip.test.ts`. Three earlier tests that counted the items of one write now count the
+`UNTAGGED` item too. `npx vitest run`: 100 files, 680 tests, all pass. `npm run typecheck`
+clean.
+
+Deploy: `~/tmp/p004/deploy.sh us3`; Data unchanged, `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE` (124 s).
+
+Backfill again (research R3), `--user` on each synthetic user before recording anything:
+`synthetic-p3-004a` "put 3 month totals and 3 untagged items", `d` and `e` 1 and 1, `f` 2
+and 2 (its ₡170,000 of untagged spending, recorded in Phase 4 before the item existed, now
+reads `untaggedMinor` ₡170,000), `b`, `c`, and `g` none. **The full run is still the
+owner's.**
+
+Verified on the deployed API (`~/tmp/p004/verify-us3.mts`, user `synthetic-p3-004g` with
+dollar spending and the tags University and Hobby), 11 of 11:
+
+| Scenario | Request | Result |
+|---|---|---|
+| S3.2 | $200 tagged University, $86 tagged University and Hobby, $40 with no tag; `groupBy=tag` | University $286, Hobby $86; `untaggedMinor` $40; `ApiFn` 58 ms ✅ |
+| S3.4 | A monthly $300 budget on University alone, a weekly budget on Hobby | University carries `limitMinor` $300 and `budgetName`; Hobby none ✅ |
+| S3.1–S3.4 | The page's `tagView` | Ranked University, Hobby, no share; "Limit $300" with the marker; the overlap note; "$40.00 of Dec 2026's spending has no tag." ✅ |
+| Independent test | Budgets section | University at 95% ✅ |
+| R2 | The $40 purchase tagged Hobby | `untaggedMinor` 0, no untagged line; Hobby $126 ✅ |
+| R2 | Both tags removed from the $86 purchase | `untaggedMinor` $86; University $200, Hobby $40 ✅ |
+| Edge case | A second monthly budget on University alone | No single limit ✅ |
+| S3.5, S3.7 | `GET /api/analytics/budgets` through `budgetStrip` | Hobby weekly 80%, University 67%, Uni again 40%, with 003's figures; "Each budget shows its current period." ✅ |
+| S3.6 | The colones view of the same user; a user with no budgets | "No budgets in colones"; "No budgets yet" · "Set a limit for a category or a tag to see it here." ✅ |
+| FR-030 | Another synthetic user's tag view | No rows ✅ |
+
+Needs a person (Cognito sign-in): the switch and the tag view in a browser (the marker on the
+bar, "{n} more tags" opening the rest), and the Budgets section's meters and links.

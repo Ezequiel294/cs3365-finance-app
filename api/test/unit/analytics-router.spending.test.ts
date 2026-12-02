@@ -74,3 +74,17 @@ describe("GET /api/analytics/spending?month&currency&groupBy=category", () => {
     expect(Object.keys(r.body.fields)).toEqual(expect.arrayContaining(["month", "currency", "groupBy"]));
   });
 });
+
+// 004 T042: the month shape with groupBy=tag.
+describe("GET /api/analytics/spending?month&currency&groupBy=tag", () => {
+  it("200 TagBreakdown", async () => {
+    const aggs = new FakeAggregates();
+    aggs.seedMonth("user-1", { month: "2026-10", dimension: "TAG", dimensionId: "uni", currency: "USD", incomeMinor: 0, expenseMinor: 28600, count: 2 });
+    aggs.seedMonth("user-1", { month: "2026-10", dimension: "UNTAGGED", currency: "USD", incomeMinor: 0, expenseMinor: 4000, count: 1 });
+    const ref = new FakeReference();
+    ref.seedTags("user-1", { id: "uni", name: "University", scope: "user" });
+    const { status, body } = await callSpending({ month: "2026-10", currency: "USD", groupBy: "tag" }, { aggs, ref });
+    expect(status).toBe(200);
+    expect(body).toEqual({ month: "2026-10", currency: "USD", rows: [{ tagId: "uni", name: "University", expenseMinor: 28600 }], untaggedMinor: 4000 });
+  });
+});

@@ -1,8 +1,9 @@
 /**
  * One-time backfill after the first 004 deployment (research R3, quickstart.md §2): writes the
- * month totals (`MONTH#<yyyy-mm>#TOTAL#<currency>`) of the transactions recorded before 004.
- * It groups the counted transactions (`expense`, `refund`, `income` flows) by user, month, and
- * currency and PUTS each item with its totals, so running it again gives the same items. Run it
+ * month totals (`MONTH#<yyyy-mm>#TOTAL#<currency>`) and the month's untagged spending
+ * (`MONTH#<yyyy-mm>#UNTAGGED#<currency>`) of the transactions recorded before 004. It groups
+ * the counted transactions (`expense`, `refund`, `income` flows) by user, month, and currency,
+ * and the spending without tags apart, and PUTS each item with its totals, so running it again gives the same items. Run it
  * before anyone records a transaction on the new deployment: a transaction written meanwhile
  * could be overwritten. With `--user <sub>` it reads and writes that user's partition only (a
  * query, no scan). It logs counts only.
@@ -25,7 +26,7 @@ type Item = Record<string, unknown>;
 
 interface MonthItem {
   month: string;
-  dimension: "TOTAL";
+  dimension: "TOTAL" | "UNTAGGED";
   currency: Currency;
   incomeMinor: number;
   expenseMinor: number;
@@ -43,7 +44,7 @@ async function* transactions(client: DynamoDBDocumentClient, o: BackfillOptions)
   } while (start);
 }
 
-export async function backfillMonthTotals(client: DynamoDBDocumentClient, o: BackfillOptions): Promise<{ scanned: number; transactions: number; totals: number }> {
+export async function backfillMonthTotals(client: DynamoDBDocumentClient, o: BackfillOptions): Promise<{ scanned: number; transactions: number; totals: number; untagged: number }> {
   let scanned = 0;
   let counted = 0;
   const items = new Map<string, { pk: string; sk: string; item: MonthItem }>();
@@ -67,11 +68,18 @@ export async function backfillMonthTotals(client: DynamoDBDocumentClient, o: Bac
       if (f === "income") i.incomeMinor += t.amountMinor;
       i.count += 1;
     });
+    if ((f === "expense" || f === "refund") && !(t.tagIds ?? []).length) {
+      add(t.PK, Keys.month(month, "UNTAGGED", undefined, t.currency), { month, dimension: "UNTAGGED", currency: t.currency, incomeMinor: 0, expenseMinor: 0, count: 0 }, (i) => {
+        i.expenseMinor += f === "refund" ? -t.amountMinor : t.amountMinor;
+        i.count += 1;
+      });
+    }
   }
   for (const { pk, sk, item } of items.values()) {
     await client.send(new PutCommand({ TableName: o.aggregatesTable, Item: { PK: pk, SK: sk, ...item } }));
   }
-  return { scanned, transactions: counted, totals: items.size };
+  const untagged = [...items.values()].filter((e) => e.item.dimension === "UNTAGGED").length;
+  return { scanned, transactions: counted, totals: items.size - untagged, untagged };
 }
 
 if (process.argv[1]?.endsWith("backfill-month-totals.ts")) {
@@ -87,7 +95,7 @@ if (process.argv[1]?.endsWith("backfill-month-totals.ts")) {
   }
   const client = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
   backfillMonthTotals(client, { transactionsTable, aggregatesTable, user: arg("--user") }).then(
-    (r) => console.log(`read ${r.scanned} items, ${r.transactions} counted transactions, put ${r.totals} month totals`),
+    (r) => console.log(`read ${r.scanned} items, ${r.transactions} counted transactions, put ${r.totals} month totals and ${r.untagged} untagged items`),
     (e) => {
       console.error((e as Error).name);
       process.exit(1);

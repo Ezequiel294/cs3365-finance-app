@@ -1,11 +1,16 @@
 import { roundDiv } from "@shared/periods";
-import type { Account, Category, CategoryBreakdown, CategoryShare, Currency, MonthTotal, SpendingSummary } from "@shared/types";
+import type { Account, Budget, Category, CategoryBreakdown, CategoryShare, Currency, MonthTotal, SpendingSummary, Tag, TagBreakdown, TagTotal } from "@shared/types";
 import type { MonthRollup, MonthStore } from "../repositories/aggregate-repository";
 
 export interface SpendingAnalyticsDeps {
   aggregates: MonthStore;
   transactions: { firstLocalDate?(userId: string): Promise<string | undefined> };
-  reference: { listAccounts(userId: string): Promise<Account[]>; listCategories(userId: string): Promise<Category[]> };
+  reference: {
+    listAccounts(userId: string): Promise<Account[]>;
+    listCategories(userId: string): Promise<Category[]>;
+    listTags(userId: string): Promise<Tag[]>;
+    listBudgets(userId: string): Promise<Budget[]>;
+  };
 }
 
 const CURRENCIES: Currency[] = ["CRC", "USD"];
@@ -76,5 +81,28 @@ export class SpendingAnalyticsService {
     const uncategorized = spentMinor - rows.reduce((s, r) => s + r.expenseMinor, 0);
     if (uncategorized !== 0) rows.push({ categoryId: null, name: "Uncategorized", expenseMinor: uncategorized, ...share(uncategorized) });
     return { month, currency, spentMinor, rows };
+  }
+
+  /**
+   * One row per tag with spending in the month and currency (a two-tag purchase in both), the
+   * untagged amount, and a tag's limit only when exactly one MONTHLY budget in the same
+   * currency, with no categories, targets that tag alone (research R6, FR-015).
+   */
+  async byTag(userId: string, month: string, currency: Currency): Promise<TagBreakdown> {
+    const [tags, untagged, names, budgets] = await Promise.all([
+      this.deps.aggregates.getMonth(userId, month, "TAG"),
+      this.deps.aggregates.getMonth(userId, month, "UNTAGGED"),
+      this.deps.reference.listTags(userId),
+      this.deps.reference.listBudgets(userId),
+    ]);
+    const nameOf = new Map(names.map((t) => [t.id, t.name]));
+    const limitFor = (tagId: string): Pick<TagTotal, "limitMinor" | "budgetName"> => {
+      const matching = budgets.filter((b) => b.period === "MONTHLY" && b.currency === currency && b.categoryIds.length === 0 && b.tagIds.length === 1 && b.tagIds[0] === tagId);
+      return matching.length === 1 ? { limitMinor: matching[0].limitMinor, budgetName: matching[0].name } : {};
+    };
+    const rows: TagTotal[] = tags
+      .filter((t) => t.currency === currency && t.expenseMinor !== 0 && t.dimensionId)
+      .map((t) => ({ tagId: t.dimensionId!, name: nameOf.get(t.dimensionId!) ?? t.dimensionId!, expenseMinor: t.expenseMinor, ...limitFor(t.dimensionId!) }));
+    return { month, currency, rows, untaggedMinor: untagged.find((u) => u.currency === currency)?.expenseMinor ?? 0 };
   }
 }

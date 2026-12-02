@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { getProgress } from "@/app/actions/budgets";
 import { listReview } from "@/app/actions/review";
 import { AnalyticsLoader } from "@/app/lib/analytics-loader";
-import { categoryView } from "@/app/lib/breakdown";
+import { categoryView, tagView } from "@/app/lib/breakdown";
+import { budgetStrip } from "@/app/lib/budget-strip";
 import { footnote, otherCurrencyNotice, tiles } from "@/app/lib/dashboard-labels";
 import { dashboardRange, dashboardView, monthRow } from "@/app/lib/dashboard-view";
 import { buttonClass } from "@/app/ui/Button";
@@ -11,7 +13,8 @@ import { MonthPicker } from "@/app/ui/MonthPicker";
 import { PageHeader } from "@/app/ui/PageHeader";
 import { StatTile } from "@/app/ui/StatTile";
 import { CurrencySwitch } from "./CurrencySwitch";
-import { SpendingBreakdown } from "./SpendingBreakdown";
+import { BudgetStrip } from "./BudgetStrip";
+import { SpendingBreakdown, type GroupBy } from "./SpendingBreakdown";
 
 /** A tile value that shrinks to the small size on phones rather than wrap or be cut off (FR-025). */
 function Value({ children }: { children: React.ReactNode }) {
@@ -19,8 +22,9 @@ function Value({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Dashboard (class diagram 2d, 004-S01a, 04-S01): the month's Spent, Money in, Left over, and
- * To review in one currency, then where the money went; rendered on every request (research R9).
+ * Dashboard (class diagram 2d, 004-S01a, 04-S01, 04-S03): the month's Spent, Money in, Left
+ * over, and To review in one currency, then where the money went beside the budgets; rendered
+ * on every request (research R9).
  */
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const params = await searchParams;
@@ -58,10 +62,17 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     );
   }
 
-  const keep = { month: view.month, currency: view.currency };
+  const keep: Record<string, string> = { month: view.month, currency: view.currency, ...(params.groupBy === "tag" ? { groupBy: "tag" } : {}) };
   const row = monthRow(months, view.month, view.currency);
   const t = tiles(row, review.count);
-  const breakdown = await AnalyticsLoader.spendingByCategory(view.month, view.currency);
+  const groupBy: GroupBy = params.groupBy === "tag" ? "tag" : "category";
+  // The breakdown of `groupBy` and 003's progress, in parallel (04-S01a sequence).
+  const [breakdownView, progress] = await Promise.all([
+    groupBy === "tag"
+      ? AnalyticsLoader.spendingByTag(view.month, view.currency).then((b) => tagView(b, row.expenseMinor))
+      : AnalyticsLoader.spendingByCategory(view.month, view.currency).then((b) => categoryView(b, review.count)),
+    getProgress(),
+  ]);
 
   return (
     <>
@@ -84,7 +95,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </div>
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <SpendingBreakdown view={categoryView(breakdown, review.count)} />
+        <SpendingBreakdown view={breakdownView} groupBy={groupBy} params={{ month: view.month, currency: view.currency }} />
+        <BudgetStrip view={budgetStrip(progress.budgets, view.currency)} />
       </div>
 
       <p className="mt-6 text-xs text-text-secondary">{footnote(view.currency)}</p>

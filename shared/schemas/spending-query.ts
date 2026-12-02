@@ -11,7 +11,7 @@ const MESSAGES = {
   groupBy: "Group by category or tag.",
 };
 
-export const GROUP_BY = ["category"] as const;
+export const GROUP_BY = ["category", "tag"] as const;
 
 export const MAX_RANGE_MONTHS = 12;
 

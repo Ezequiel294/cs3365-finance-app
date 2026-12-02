@@ -16,8 +16,8 @@ export interface SliceStore {
 /** One month rollup item as stored (002 and 004 data-model.md SpendingRollup). */
 export interface MonthRollup {
   month: string;
-  dimension: "CAT" | "TAG" | "TOTAL";
-  /** The category or tag; absent for TOTAL. */
+  dimension: "CAT" | "TAG" | "TOTAL" | "UNTAGGED";
+  /** The category or tag; absent for TOTAL and UNTAGGED. */
   dimensionId?: string;
   currency: Currency;
   incomeMinor: number;

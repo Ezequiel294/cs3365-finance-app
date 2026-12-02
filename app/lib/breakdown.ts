@@ -1,6 +1,6 @@
 import { formatMoney } from "@shared/money";
 import { roundDiv } from "@shared/periods";
-import type { CategoryBreakdown, CategoryShare } from "@shared/types";
+import type { CategoryBreakdown, CategoryShare, TagBreakdown, TagTotal } from "@shared/types";
 import { monthLabel } from "./dashboard-labels";
 
 // 004 research R4: the page orders and folds the API's unordered rows.
@@ -33,6 +33,8 @@ export interface BreakdownView {
   after: BreakdownRow[];
   /** Nothing spent: no rows at all (S1.9). */
   empty: boolean;
+  /** Tag view: "{amount} of {month}'s spending has no tag." (S3.2). */
+  untagged?: string;
 }
 
 const collator = new Intl.Collator("es");
@@ -72,5 +74,38 @@ export function categoryView(b: CategoryBreakdown, reviewCount: number): Breakdo
     ...(rest.length ? { tail: { label: `${rest.length} smaller categories · ${formatMoney(rest.reduce((s, r) => s + r.valueMinor, 0), b.currency)}`, rows: rest } } : {}),
     after: [...below, ...other, ...(uncategorized ? [toRow(uncategorized)] : [])],
     empty: false,
+  };
+}
+
+export const TAG_NOTE = "A purchase with two tags counts in both, so tags can add up to more than the total.";
+
+/**
+ * The tag view (S3.1–S3.4, FR-014, FR-015, research R6): tags ranked by amount with no share,
+ * six rows then "{n} more tags" with no amount (their amounts overlap), tags below zero after
+ * them, a limit marker where the API gave one, and the untagged line. `spentMinor` is the
+ * month's Spent in the same currency.
+ */
+export function tagView(b: TagBreakdown, spentMinor: number): BreakdownView {
+  const month = monthLabel(b.month);
+  if (spentMinor <= 0) return { headline: `Nothing spent in ${month}.`, rows: [], after: [], empty: true };
+  const toRow = (t: TagTotal): BreakdownRow => ({
+    key: t.tagId,
+    label: t.name,
+    valueMinor: t.expenseMinor,
+    amount: formatMoney(t.expenseMinor, b.currency),
+    muted: false,
+    noBar: t.expenseMinor < 0,
+    ...(t.limitMinor !== undefined ? { markerMinor: t.limitMinor, markerLabel: `Limit ${formatMoney(t.limitMinor, b.currency, { dropZeroCents: true })}` } : {}),
+  });
+  const ranked = b.rows.filter((t) => t.expenseMinor > 0).map(toRow).sort(byValueThenName);
+  const below = b.rows.filter((t) => t.expenseMinor < 0).map(toRow).sort(byValueThenName);
+  const rest = ranked.slice(MAX_ROWS);
+  return {
+    headline: TAG_NOTE,
+    rows: ranked.slice(0, MAX_ROWS),
+    ...(rest.length ? { tail: { label: `${rest.length} more tags`, rows: rest } } : {}),
+    after: below,
+    empty: false,
+    ...(b.untaggedMinor !== 0 ? { untagged: `${formatMoney(b.untaggedMinor, b.currency)} of ${month}'s spending has no tag.` } : {}),
   };
 }

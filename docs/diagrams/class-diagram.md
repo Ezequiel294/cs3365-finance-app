@@ -1416,7 +1416,6 @@ block-beta
 | Saved | Toast "Transaction saved" |
 | Save failed | "The transaction was not saved. Check your connection and try again." |
 | No account yet | "Add an account first" · "Every transaction belongs to an account." · button "Add an account" (opens `AccountDialog`; the entry continues with the new account) |
-| Detail title | "Transaction" |
 | Delete confirm | Title "Delete this transaction?" · "{amount} · {merchant or description} · {date}. It is removed from every list and total." · button "Delete" |
 | Deleted | Toast "Transaction deleted" |
 | Changed since opened (409) | "This transaction changed since you opened it. Reload and try again." |

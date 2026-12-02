@@ -92,3 +92,20 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution
+
+### 002-categorization-and-rules
+
+#### specify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/002-categorization-and-rules Categorization and rules (1-pager 02) @docs/one-pagers/02-categorization-and-rules.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/02-categorization-and-rules.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md
+
+**Context**
+
+- `docs/one-pagers/02-categorization-and-rules.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (tags instead of spending groups, review inbox instead of prompts, 02-S01, 02-S04 and 02-S07 removed, built-in categories and a Settings page)
+- `docs/backlog.md` — records 02-S04 as removed from the design and still wanted
+- `docs/diagrams/sequences/02-categorization-and-rules.md` — defines the supporting story 02-S02a and the flows for 02-S02, 02-S03, 02-S05, and 02-S06
+- `docs/personas.md` — the people the stories name
+- `specs/001-accounts-and-transaction-ingestion/spec.md` — the transactions, detail view, and review inbox this feature builds on, so the new spec does not restate or contradict them

@@ -143,9 +143,14 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   filled one transaction at a time until the next one would take it past 100 items (its
   `TXN#` item plus the rollup keys the chunk does not hold yet), since a rule with 20 tags
   across several months and both currencies adds many keys; a chunk whose condition fails is
-  retried once from a fresh read of its transactions. The response is `{rule, filed}`, the
-  number of transactions filed, which the toast shows (Story 4 scenario 9). Filed
-  transactions that already have a category are never read.
+  retried once from a fresh read of its transactions. The response is `{rule, filed}`, where
+  `filed` is the number of transactions that left the "To categorize" list, which the toast
+  shows (Story 4 scenario 9). A rule with a category files every waiting transaction of its
+  merchant. A rule with only a type changes the type of the waiting transactions it may
+  change (no `manual` source, type not set by hand) and files none by category; the ones
+  whose new type is not counted (`transfer`, `card_payment`) leave the list and are counted
+  in `filed`, the others stay waiting. Transactions that already have a category are never
+  read.
 - **Rationale**: Clarification 1, FR-018, SC-007 (up to 100 waiting transactions within
   1 second). The waiting transactions of one merchant share their rollup items, so writing
   them one by one in parallel would conflict on those items, and one by one in sequence
@@ -240,7 +245,7 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   | Remember prompt, category changed | "Always file {merchant} as {category}?" · "Always", "Only this one" |
   | Remember prompt, type changed | "Always record {merchant} as {type}?" · same buttons |
   | Remember prompt, both changed | "Always file {merchant} as {category}, recorded as {type}?" · same buttons |
-  | Rule saved | Toast "Rule saved." or, when waiting transactions were filed, "Rule saved. Filed {n} more from {merchant}." |
+  | Rule saved | Toast "Rule saved." or, when waiting transactions were filed, "Rule saved. Filed {n} more from {merchant}." A rule with only a type: "Rule saved. {n} more from {merchant} no longer need a category." |
   | Filed by | "Filed by you" · "Filed by your rule for {merchant}" · "Needs a category" |
   | Edit refused | "This transaction changed while you were saving. Reload and try again." · deleted: "This transaction no longer exists. Reload the page." |
   | Category removed | "A category can be changed but not removed." (shown only if the request is sent anyway) |

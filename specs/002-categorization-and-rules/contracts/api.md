@@ -47,8 +47,9 @@ category and tag totals.
 | `PUT /api/rules/{merchantKey}` | `RuleInput {categoryId?, tagIds (≤ 20), kind?}`, at least one of `categoryId` and `kind`; `merchantKey` URL-encoded | `200 {rule: Rule, filed: number}` **Δ** | `400` key not in normalized form; `400 fields.*` unknown ids, neither category nor kind, more than 20 tags |
 
 `filed` is the number of transactions from that merchant that were waiting uncategorized and
-were filed by the new rule (Clarification 1). Transactions that already have a category are
-not changed.
+left the "To categorize" list because of the new rule (Clarification 1): all of them for a
+rule with a category; for a rule with only a type, those whose new type is not counted
+(research R6). Transactions that already have a category are not changed.
 
 ## Review inbox (02-S06)
 

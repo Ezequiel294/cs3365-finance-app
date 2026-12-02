@@ -67,7 +67,7 @@ every row.
 | 04-S03 | Switch to Tag | One row per tag, the overlap note, the untagged line; University with its monthly budget shows "Limit {amount}" and the marker; a tag with a weekly budget shows no limit |
 | 04-S03 | Read the Budgets section | The four budgets in this currency with the highest percentage, "Each budget shows its current period.", "All budgets" |
 | 04-S06 | Tab "Money in and out" | Columns per month for both series with a legend, a month without income printing zero on the baseline, the totals with the range, the table newest first; with under three months, the "Trends appear…" message and no chart |
-| SC-001 | With the data of section 3: open the dashboard, then "Money in and out" | Each shows its figures within 1.5 seconds; record the times in `demo.md` |
+| SC-001 | With the data of section 3, on a mid-range Android phone or in Chrome with the DevTools "Mid-tier mobile" profile (4× CPU slowdown, Fast 4G): open the dashboard, then "Money in and out" | Each shows its figures within 1.5 seconds; record the times and the device or profile in `demo.md` |
 | SC-004, SC-005 | On both pages, at 360 px, in every state | Nothing scrolls sideways, no figure is cut off, every series has a label, text contrast 4.5:1 or more (browser accessibility audit) |
 
 Also check `loading` and `error` states: throttle the network for the skeleton, and, in local

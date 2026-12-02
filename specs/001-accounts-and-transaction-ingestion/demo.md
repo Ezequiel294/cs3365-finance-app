@@ -699,3 +699,21 @@ owner in any table.
 
 Afterwards a scan found no items in any of the three tables and no objects in the bucket.
 No table, bucket, or stack was deleted.
+
+### T178: the Accounts page on the server
+
+Added after the final `speckit.analyze` run of 2026-12-02 (finding C2): the Accounts page body
+was one client component.
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T178 | `app/lib/account-row.test.ts`: `accountRow` (bank name, IBAN in fours, masked cards, "—" when missing) did not exist | `accounts/page.tsx` renders the header, empty state, and table on the server with `accountRow`; the browser runs only `AccountButton` ("Add an account" and each row's "Edit") with its `AccountDialog`, keyed by account as in T146. `AccountsClient.tsx` and `accounts/formatting.ts` are removed |
+
+Tests: `npx vitest run`, 51 files, 291 tests, all pass. `npm run typecheck` and
+`npx next build` are clean.
+
+**Not deployed from this branch.** The `FinanceAppP3` stacks are being deployed by feature
+002 at the same time, so T178 reaches AWS with feature 002's next deploy after 001 is merged
+into it. On that deployed app a person checks, signed in, that the Accounts page lists the
+accounts, that "Add an account" and "Edit" open the form, and that editing a BN or USD account
+still starts from its own bank and currency.

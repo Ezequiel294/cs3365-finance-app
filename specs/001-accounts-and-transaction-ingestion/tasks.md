@@ -35,17 +35,17 @@ Per plan.md: Next.js app at the root (`app/`, `proxy.ts`), shared Zod schemas an
 
 **Purpose**: Bring the design documents in line with the plan, then initialize the workspaces.
 
-- [ ] T001 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` per plan.md "Diagram updates required": remove `FxService`/`toUsd` and the 503 branch (01-S02, 01-S03, 01-S05, 01-S08b), remove categorize and budget steps, near match rule (research R3), 01-S04 dismiss records the declined pair and merge/dismiss send versions, 01-S08a replaces an existing connection, 01-S08c `410` after 30 days, and add a new `01-S10 — Delete a transaction` sequence (research R5)
-- [ ] T002 [P] Update `docs/diagrams/sequences/README.md`: convention 3 without USD conversion, the currency bullet of "Where the design differs", and the keys table (`UNPARSED#`, `MSG#` without TTL, `ACCOUNT#.transactionCount`, `TXN#.declinedDuplicateIds`, review GSI `reviewSK`)
-- [ ] T003 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (sections 1a, 1b, 2a, 2d, 3a, 3c, 4, 5a, 5b), including `AuthActions`, the sign-in pages, and `TransactionDetailDialog`
-- [ ] T004 [P] Update `docs/diagrams/context.md`: remove "totals are kept in USD" and module 05's "CRC→USD conversion" wording per research R1
-- [ ] T005 [P] Update `docs/diagrams/architecture.md`: `ImportWorkerFn` no longer calls BCCR, `raw-ingest` 30-day lifecycle, the Web stack's CORS custom resource, Cognito inside `FinanceAppP3Api` (research R7, R11, R13, R15)
-- [ ] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
-- [ ] T007 Add npm workspaces (`api`, `infra`) and scripts `test`, `typecheck`, `golden` to `package.json`, and create the root `.npmrc` with `registry=https://registry.npmjs.org/`
-- [ ] T008 [P] Create `api/package.json`, `api/.npmrc`, and `api/tsconfig.json` with the dependencies of plan.md Technical Context (Zod, Powertools event-handler and logger, AWS SDK v3 clients, `mailparser`, `mailauth`, `ulid`) and `aws-sdk-client-mock` for tests
-- [ ] T009 [P] Create `infra/package.json`, `infra/.npmrc`, `infra/cdk.json`, `infra/tsconfig.json` with `aws-cdk-lib`, `constructs`, `cdk-nextjs`, and `esbuild`
-- [ ] T010 Add the `@shared/*` path alias to `tsconfig.json` and `api/tsconfig.json`, and create `vitest.config.ts` with projects `shared`, `api`, `app/lib`, `infra` (research R16)
-- [ ] T011 Verify the R15 risk: run `next build` and a `cdk synth` of a minimal `infra/lib/web-stack.ts` using `cdk-nextjs` with Next.js 16.4; if either fails, record the error in research.md R15 as a `revise(implement)` commit before going on
+- [X] T001 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` per plan.md "Diagram updates required": remove `FxService`/`toUsd` and the 503 branch (01-S02, 01-S03, 01-S05, 01-S08b), remove categorize and budget steps, near match rule (research R3), 01-S04 dismiss records the declined pair and merge/dismiss send versions, 01-S08a replaces an existing connection, 01-S08c `410` after 30 days, and add a new `01-S10 — Delete a transaction` sequence (research R5)
+- [X] T002 [P] Update `docs/diagrams/sequences/README.md`: convention 3 without USD conversion, the currency bullet of "Where the design differs", and the keys table (`UNPARSED#`, `MSG#` without TTL, `ACCOUNT#.transactionCount`, `TXN#.declinedDuplicateIds`, review GSI `reviewSK`)
+- [X] T003 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (sections 1a, 1b, 2a, 2d, 3a, 3c, 4, 5a, 5b), including `AuthActions`, the sign-in pages, and `TransactionDetailDialog`
+- [X] T004 [P] Update `docs/diagrams/context.md`: remove "totals are kept in USD" and module 05's "CRC→USD conversion" wording per research R1
+- [X] T005 [P] Update `docs/diagrams/architecture.md`: `ImportWorkerFn` no longer calls BCCR, `raw-ingest` 30-day lifecycle, the Web stack's CORS custom resource, Cognito inside `FinanceAppP3Api` (research R7, R11, R13, R15)
+- [X] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
+- [X] T007 Add npm workspaces (`api`, `infra`) and scripts `test`, `typecheck`, `golden` to `package.json`, and create the root `.npmrc` with `registry=https://registry.npmjs.org/`
+- [X] T008 [P] Create `api/package.json`, `api/.npmrc`, and `api/tsconfig.json` with the dependencies of plan.md Technical Context (Zod, Powertools event-handler and logger, AWS SDK v3 clients, `mailparser`, `mailauth`, `ulid`) and `aws-sdk-client-mock` for tests
+- [X] T009 [P] Create `infra/package.json`, `infra/.npmrc`, `infra/cdk.json`, `infra/tsconfig.json` with `aws-cdk-lib`, `constructs`, `cdk-nextjs`, and `esbuild`
+- [X] T010 Add the `@shared/*` path alias to `tsconfig.json` and `api/tsconfig.json`, and create `vitest.config.ts` with projects `shared`, `api`, `app/lib`, `infra` (research R16)
+- [X] T011 Verify the R15 risk: run `next build` and a `cdk synth` of a minimal `infra/lib/web-stack.ts` using `cdk-nextjs` with Next.js 16.4; if either fails, record the error in research.md R15 as a `revise(implement)` commit before going on
 
 ---
 

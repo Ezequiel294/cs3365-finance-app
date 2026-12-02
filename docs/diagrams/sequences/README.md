@@ -43,13 +43,14 @@ Rules that apply to every diagram, so they are not repeated in each one:
    routes, which use the hashed ingest token (see 01-S08).
 2. **Partitioning.** Every item a user owns has `PK = USER#<userId>`. `userId` is the
    Cognito `sub` claim, never a value sent by the browser.
-3. **The save path.** "`TransactionService.save`" always means: convert to USD, match
-   budgets, then one `TransactWriteItems` that writes the transaction and every rollup it
-   affects (day, month, category, tag, and budget period and day items). Edits and deletes
-   subtract the old values and add the new ones in the same call, with a `version`
-   condition. If the condition fails, the service re-reads and retries once, then returns
-   `409`. Transactions with `kind = transfer` or `kind = card_payment` are kept out of
-   spending rollups and budgets.
+3. **The save path.** "`TransactionService.save`" always means: check the account, match
+   duplicates, then one `TransactWriteItems` that writes the transaction with its source
+   claims (`ROWFP#` for a statement row) and adds to the account's `transactionCount`.
+   Amounts are saved in the currency they happened in; nothing is converted when money is
+   received or spent. Merges and deletes carry a `version` condition; if it fails the
+   request returns `409`. Transactions with `kind = transfer` or `kind = card_payment` are
+   kept out of spending and income. Features 02 to 04 add categorization, rollups, and
+   budget items to the same write.
 4. **Errors.** Services throw typed errors, and one central handler maps them to
    `{code, message}` with an HTTP status. Diagrams show only the error branches that change
    what the user sees.
@@ -69,11 +70,11 @@ Rules that apply to every diagram, so they are not repeated in each one:
 
 | Table | Items (SK unless noted) |
 |---|---|
-| `Transactions` | `TXN#<date>#<id>`. GSI **review** (`reviewPK`, sparse: set only while a transaction needs a decision) |
+| `Transactions` | `TXN#<date>#<id>` (with `sources`, `sourceRefs`, `possibleDuplicateOf`, `declinedDuplicateIds`, `version`). GSI **review** (`reviewPK`, `reviewSK`; sparse: set only while a transaction needs a decision, `reviewSK = DUPLICATE#<localDate>#<id>` for a possible duplicate) |
 | `InvestmentTx` | `INV#<date>#<id>`. GSI **ticker** (`USER#id#<ticker>`) |
 | `Aggregates` | `DAY#<date>#TOTAL`, `MONTH#<yyyy-mm>#TOTAL`, `#CAT#<id>`, `#TAG#<id>`, `#INV`, `BUDGET#<id>#P#<periodStart>`, `BUDGET#<id>#D#<date>`, `HOLDING#<broker>#<ticker>`, `CASH#<broker>`. Global: `PK = FX#USD-CRC#<date>`, `PK = PRICE#<ticker>` (`marketTime` is shown to the user; fresh for 15 min by `retrievedAt`; DynamoDB TTL 30 days so the last known price survives) |
-| `Reference` | `PROFILE` (time zone, week start), `ACCOUNT#` (bank, currency, `iban`, `cardLast4s`), `CAT#`, `TAG#`, `RULE#<merchantKey>` (category, tags, optional kind), `BUDGET#`, `BROKER#` (fee schedule). Global (`PK = GLOBAL`): `CAT#` (the sixteen categories seeded at deploy), `RULE#` |
-| `Ingestion` | `CONN#gmail#<id>`, `MSG#<Message-ID>` (status, reason, rawRef), `IMPORT#<id>`, `FILE#<sha256>` (latest importId and its status; reclaimable when `FAILED`), `ROWFP#<hash>` (written in the same transaction as the row's `TXN`). Lookup: `PK = TOKEN#<sha256>` |
+| `Reference` | `PROFILE` (time zone, week start), `ACCOUNT#` (bank, currency, `iban`, `cardLast4s`, `transactionCount`), `CAT#`, `TAG#`, `RULE#<merchantKey>` (category, tags, optional kind), `BUDGET#`, `BROKER#` (fee schedule). Global (`PK = GLOBAL`): `CAT#` (the sixteen categories seeded at deploy), `RULE#` |
+| `Ingestion` | `CONN#gmail#<id>`, `MSG#<Message-ID>` (status, reason, rawRef, `receivedAt`; no TTL, so a re-sent email is never recorded twice), `UNPARSED#<receivedAt>#<Message-ID>` (an email not understood; TTL 30 days), `IMPORT#<id>`, `FILE#<sha256>` (latest importId and its status; reclaimable when `FAILED`), `ROWFP#<hash>` (written in the same transaction as the row's `TXN`). Lookup: `PK = TOKEN#<sha256>` |
 
 ## Index (in scope)
 
@@ -86,6 +87,7 @@ Rules that apply to every diagram, so they are not repeated in each one:
 | 01-S05 | Record incoming money | [01](01-accounts-and-ingestion.md#01-s05--record-incoming-money) |
 | 01-S08 | Authorise a connection (Gmail) | [01](01-accounts-and-ingestion.md#01-s08a--connect-gmail) (3 diagrams, including retrying an email that was not understood) |
 | 01-S09 | Be told a connection stopped working | [01](01-accounts-and-ingestion.md#01-s09--detect-a-stale-connection) |
+| 01-S10 | Delete a transaction (backlog feature change on 01-S03) | [01](01-accounts-and-ingestion.md#01-s10--delete-a-transaction) |
 | 02-S02 | Category and tags on a transaction | [02](02-categorization-and-rules.md#02-s02--set-category-and-tags) |
 | 02-S02a | List and create categories and tags (supports 02-S02, 03-S02) | [02](02-categorization-and-rules.md#02-s02a--list-and-create-categories-and-tags) |
 | 02-S03 | Automatic categorization | [02](02-categorization-and-rules.md#02-s03--categorize-automatically) |
@@ -148,8 +150,11 @@ sequence diagram and are carried into the product backlog.
 
 - A transaction has **one category and any number of tags**. Where a one-pager says
   "spending group", read "tag". Budgets are set per category and/or tags.
-- Totals are kept in **USD**. CRC amounts are converted at the BCCR rate of the transaction
-  date. The original amount, currency, rate, and rate date stay on the transaction.
+- Every amount stays in **the currency it happened in**, and totals are kept per currency.
+  A conversion is recorded only when money actually changes currency (an exchange, or a
+  transfer between accounts in different currencies), at the rate applied. A figure that
+  must combine currencies, such as net worth, is converted at the latest BCCR rate, labeled
+  as an estimate, and not stored.
 - A transaction that arrives from both Gmail and a CSV statement is **merged
   automatically**. Only near matches are flagged for the user to review.
 - Parsing uses **bank templates only**, for two banks: **BAC Credomatic and Banco Nacional**

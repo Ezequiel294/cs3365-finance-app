@@ -185,3 +185,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/diagrams/class-diagram.md` (§1a, §2a–2d, §3a, §3c, §4, §6, §7), `docs/diagrams/sequences/03-budgets-and-limits.md`, `docs/diagrams/sequences/README.md`, `docs/diagrams/context.md`, `docs/diagrams/architecture.md`, and the `plan.md`, `research.md`, `data-model.md`, `contracts/api.md`, and `quickstart.md` of features 001 and 002
+
+#### tasks — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution

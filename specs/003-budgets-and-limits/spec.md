@@ -26,7 +26,8 @@ Where 1-pager 03 and `docs/requirements-changes.md` disagree, the latter wins:
   has week, month, or year).
 - Weeks start on the day the user chooses in **Settings** (Monday unless changed), not on
   each budget's own start date.
-- **Totals and budgets are kept per currency**; spending is never converted to compare it
+- **Totals and budgets are kept per currency**: each budget has one currency, colones or
+  dollars, and counts only spending in that currency; nothing is converted to compare it
   with a limit.
 - **Warnings are removed** (03-S01): delivering them needs push notifications, which are
   not part of the design.
@@ -73,7 +74,7 @@ on tag Hobby, and see each on the Budgets page with only its own spending counte
    appears on that one page with its progress, budgets over their limit come first, and
    the page header counts how many are on track and how many are over.
 4. **Given** this month already has ₡14,000 of purchases tagged University, **When** the
-   user creates a monthly University budget, **Then** the new budget already shows
+   user creates a monthly University budget in colones, **Then** the new budget already shows
    ₡14,000 spent, without waiting for a new transaction.
 5. **Given** a budget on category Groceries and tag University, **When** a purchase filed
    as Groceries with tags University and Hobby is recorded, **Then** it counts in the budget
@@ -100,6 +101,13 @@ on tag Hobby, and see each on the Budgets page with only its own spending counte
 12. **Given** any budget at any level of spending, **When** a transaction is recorded,
     **Then** the transaction is recorded exactly as it would be with no budget: no budget
     blocks, delays, or changes a transaction.
+13. **Given** a budget in colones on tag University, **When** a $40 purchase tagged
+    University is recorded, **Then** it does not count in that budget and is not converted;
+    it counts only in a dollar budget that matches it. *(Per `docs/requirements-changes.md`,
+    "Budget currency".)*
+14. **Given** the budget form, **When** it opens for a user whose accounts are all in one
+    currency, **Then** that currency is already chosen; otherwise the user chooses colones
+    or dollars before saving.
 
 ---
 
@@ -223,10 +231,8 @@ while every transaction, category, tag, and other budget stays as it was.
   budget.
 - A budget's limit is changed partway through a period: the current period is compared with
   the new limit from then on.
-- A transaction in a currency different from the one a budget's limit is in: it is never
-  converted. [NEEDS CLARIFICATION: does a budget hold one currency and count only spending
-  in that currency, or hold a limit per currency, each compared with that currency's
-  spending?]
+- A transaction in a currency other than a budget's: it does not count in that budget and is
+  never converted. Spending in both currencies on one area needs two budgets, one in each.
 - A user with one account and one currency who configures nothing: they can create a budget
   with no category and no tag that counts all their spending.
 - A budget names a category or tag that the user later stops using: the budget keeps counting
@@ -239,9 +245,11 @@ while every transaction, category, tag, and other budget stays as it was.
 **Budgets (03-S02)**
 
 - **FR-001**: Users MUST be able to create a budget with a name (1 to 40 characters after
-  trimming), a positive limit in whole minor units, a period, and zero or more categories and
+  trimming), a currency (CRC or USD), a positive limit in whole minor units of that currency,
+  a period, and zero or more categories and
   zero or more tags from their own catalog.
-- **FR-002**: A transaction MUST count in a budget when it counts as spending, its date falls
+- **FR-002**: A transaction MUST count in a budget when it counts as spending, it is in the
+  budget's currency, its date falls
   in the budget's current period, its category is one of the budget's categories (or the
   budget names none), and it has at least one of the budget's tags (or the budget names
   none). It MUST count at most once per budget.
@@ -262,9 +270,9 @@ while every transaction, category, tag, and other budget stays as it was.
   reachable in one step from every page.
 - **FR-009**: Categories and tags that no budget targets MUST keep their monthly totals per
   currency, as feature 002 keeps them, with no limit compared against them.
-- **FR-010**: A budget's limit and spent amount MUST be kept per currency and never
-  converted. [NEEDS CLARIFICATION: one currency per budget, counting only spending in that
-  currency, or a limit per currency within one budget?]
+- **FR-010**: A budget MUST have one currency. Only spending in that currency MUST count in
+  it, and amounts MUST NOT be converted to compare them with the limit. The currency MUST be
+  preselected when all the user's accounts are in one currency.
 - **FR-011**: No budget MAY block, delay, or change any transaction.
 
 **Proportion used (03-S11)**
@@ -315,7 +323,7 @@ while every transaction, category, tag, and other budget stays as it was.
 
 - **Budget**: A spending limit the user keeps. Name, limit, period (week, month, quarter,
   year, or custom range with start and end dates), the categories and tags it targets
-  (either may be empty), and its currency handling (FR-010). Always the user's own.
+  (either may be empty), and its currency (CRC or USD). Always the user's own.
 - **Budget progress**: For the current period of one budget: the period's start and end,
   days left, amount spent, limit, amount left or over, percentage used, and the even-pace
   amount for today. Derived from the transactions, never entered.
@@ -356,8 +364,10 @@ while every transaction, category, tag, and other budget stays as it was.
   cut at month boundaries, is kept (FR-019).
 - The design shows a budget's limit in USD ("Limit (USD)" in the class diagram, and a
   budget dialog of "$300"), which contradicts the per-currency rule in
-  `docs/requirements-changes.md` and the constitution. FR-010 follows the per-currency rule;
-  the plan corrects the class diagram and the 03 sequences.
+  `docs/requirements-changes.md` and the constitution. FR-010 follows the per-currency rule
+  with one currency per budget, recorded in `docs/requirements-changes.md` ("Budget
+  currency"); the plan corrects the class diagram, the 03 sequences, and the sequences
+  README's "Totals are kept in USD" line.
 - Only the current period of each budget is shown. The design keeps earlier periods too
   (up to 11), but no story in this feature shows them; comparing periods is 04-S02, removed
   from scope.

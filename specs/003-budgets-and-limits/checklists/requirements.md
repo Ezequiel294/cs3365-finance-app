@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,6 +31,6 @@
 
 ## Notes
 
-- Two open questions remain, marked in the spec: whether 03-S13 (in-app budget warning) is in
-  this feature (Scope), and how a budget handles currency (FR-010, Edge Cases, Key Entities).
+- The two open questions are resolved: 03-S13 stays in the backlog (Scope), and each budget
+  has one currency (FR-010, recorded in `docs/requirements-changes.md`, "Budget currency").
 - Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`

@@ -20,6 +20,9 @@ export const Keys = {
   categoryPrefix: 'CAT#',
   tag: (id: string) => `TAG#${id}`,
   tagPrefix: 'TAG#',
+  /** The user's rule for one normalized merchant (research R6); there are no global rules. */
+  rule: (merchantKey: string) => `RULE#${merchantKey}`,
+  rulePrefix: 'RULE#',
   /** A category or tag rollup of one month in one currency (research R1). */
   month: (month: string, dimension: 'CAT' | 'TAG', id: string, currency: string) => `MONTH#${month}#${dimension}#${id}#${currency}`,
 };

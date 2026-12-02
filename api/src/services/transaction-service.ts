@@ -1,7 +1,8 @@
 import { isKindAllowed } from "@shared/kinds";
 import { flow } from "@shared/money";
 import type { NewTransaction, TransactionChanges } from "@shared/schemas/transaction";
-import type { Category, Tag, Transaction } from "@shared/types";
+import type { Category, Rule, Tag, Transaction } from "@shared/types";
+import { Normalizer } from "../categorize/normalizer";
 import { ulid } from "ulid";
 import type { Clock } from "../clock";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
@@ -61,6 +62,9 @@ const MESSAGES = {
   gone: "This transaction no longer exists. Reload the page.",
   changed: "This transaction changed while you were saving. Reload and try again.",
 };
+
+/** DynamoDB's limit on the items of one TransactWriteItems (research R8). */
+const MAX_WRITE_ITEMS = 100;
 
 /** Retries of a write cancelled by a TransactionConflict on a shared rollup item (research R8). */
 const CONFLICT_RETRIES = 5;
@@ -126,7 +130,7 @@ export class TransactionService {
    * deltas of `old` → `next` in one TransactWriteItems, retried up to 5 times with 25–400 ms
    * jittered backoff when DynamoDB cancels it for a TransactionConflict.
    */
-  private async write(userId: string, old: Transaction | Transaction[] | undefined, next: Transaction | undefined, items: TransactItem[]): Promise<void> {
+  private async write(userId: string, old: Transaction | Transaction[] | undefined, next: Transaction | Transaction[] | undefined, items: TransactItem[]): Promise<void> {
     const all = [...items, ...(this.aggregates?.addItems(userId, RollupPlanner.plan(old, next)) ?? [])];
     for (let attempt = 0; ; attempt++) {
       try {
@@ -188,6 +192,7 @@ export class TransactionService {
         txn.reviewPK = `USER#${userId}`;
       }
     }
+    setMerchantKey(txn);
     setIndexKeys(userId, txn);
     await this.write(userId, undefined, txn, [this.txns.putItem(userId, txn), this.ref.accountCountItem(userId, input.accountId, 1)]);
     return txn;
@@ -238,6 +243,7 @@ export class TransactionService {
     // R3 merged fields: a merchant set by hand stays; otherwise the alert's, which a BN
     // statement may have cut at 30 characters (FR-027).
     if (!existing.userSetFields.includes("merchantRaw") && parsed.source === "gmail" && parsed.merchantRaw) merged.merchantRaw = parsed.merchantRaw;
+    setMerchantKey(merged);
     setIndexKeys(userId, merged);
     await this.write(userId, existing, merged, [this.txns.updateItem(userId, merged, existing.version), ...extraItems]);
   }
@@ -267,6 +273,7 @@ export class TransactionService {
 
   private async saveBuilt(userId: string, txn: Transaction, extraItems: TransactItem[]): Promise<void> {
     if (txn.reviewSK) txn.reviewPK = `USER#${userId}`;
+    setMerchantKey(txn);
     setIndexKeys(userId, txn);
     const items = [this.txns.putItem(userId, txn), ...extraItems];
     try {
@@ -332,6 +339,7 @@ export class TransactionService {
     };
     if (merchantRaw !== undefined) merged.merchantRaw = merchantRaw;
     applyMergedFiling(merged, keep, drop);
+    setMerchantKey(merged);
     setIndexKeys(userId, merged);
     delete merged.possibleDuplicateOf;
     delete merged.reviewPK;
@@ -368,13 +376,64 @@ export class TransactionService {
         throw new ValidationError("Check the highlighted fields.", { kind: MESSAGES.kind[current.direction] });
       }
       const next = applyChanges(current, changes);
+      // Transactions saved before 002 get their merchant key on their first edit (research R6).
+      setMerchantKey(next);
       setIndexKeys(userId, next);
       try {
         await this.write(userId, current, next, [this.txns.updateItem(userId, next, current.version)]);
-        return { transaction: next, offerRule: null };
+        // The remember question is offered when the category or type changed (FR-016).
+        const corrected = next.categoryId !== current.categoryId || next.kind !== current.kind;
+        return { transaction: next, offerRule: corrected && next.merchantKey ? { merchantKey: next.merchantKey } : null };
       } catch (e) {
         if (!isVersionFailure(e)) throw e;
         if (attempt >= 1) throw new ConflictError(MESSAGES.changed);
+      }
+    }
+  }
+
+  /**
+   * Files the merchant's waiting transactions by a rule just saved (research R6, FR-018) and
+   * returns how many left the "To categorize" list. Only the uncategorized index is read, so a
+   * transaction that already has a category is never changed. Writes go in chunks of at most
+   * 100 items (TXN# updates plus the chunk's netted rollup keys); a chunk whose version
+   * condition fails is retried once from a fresh read.
+   */
+  async fileWaiting(userId: string, rule: Rule): Promise<number> {
+    const waiting = (await this.txns.listUncategorized(userId)).filter((t) => (t.merchantKey ?? Normalizer.normalize(t.merchantRaw)) === rule.merchantKey);
+    let filed = 0;
+    let chunk: Transaction[] = [];
+    const flush = async () => {
+      if (chunk.length) filed += await this.fileChunk(userId, rule, chunk);
+      chunk = [];
+    };
+    for (const t of waiting) {
+      const candidate = [...chunk, t];
+      const planned = candidate.map((c) => fileByRule(userId, c, rule)).filter((p): p is { old: Transaction; next: Transaction } => Boolean(p));
+      const size = planned.length + RollupPlanner.plan(planned.map((p) => p.old), planned.map((p) => p.next)).length;
+      if (size > MAX_WRITE_ITEMS && chunk.length) {
+        await flush();
+        chunk = [t];
+      } else {
+        chunk = candidate;
+      }
+    }
+    await flush();
+    return filed;
+  }
+
+  private async fileChunk(userId: string, rule: Rule, chunk: Transaction[]): Promise<number> {
+    let current = chunk;
+    for (let attempt = 0; ; attempt++) {
+      const planned = current.map((t) => fileByRule(userId, t, rule)).filter((p): p is { old: Transaction; next: Transaction } => Boolean(p));
+      if (planned.length === 0) return 0;
+      try {
+        await this.write(userId, planned.map((p) => p.old), planned.map((p) => p.next), planned.map((p) => this.txns.updateItem(userId, p.next, p.old.version)));
+        return planned.filter((p) => p.old.uncatPK && !p.next.uncatPK).length;
+      } catch (e) {
+        if (attempt >= 1 || !isConditionFailure(e) || isTransactionConflict(e)) throw e;
+        // Fresh read: drop the ones deleted or filed since (they no longer wait).
+        const fresh = await Promise.all(current.map((t) => this.txns.get(userId, t.id)));
+        current = fresh.filter((t): t is Transaction => Boolean(t && !t.categoryId));
       }
     }
   }
@@ -435,6 +494,37 @@ export function setIndexKeys(userId: string, t: Transaction): void {
     delete t.uncatPK;
     delete t.uncatSK;
   }
+}
+
+/** `merchantKey` from the merchant text (research R4); absent when it normalizes to nothing. */
+export function setMerchantKey(t: Transaction): void {
+  const key = Normalizer.normalize(t.merchantRaw);
+  if (key) t.merchantKey = key;
+  else delete t.merchantKey;
+}
+
+/**
+ * A waiting transaction filed by a rule (research R6): the rule's category with categorizedBy
+ * "rule"; its tags unless the user set tags by hand; its kind unless the transaction has a
+ * manual source or the user set its kind. Undefined when the rule changes nothing.
+ */
+function fileByRule(userId: string, t: Transaction, rule: Rule): { old: Transaction; next: Transaction } | undefined {
+  if (t.categoryId) return undefined;
+  const next: Transaction = { ...t, tagIds: t.tagIds ?? [], merchantKey: rule.merchantKey, version: t.version + 1 };
+  let changed = false;
+  if (rule.categoryId) {
+    next.categoryId = rule.categoryId;
+    next.categorizedBy = "rule";
+    if (!t.userSetFields.includes("tagIds")) next.tagIds = [...rule.tagIds];
+    changed = true;
+  }
+  if (rule.kind && !t.sources.includes("manual") && !t.userSetFields.includes("kind") && isKindAllowed(t.direction, rule.kind) && rule.kind !== t.kind) {
+    next.kind = rule.kind;
+    changed = true;
+  }
+  if (!changed) return undefined;
+  setIndexKeys(userId, next);
+  return { old: t, next };
 }
 
 /** The new version of a transaction after a user's edit; changed fields join userSetFields (FR-022). */

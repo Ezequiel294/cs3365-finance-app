@@ -1,4 +1,4 @@
-import type { Account, Category, Tag } from '@shared/types';
+import type { Account, Category, Rule, Tag } from '@shared/types';
 import { ConflictError } from '../../src/errors';
 import type { ReferenceStore } from '../../src/repositories/reference-repository';
 
@@ -8,6 +8,23 @@ export class FakeReference implements ReferenceStore {
   /** Catalog items by partition: 'GLOBAL' or a user id. */
   readonly categories = new Map<string, Map<string, Category>>();
   readonly tags = new Map<string, Map<string, Tag>>();
+  readonly rules = new Map<string, Map<string, Rule>>();
+  /** How many times listRules ran (one query per import, research R3). */
+  listRulesCalls = 0;
+
+  async getRule(userId: string, merchantKey: string) {
+    const r = this.part(this.rules, userId).get(merchantKey);
+    return r ? structuredClone(r) : undefined;
+  }
+
+  async listRules(userId: string) {
+    this.listRulesCalls += 1;
+    return [...this.part(this.rules, userId).values()].map((r) => structuredClone(r));
+  }
+
+  async putRule(userId: string, rule: Rule) {
+    this.part(this.rules, userId).set(rule.merchantKey, structuredClone(rule));
+  }
 
   private part<T>(map: Map<string, Map<string, T>>, key: string): Map<string, T> {
     let m = map.get(key);

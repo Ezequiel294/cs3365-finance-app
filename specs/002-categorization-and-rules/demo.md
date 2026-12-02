@@ -193,3 +193,52 @@ Demo steps for a person (signed in, with at least three uncategorized purchases)
 
 Still needs a person: the Review page in a browser (tab count, badge, toast, "All caught
 up") and the SC-002 time with a person choosing each row's category.
+
+## Phase 6: US4 (02-S05) Correct a categorization and have it remembered
+
+What it shows: a correction answered "Always" saves one rule for the merchant, which at once
+files that merchant's waiting transactions; a type correction is remembered the same way.
+
+Tests (written first and confirmed failing: 12 failures in 7 files, the normalizer, rule
+schema, rule service, rules router, `fileWaiting`, and remember wording missing):
+`categorize/normalizer.test.ts` (research R4 examples, S4.8), `shared/schemas/rule.test.ts`,
+`rule-service.test.ts` (normalized key, unknown or another user's ids, one rule per
+merchant, `{rule, filed}`), `transaction-service.file-waiting.test.ts` (only that merchant's
+waiting transactions; hand-set tags and kinds kept; a type-only rule; chunks of at most 100
+items with a 20-tag rule over 6 months and 2 currencies; the retry from a fresh read; FR-026),
+`transaction-service.update.test.ts` (`offerRule`, `merchantKey` on create and save),
+`rules-router.test.ts`, and `app/lib/remember-prompt.test.ts`. `npx vitest run`: 66 files,
+410 tests, all pass. `npm run typecheck` clean.
+
+Deploy: `~/tmp/p002/deploy.sh` (no `AWS::SSM::Parameter`); Data unchanged, Api and Web
+`UPDATE_COMPLETE`.
+
+Verified on the deployed API (`synthetic-p3-002`):
+
+| Scenario | Step | Result |
+|---|---|---|
+| S4.8 | Six manual entries: "AUTOMERCADO ESCAZU 042", "Automercado  Escazu 17", "AUTOMERCADO ESCAZU 3", "automercado escazu", "AUTOMERCADO-ESCAZU 042", "AUTOMERCADO CURRIDABAT 11" | The first five get `merchantKey` "automercado escazu", the last "automercado curridabat" ✅ |
+| S4.1 | `PATCH` the first to Groceries + University | `offerRule: {merchantKey: "automercado escazu"}`; a tags-only change gives `offerRule: null` ✅ |
+| S4.3, S4.9 | `PUT /api/rules/automercado%20escazu {categoryId: "groceries", tagIds: [University]}` | `200`, `filed: 4`; the four others are Groceries + University, `categorizedBy: "rule"`; Review count 6 → 1 (only Curridabat waits) ✅ |
+| S4.4, S4.7 | `PUT` the same key with Eating out | `filed: 0`; one `RULE#automercado escazu` item, now `eating-out`; the transactions already filed keep Groceries ✅ |
+| Contract | `PUT /api/rules/Automercado%20042`; a body with neither category nor type | `400` "This merchant is not in its normalized form."; `400` `fields.categoryId` "A rule needs a category or a type." ✅ |
+| S4.6 | Two statement-style rows "DTR:inversiones_hapi_VT" (bank transfer sent, ₡50,000, waiting). `PATCH` one to `transfer` | `200`, no longer waiting, `offerRule: {merchantKey: "dtr inversiones hapi vt"}` ✅ |
+| S4.6 | `PUT /api/rules/dtr%20inversiones%20hapi%20vt {kind: "transfer"}` | `filed: 1`: the other row is now `transfer`, out of the list (Review count 3 → 1) ✅ |
+| SC-007 | 100 waiting manual entries "SPOTIFY P<n>" (one merchant "spotify p"), then `PUT` a rule with Subscriptions and two tags | `filed: 100`, 408 ms of Lambda time (1.3 s from the agent's machine, CLI included); `MONTH#2026-10#CAT#subscriptions#CRC` and both tag totals = ₡3,532 over 100 transactions; Review count 101 → 1 ✅ |
+
+Demo steps for a person (signed in):
+
+1. Open a Spotify charge, choose Subscriptions → Save: the dialog asks "Always file Spotify as
+   Subscriptions?" with "Always" and "Only this one". "Only this one" closes it; nothing else
+   changes.
+2. Repeat and choose "Always": toast "Rule saved." (or "Rule saved. Filed {n} more from
+   Spotify." when others were waiting); those leave Review.
+3. In Review, choose a category in a row: the toast "Filed under {category}." carries
+   "Always file {merchant} this way"; clicking it saves the rule and the list and counts are
+   read again.
+4. Open the BAC row `DTR:inversiones_hapi_VT`, change Type to "Between my own accounts" →
+   Save: "Always record DTR:inversiones_hapi_VT as Between my own accounts?"; "Always" shows
+   "Rule saved." and the row gets the "Not counted" badge.
+
+Still needs a person: the remember question, the toast action, and the toasts in a browser,
+and SC-007 seen there (row and totals within 1 s).

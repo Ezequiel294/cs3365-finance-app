@@ -150,3 +150,31 @@ describe("TransactionService.update (02-S02, research R5)", () => {
     await expect(service.update(USER, "t1", { categoryId: "eating-out" }, "user")).rejects.toThrow();
   });
 });
+
+describe("TransactionService.update offerRule and merchantKey (02-S05, FR-016)", () => {
+  beforeEach(() => {
+    txns.seed(USER, transaction({ id: "sp", localDate: "2026-11-10", merchantRaw: "SPOTIFY P1", tagIds: [], version: 1 }), transaction({ id: "none", localDate: "2026-11-10", tagIds: [], version: 1 }));
+  });
+
+  it("offers a rule when the category changed and there is a merchant (S4.1)", async () => {
+    const { offerRule, transaction: t } = await service.update(USER, "sp", { categoryId: "subscriptions" }, "user");
+    expect(offerRule).toEqual({ merchantKey: "spotify p" });
+    expect(t.merchantKey).toBe("spotify p");
+  });
+
+  it("offers a rule when the kind changed (S4.6)", async () => {
+    expect((await service.update(USER, "sp", { kind: "transfer" }, "user")).offerRule).toEqual({ merchantKey: "spotify p" });
+  });
+
+  it("offers none when only tags changed, or with no merchant (spec Edge Cases)", async () => {
+    expect((await service.update(USER, "sp", { tagIds: ["uni"] }, "user")).offerRule).toBeNull();
+    expect((await service.update(USER, "none", { categoryId: "groceries" }, "user")).offerRule).toBeNull();
+  });
+
+  it("writes merchantKey on create and on save", async () => {
+    const created = await service.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 100, currency: "CRC", localDate: "2026-11-10", merchantRaw: "Automercado Escazu 17" });
+    expect(created.merchantKey).toBe("automercado escazu");
+    const saved = await service.saveMatched(USER, { accountId: "acc-1", localDate: "2026-11-10", direction: "out", kind: "purchase", currency: "CRC", amountMinor: 1, merchantRaw: "TEF A : 987654321", source: "csv", sourceRef: "x" }, { type: "none" });
+    expect((await txns.get(USER, saved.transactionId))!.merchantKey).toBe("tef a 987654321");
+  });
+});

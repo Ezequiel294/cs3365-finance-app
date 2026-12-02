@@ -1,4 +1,4 @@
-import type { Account, Category, Tag } from '@shared/types';
+import type { Account, Category, Rule, Tag } from '@shared/types';
 import { ConflictError } from '../errors';
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from './dynamo-store';
 import { Keys } from './keys';
@@ -22,7 +22,14 @@ export interface CatalogStore {
   putTag(userId: string, tag: Tag): Promise<void>;
 }
 
-export class ReferenceRepository implements ReferenceStore, CatalogStore {
+/** The user's merchant rules (research R3, R6). */
+export interface RuleStore {
+  getRule(userId: string, merchantKey: string): Promise<Rule | undefined>;
+  listRules(userId: string): Promise<Rule[]>;
+  putRule(userId: string, rule: Rule): Promise<void>;
+}
+
+export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore {
   constructor(private readonly store: DynamoStore, private readonly table: string) {}
 
   private key(userId: string, id: string) {
@@ -123,6 +130,20 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore {
 
   async putTag(userId: string, tag: Tag): Promise<void> {
     await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.tag(tag.id), ...tag }, { expression: 'attribute_not_exists(SK)' });
+  }
+
+  async getRule(userId: string, merchantKey: string): Promise<Rule | undefined> {
+    return strip<Rule>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.rule(merchantKey) }));
+  }
+
+  /** Every rule of the user in one query (`begins_with RULE#`), loaded once per import. */
+  async listRules(userId: string): Promise<Rule[]> {
+    return this.listPrefix<Rule>(Keys.user(userId), Keys.rulePrefix);
+  }
+
+  /** Puts the rule, replacing any earlier one for the merchant (FR-017). */
+  async putRule(userId: string, rule: Rule): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.rule(rule.merchantKey), ...rule });
   }
 
   /** Adds `delta` to the account's transactionCount inside a transaction (research R6). */

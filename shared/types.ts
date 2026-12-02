@@ -140,3 +140,13 @@ export interface Catalog {
   categories: Category[];
   tags: Tag[];
 }
+
+/** What the user decided for one merchant (data-model.md Rule); one per merchant per user. */
+export interface Rule {
+  merchantKey: string;
+  categoryId?: string;
+  tagIds: string[];
+  /** Applied to statement rows and alerts only (FR-020). */
+  kind?: TransactionKind;
+  updatedAt: string;
+}

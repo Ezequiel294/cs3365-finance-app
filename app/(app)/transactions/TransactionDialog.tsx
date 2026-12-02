@@ -5,7 +5,9 @@ import { formatMoney } from "@shared/money";
 import type { TransactionChanges } from "@shared/schemas/transaction";
 import type { Account, Catalog, Transaction, TransactionKind } from "@shared/types";
 import { useState, useTransition } from "react";
+import { saveRule } from "@/app/actions/review";
 import { deleteTransaction, updateTransaction } from "@/app/actions/transactions";
+import { rememberQuestion, ruleSavedToast } from "@/app/lib/remember-prompt";
 import { filingLabel } from "@/app/lib/filing-label";
 import { Button } from "@/app/ui/Button";
 import { ChipSelect } from "@/app/ui/ChipSelect";
@@ -31,6 +33,8 @@ export function TransactionDialog({ transaction, account, catalog, onClose, onDe
   const [tagIds, setTagIds] = useState<string[]>(transaction.tagIds ?? []);
   const [kind, setKind] = useState<TransactionKind>(transaction.kind);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  // After a save whose response offers a rule, the remember question (02-S05, FR-016).
+  const [asking, setAsking] = useState<{ merchantKey: string; saved: Transaction; kindChanged: boolean; categoryChanged: boolean } | null>(null);
   const label = transaction.merchantRaw || KIND_LABEL[transaction.kind];
   const dateLabel = formatDate(transaction.localDate);
   const filed = filingLabel(transaction);
@@ -53,12 +57,32 @@ export function TransactionDialog({ transaction, account, catalog, onClose, onDe
     start(async () => {
       const result = await updateTransaction(transaction.id, c);
       if (result.ok) {
+        const { transaction: saved, offerRule } = result.data;
+        if (offerRule) {
+          setAsking({ merchantKey: offerRule.merchantKey, saved, kindChanged: saved.kind !== transaction.kind, categoryChanged: saved.categoryId !== transaction.categoryId });
+          return;
+        }
         toast("Transaction saved", "positive");
         onClose();
         return;
       }
       setErrors(result.fields ?? {});
       if (!result.fields) toast(result.message || "The transaction was not saved. Check your connection and try again.", "negative");
+    });
+  }
+
+  function remember() {
+    if (!asking) return;
+    const { saved, merchantKey, kindChanged } = asking;
+    start(async () => {
+      // The rule holds the category, the transaction's tags, and the type if it changed (FR-017).
+      const result = await saveRule(merchantKey, saved.categoryId, saved.tagIds ?? [], kindChanged ? saved.kind : undefined);
+      if (result.ok) {
+        toast(ruleSavedToast({ merchant: saved.merchantRaw ?? "", filed: result.data.filed, typeOnly: !saved.categoryId }), "positive");
+      } else {
+        toast(result.message, "negative");
+      }
+      onClose();
     });
   }
 
@@ -73,6 +97,34 @@ export function TransactionDialog({ transaction, account, catalog, onClose, onDe
         toast(result.message, "negative");
       }
     });
+  }
+
+  if (asking) {
+    const categoryName = catalog.categories.find((c) => c.id === asking.saved.categoryId)?.name;
+    const question = rememberQuestion({
+      merchant: asking.saved.merchantRaw ?? "",
+      category: asking.categoryChanged || !asking.kindChanged ? categoryName : undefined,
+      type: asking.kindChanged ? KIND_LABEL[asking.saved.kind] : undefined,
+    });
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        title="Transaction saved"
+        footer={
+          <>
+            <Button variant="secondary" onClick={onClose} disabled={pending}>
+              Only this one
+            </Button>
+            <Button variant="primary" onClick={remember} pending={pending}>
+              Always
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm">{question}</p>
+      </Dialog>
+    );
   }
 
   return (

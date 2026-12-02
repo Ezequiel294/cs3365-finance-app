@@ -55,7 +55,7 @@ export function ReviewInbox({ list, tab, accounts, catalog }: { list: ReviewList
               {waiting.map((t) => {
                 const label = t.merchantRaw || KIND_LABEL[t.kind];
                 return (
-                  <UncategorizedRow key={t.id} id={t.id} label={label} categories={catalog.categories}>
+                  <UncategorizedRow key={t.id} id={t.id} label={label} merchant={t.merchantRaw} categories={catalog.categories}>
                     <p className="truncate text-sm font-medium">{label}</p>
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-text-secondary">
                       <span>{dateLabel(t.localDate)}</span>

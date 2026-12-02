@@ -293,6 +293,12 @@ range "Aug 2026 – Oct 2026", and the month table.
 - A user whose accounts are all in dollars who once entered a colones amount by hand: the
   pages open in dollars and offer the switch, and the colones month says so in the dollar
   view.
+- A user whose only spending and income are older than the last twelve months: the
+  dashboard opens on the latest month that has any, with the month picker free to step
+  forward to the current month.
+- A user whose only transactions are transfers between their own accounts or card payments:
+  they have no spending and no income, so the whole page shows "Nothing to show yet"
+  (FR-007), and the month picker is not offered.
 - A user with one account and one currency who configures nothing: the dashboard answers
   from the built-in categories and their transactions alone; no budget, tag, or setting is
   needed.
@@ -307,7 +313,7 @@ range "Aug 2026 – Oct 2026", and the month table.
   showing one month at a time.
 - **FR-002**: Without a chosen month, the dashboard MUST open on the current month if it has
   spending or income in the currency shown, otherwise on the latest of the last twelve
-  months that has.
+  months that has; when none of the twelve has, on the latest earlier month that has.
 - **FR-003**: Users MUST be able to step to earlier and later months, never later than the
   current month and never earlier than their first month with any transaction; the chosen month, currency, and breakdown MUST be part of the page address.
 - **FR-004**: The dashboard MUST show, in order: Spent, Money in, Left over (money in minus

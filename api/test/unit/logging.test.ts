@@ -1,0 +1,245 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { S3Event } from "aws-lambda";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+/**
+ * Constitution VII: logs never contain amounts, merchants, account numbers, or email bodies.
+ * Everything that reaches the Powertools logger (the one sink that ships to CloudWatch) is
+ * captured, along with console output, while a manual entry, a statement import, and an email
+ * run end to end through the real handlers with mocked services.
+ */
+const sink = vi.hoisted(() => ({ calls: [] as unknown[][] }));
+
+vi.mock("@aws-lambda-powertools/logger", () => {
+  class Logger {
+    info(...args: unknown[]) { sink.calls.push(["info", ...args]); }
+    warn(...args: unknown[]) { sink.calls.push(["warn", ...args]); }
+    error(...args: unknown[]) { sink.calls.push(["error", ...args]); }
+    debug(...args: unknown[]) { sink.calls.push(["debug", ...args]); }
+  }
+  return { Logger };
+});
+
+const pipeline = vi.hoisted(() => ({ processCsv: vi.fn(), ingestRawEmail: vi.fn() }));
+vi.mock("../../src/factory", async (importOriginal) => {
+  const original = await importOriginal<typeof import("../../src/factory")>();
+  class ServiceFactory extends original.ServiceFactory {
+    // Both handlers build their pipeline from the factory; the test supplies it.
+    override ingestPipeline() {
+      return pipeline as never;
+    }
+  }
+  return { ...original, ServiceFactory };
+});
+
+const { createApp } = await import("../../src/handlers/api");
+const { handler: importWorker } = await import("../../src/handlers/import-worker");
+const { TestFactory } = await import("../helpers/test-factory");
+const { TransactionService } = await import("../../src/services/transaction-service");
+const { account, FakeReference } = await import("../helpers/fake-reference");
+const { FakeTransactions } = await import("../helpers/fake-transactions");
+const { httpEvent, lambdaContext } = await import("../helpers/events");
+
+const SAMPLES = join(__dirname, "..", "..", "..", "docs", "samples");
+const BAC_ALERT = readFileSync(join(SAMPLES, "bac-card-alert.eml"), "utf8");
+
+const IBAN = "CR00010200000123456781";
+const FORBIDDEN = [
+  "500000", "5,000", "₡5", // the manual entry's amount
+  "203243", "2,032.43", "191367", "1,913.67", // the statement's totals
+  "2,000.00", "200000", // the alert's amount
+  "FM ESC", "AVENIDA ESCAZU", "Super Fresh", // merchants
+  IBAN, "123456781", "1111", // account and card numbers
+  "MIME-Version", "Content-Type", "notificacionbac", "Comercio", // email body
+];
+
+let consoleOut: string[];
+
+function logged(): string {
+  return JSON.stringify(sink.calls) + consoleOut.join("\n");
+}
+
+function expectClean() {
+  const text = logged();
+  for (const value of FORBIDDEN) expect(text, `log contains "${value}"`).not.toContain(value);
+}
+
+beforeEach(() => {
+  sink.calls.length = 0;
+  consoleOut = [];
+  for (const m of ["log", "info", "warn", "error", "debug"] as const) {
+    vi.spyOn(console, m).mockImplementation((...args: unknown[]) => { consoleOut.push(args.map(String).join(" ")); });
+  }
+  pipeline.processCsv.mockReset();
+  pipeline.ingestRawEmail.mockReset();
+});
+
+describe("Logs carry no amounts, merchants, account numbers, or email bodies (constitution VII)", () => {
+  it("a manual entry, saved and failed", async () => {
+    const ref = new FakeReference();
+    ref.seed("user-1", account({ id: "acc-1", currency: "CRC", iban: IBAN, cardLast4s: ["1111"] }));
+    const txns = new FakeTransactions();
+    let fail = false;
+    const store = {
+      async transactWrite(items: unknown[]) {
+        if (fail) throw new Error(`Write failed for ${JSON.stringify(items)}`);
+        txns.apply(items);
+        ref.apply(items);
+      },
+    };
+    const service = new TransactionService({ reference: ref, transactions: txns, store, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: () => "txn-1" });
+    const app = createApp(new TestFactory({ transactionService: service }));
+    const body = { accountId: "acc-1", direction: "out", amountMinor: 500000, currency: "CRC", localDate: "2026-12-01", merchantRaw: "Super Fresh" };
+
+    const ok = await app.resolve(httpEvent({ method: "POST", path: "/api/transactions", body }), lambdaContext);
+    expect(ok.statusCode).toBe(201);
+    fail = true;
+    const failed = await app.resolve(httpEvent({ method: "POST", path: "/api/transactions", body }), lambdaContext);
+    expect(failed.statusCode).toBe(500);
+
+    expect(sink.calls.some((c) => c[0] === "error")).toBe(true); // the failure was logged…
+    expectClean(); // …without the entry's data
+  });
+
+  it("a statement import, processed and failed", async () => {
+    pipeline.processCsv.mockResolvedValueOnce({
+      id: "imp-1", accountId: "acc-1", fileHash: "f".repeat(64), fileName: "bac-statement-usd.csv", status: "DONE",
+      templateId: "bac-transacciones-mes", statementIban: IBAN, holderName: "ANA PEREZ", imported: 65, transfers: 58, merged: 0, skipped: 0,
+      checksum: { ok: true, outMinor: 203243, inMinor: 191367, expectedOutMinor: 203243, expectedInMinor: 191367 },
+      rowErrors: [{ line: 7, reason: "Amount 2,032.43 at Super Fresh is not a number", raw: `${IBAN};FM ESC AVENIDA ESCAZU` }],
+    });
+    pipeline.processCsv.mockRejectedValueOnce(new Error(`Row ${IBAN} FM ESC AVENIDA ESCAZU 2,000.00 could not be saved`));
+    const event = (id: string) => ({ Records: [{ s3: { object: { key: `imports/user-1/${id}.csv` } } }] }) as unknown as S3Event;
+
+    await importWorker(event("imp-1"));
+    await expect(importWorker(event("imp-2"))).rejects.toThrow();
+
+    expect(sink.calls.map((c) => c[0])).toEqual(["info", "error"]);
+    expectClean();
+  });
+
+  it("an email, delivered and failed", async () => {
+    let fail = false;
+    const connectionService = { authenticate: async () => ({ userId: "user-1", connectionId: "c1" }), heartbeat: async () => {} };
+    pipeline.ingestRawEmail.mockImplementation(async (_userId: string, mime: string) => {
+      if (fail) throw new Error(`Could not parse ${mime.slice(0, 400)}`);
+      return { status: "recorded" };
+    });
+    const app = createApp(new TestFactory({ connectionService }));
+    const send = () =>
+      app.resolve(httpEvent({ method: "POST", path: "/ingest/gmail", rawBody: BAC_ALERT, sub: null, headers: { authorization: "Bearer key" } }), lambdaContext);
+
+    expect((await send()).statusCode).toBe(200);
+    fail = true;
+    expect((await send()).statusCode).toBe(500);
+
+    expect(sink.calls.some((c) => c[0] === "error")).toBe(true);
+    expectClean();
+  });
+});
+
+describe("Feature 002 logs carry no amounts, merchants, merchant keys, or category names tied to a merchant (constitution VII)", () => {
+  const MERCHANT_002 = [
+    "super fresh", "super%20fresh", "super+fresh", // the merchant key, also as a URL segment
+    "Gasolina", "gasolina", // a statement merchant filed by a rule
+    "Groceries", "Fuel", "Hobby cooking", // category names
+  ];
+  const expectClean002 = () => {
+    expectClean();
+    const text = logged();
+    for (const value of MERCHANT_002) expect(text, `log contains "${value}"`).not.toContain(value);
+  };
+  const clock = { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" };
+
+  async function services(failOn: () => boolean) {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { globalCategories } = await import("../helpers/fake-reference");
+    const { RuleService } = await import("../../src/services/rule-service");
+    const { CatalogService } = await import("../../src/services/catalog-service");
+    const ref = new FakeReference();
+    ref.seed("user-1", account({ id: "acc-1", currency: "CRC", iban: IBAN, cardLast4s: ["1111"] }));
+    ref.seedGlobal(...globalCategories());
+    const txns = new FakeTransactions();
+    const aggs = new FakeAggregates();
+    let n = 0;
+    const store = {
+      async transactWrite(items: unknown[]) {
+        if (failOn()) throw new Error(`Write failed for ${JSON.stringify(items)}`);
+        txns.apply(items); ref.apply(items); aggs.apply(items);
+      },
+    };
+    const transactionService = new TransactionService({ reference: ref, catalog: ref, transactions: txns, aggregates: aggs, store, clock, newId: () => `txn-${++n}` });
+    const failing = (name: "putCategory" | "putRule") => async (...a: unknown[]) => {
+      if (failOn()) throw new Error(`Put failed for ${JSON.stringify(a)}`);
+      return (ref[name] as (...x: unknown[]) => Promise<void>).apply(ref, a);
+    };
+    const failingRef = Object.create(ref, { putCategory: { value: failing("putCategory") }, putRule: { value: failing("putRule") } });
+    const ruleService = new RuleService({ rules: failingRef, catalog: ref, transactions: transactionService, clock });
+    const catalogService = new CatalogService(failingRef);
+    return { ref, txns, aggs, store, transactionService, ruleService, catalogService };
+  }
+
+  it("a category edit and a rule save that files waiting transactions, saved and failed", async () => {
+    let fail = false;
+    const s = await services(() => fail);
+    const app = createApp(new TestFactory({ transactionService: s.transactionService, ruleService: s.ruleService }));
+    const entry = { accountId: "acc-1", direction: "out", amountMinor: 500000, currency: "CRC", localDate: "2026-12-01", merchantRaw: "Super Fresh" };
+    for (let i = 0; i < 3; i++) expect((await app.resolve(httpEvent({ method: "POST", path: "/api/transactions", body: entry }), lambdaContext)).statusCode).toBe(201);
+
+    const edit = () => app.resolve(httpEvent({ method: "PATCH", path: "/api/transactions/txn-1", body: { categoryId: "groceries" } }), lambdaContext);
+    const save = () => app.resolve(httpEvent({ method: "PUT", path: `/api/rules/${encodeURIComponent("super fresh")}`, body: { categoryId: "groceries", tagIds: [] } }), lambdaContext);
+    expect((await edit()).statusCode).toBe(200);
+    const saved = await save();
+    expect(saved.statusCode).toBe(200);
+    expect(JSON.parse(saved.body as string).filed).toBe(2);
+
+    fail = true;
+    expect((await app.resolve(httpEvent({ method: "POST", path: "/api/transactions", body: entry }), lambdaContext)).statusCode).toBe(500);
+    expect((await edit()).statusCode).toBe(500);
+    expect((await save()).statusCode).toBe(500);
+
+    expect(sink.calls.filter((c) => c[0] === "error").length).toBeGreaterThanOrEqual(3);
+    expectClean002();
+  });
+
+  it("a catalog create, saved and failed", async () => {
+    let fail = false;
+    const s = await services(() => fail);
+    const app = createApp(new TestFactory({ catalogService: s.catalogService }));
+    const create = () => app.resolve(httpEvent({ method: "POST", path: "/api/categories", body: { name: "Hobby cooking" } }), lambdaContext);
+    expect((await create()).statusCode).toBe(201);
+    fail = true;
+    expect((await app.resolve(httpEvent({ method: "POST", path: "/api/categories", body: { name: "Hobby cooking 2" } }), lambdaContext)).statusCode).toBe(500);
+    expect(sink.calls.some((c) => c[0] === "error")).toBe(true);
+    expectClean002();
+  });
+
+  it("a statement import filed by the user's rules, processed and failed", async () => {
+    const { IngestPipeline } = await import("../../src/ingest/ingest-pipeline");
+    const { FakeIngestion } = await import("../helpers/fake-ingestion");
+    const { FakeRawStore } = await import("../helpers/fake-raw-store");
+    let fail = false;
+    const s = await services(() => fail);
+    const usd = account({ id: "bac-usd", name: "BAC dólares", bank: "BAC", currency: "USD", iban: "CR00010200001234567890", cardLast4s: [] });
+    s.ref.seed("user-1", usd);
+    await s.ref.putRule("user-1", { merchantKey: "sinpe movil gasolina", categoryId: "fuel", tagIds: [], updatedAt: "x" });
+    const ingestion = new FakeIngestion();
+    const raw = new FakeRawStore();
+    const real = new IngestPipeline({ ingestion, reference: s.ref, raw, transactions: s.transactionService, clock });
+    for (const id of ["imp-1", "imp-2"]) {
+      raw.put(`imports/user-1/${id}.csv`, new Uint8Array(readFileSync(join(SAMPLES, "bac-statement-usd.csv"))));
+      await ingestion.putImport("user-1", { id, accountId: "bac-usd", fileHash: id, fileName: "bac-statement-usd.csv", status: "PROCESSING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+    }
+    pipeline.processCsv.mockImplementation((userId: string, importId: string) => real.processCsv(userId, importId));
+    const event = (id: string) => ({ Records: [{ s3: { object: { key: `imports/user-1/${id}.csv` } } }] }) as unknown as S3Event;
+
+    await importWorker(event("imp-1"));
+    const filed = [...s.txns.items.get("user-1")!.values()].filter((t) => t.categorizedBy === "rule");
+    expect(filed.length).toBeGreaterThan(0);
+    fail = true;
+    await importWorker(event("imp-2"));
+    expect(sink.calls.map((c) => c[0])).toEqual(["info", "error", "info"]);
+    expectClean002();
+  });
+});

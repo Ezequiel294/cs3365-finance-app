@@ -1,0 +1,161 @@
+import type { Account, Category, Rule, Tag } from '@shared/types';
+import { ConflictError } from '../errors';
+import { isConditionFailure, strip, type DynamoStore, type TransactItem } from './dynamo-store';
+import { Keys } from './keys';
+
+/** What services need from the `Reference` table. */
+export interface ReferenceStore {
+  getAccount(userId: string, id: string): Promise<Account | undefined>;
+  listAccounts(userId: string): Promise<Account[]>;
+  findAccountByCard(userId: string, last4: string): Promise<Account | undefined>;
+  putAccount(userId: string, account: Account): Promise<void>;
+  updateAccount(userId: string, account: Account, expectedVersion: number): Promise<void>;
+}
+
+/** What the catalog and the services that validate ids need (research R5, R9). */
+export interface CatalogStore {
+  listCategories(userId: string): Promise<Category[]>;
+  listTags(userId: string): Promise<Tag[]>;
+  getCategories(userId: string, ids: string[]): Promise<Category[]>;
+  getTags(userId: string, ids: string[]): Promise<Tag[]>;
+  putCategory(userId: string, category: Category): Promise<void>;
+  putTag(userId: string, tag: Tag): Promise<void>;
+}
+
+/** The user's merchant rules (research R3, R6). */
+export interface RuleStore {
+  getRule(userId: string, merchantKey: string): Promise<Rule | undefined>;
+  listRules(userId: string): Promise<Rule[]>;
+  putRule(userId: string, rule: Rule): Promise<void>;
+}
+
+export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore {
+  constructor(private readonly store: DynamoStore, private readonly table: string) {}
+
+  private key(userId: string, id: string) {
+    return { PK: Keys.user(userId), SK: Keys.account(id) };
+  }
+
+  async getAccount(userId: string, id: string): Promise<Account | undefined> {
+    return strip<Account>(await this.store.get(this.table, this.key(userId, id)));
+  }
+
+  async listAccounts(userId: string): Promise<Account[]> {
+    const items = await this.store.query(this.table, 'PK = :pk AND begins_with(SK, :sk)', {
+      values: { ':pk': Keys.user(userId), ':sk': Keys.accountPrefix },
+      all: true,
+    });
+    return items.map((i) => strip<Account>(i)!).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  /** A user has few accounts, so no index is needed (class diagram 3c). */
+  async findAccountByCard(userId: string, last4: string): Promise<Account | undefined> {
+    return (await this.listAccounts(userId)).find((a) => a.cardLast4s.includes(last4));
+  }
+
+  async putAccount(userId: string, account: Account): Promise<void> {
+    await this.store.put(this.table, { ...this.key(userId, account.id), ...account }, { expression: 'attribute_not_exists(SK)' });
+  }
+
+  /**
+   * Writes the editable fields with a version condition. `transactionCount` is never written
+   * here: other writes change it concurrently.
+   */
+  async updateAccount(userId: string, account: Account, expectedVersion: number): Promise<void> {
+    const names: Record<string, string> = { '#name': 'name', '#bank': 'bank', '#currency': 'currency', '#cards': 'cardLast4s', '#version': 'version', '#iban': 'iban' };
+    const values: Record<string, unknown> = {
+      ':name': account.name,
+      ':bank': account.bank,
+      ':currency': account.currency,
+      ':cards': account.cardLast4s,
+      ':expected': expectedVersion,
+      ':next': account.version,
+    };
+    let expression = 'SET #name = :name, #bank = :bank, #currency = :currency, #cards = :cards, #version = :next';
+    if (account.iban) {
+      expression += ', #iban = :iban';
+      values[':iban'] = account.iban;
+    } else {
+      expression += ' REMOVE #iban';
+    }
+    try {
+      await this.store.update(this.table, this.key(userId, account.id), expression, { names, values }, '#version = :expected');
+    } catch (e) {
+      if (isConditionFailure(e)) throw new ConflictError();
+      throw e;
+    }
+  }
+
+  private async listPrefix<T>(pk: string, prefix: string): Promise<T[]> {
+    const items = await this.store.query(this.table, 'PK = :pk AND begins_with(SK, :sk)', {
+      values: { ':pk': pk, ':sk': prefix },
+      all: true,
+    });
+    return items.map((i) => strip<T>(i)!);
+  }
+
+  /** The built-in categories (`GLOBAL`), then the user's own; the service sorts them. */
+  async listCategories(userId: string): Promise<Category[]> {
+    const [global, own] = await Promise.all([
+      this.listPrefix<Category>(Keys.global(), Keys.categoryPrefix),
+      this.listPrefix<Category>(Keys.user(userId), Keys.categoryPrefix),
+    ]);
+    return [...global, ...own];
+  }
+
+  async listTags(userId: string): Promise<Tag[]> {
+    return this.listPrefix<Tag>(Keys.user(userId), Keys.tagPrefix);
+  }
+
+  /** The categories among `ids` that exist under `GLOBAL` or the user's partition (research R5). */
+  async getCategories(userId: string, ids: string[]): Promise<Category[]> {
+    const found = await Promise.all(
+      [...new Set(ids)].map(async (id) => {
+        const global = await this.store.get(this.table, { PK: Keys.global(), SK: Keys.category(id) });
+        return strip<Category>(global ?? (await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.category(id) })));
+      }),
+    );
+    return found.filter((c): c is Category => Boolean(c));
+  }
+
+  /** The tags among `ids` in the user's partition only (there are no global tags). */
+  async getTags(userId: string, ids: string[]): Promise<Tag[]> {
+    const found = await Promise.all([...new Set(ids)].map(async (id) => strip<Tag>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.tag(id) }))));
+    return found.filter((t): t is Tag => Boolean(t));
+  }
+
+  async putCategory(userId: string, category: Category): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.category(category.id), ...category }, { expression: 'attribute_not_exists(SK)' });
+  }
+
+  async putTag(userId: string, tag: Tag): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.tag(tag.id), ...tag }, { expression: 'attribute_not_exists(SK)' });
+  }
+
+  async getRule(userId: string, merchantKey: string): Promise<Rule | undefined> {
+    return strip<Rule>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.rule(merchantKey) }));
+  }
+
+  /** Every rule of the user in one query (`begins_with RULE#`), loaded once per import. */
+  async listRules(userId: string): Promise<Rule[]> {
+    return this.listPrefix<Rule>(Keys.user(userId), Keys.rulePrefix);
+  }
+
+  /** Puts the rule, replacing any earlier one for the merchant (FR-017). */
+  async putRule(userId: string, rule: Rule): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.rule(rule.merchantKey), ...rule });
+  }
+
+  /** Adds `delta` to the account's transactionCount inside a transaction (research R6). */
+  accountCountItem(userId: string, accountId: string, delta: number, requireExists = true): TransactItem {
+    return {
+      Update: {
+        TableName: this.table,
+        Key: this.key(userId, accountId),
+        UpdateExpression: 'ADD transactionCount :d',
+        ConditionExpression: requireExists ? 'attribute_exists(SK)' : undefined,
+        ExpressionAttributeValues: { ':d': delta },
+      },
+    };
+  }
+}

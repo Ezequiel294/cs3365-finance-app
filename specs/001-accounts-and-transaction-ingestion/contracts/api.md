@@ -38,9 +38,11 @@ category and tags.
 |---|---|---|---|
 | `POST /api/imports` | `NewImport {accountId, fileName, sha256, size}` (`size` 1 byte to 1 MiB) | `201 {importId, upload: {url, fields}}` (presigned POST, key `imports/<userId>/<importId>.csv`, 5 minutes) | `400`; `404` account; `409 {importId}` "This file was already imported." |
 | `GET /api/imports/{id}` | — | `200 ImportJob` (see data model) | `404` |
+| `POST /api/imports/{id}/upload-failed` **Δ** | — | `200 ImportJob` with `status: FAILED`, "The file could not be uploaded. Try again."; the file's claim is `FAILED`, so the same file can be chosen again at once | `404`; `409` "This import is no longer waiting for its file." when the job is not `UPLOADING` |
 
 The browser posts the file straight to the bucket with `upload.fields`; the bucket event
-starts `ImportWorkerFn`, which runs `IngestPipeline.processCsv`.
+starts `ImportWorkerFn`, which runs `IngestPipeline.processCsv`. When the browser's upload
+fails, the wizard reports it with `upload-failed` (FR-017, Edge Cases: interrupted import).
 
 ## Review inbox (01-S04, 01-S08c)
 

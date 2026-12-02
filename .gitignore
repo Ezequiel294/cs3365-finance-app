@@ -46,3 +46,9 @@ next-env.d.ts
 mise.toml
 mise.local.toml
 .mise.toml
+
+# workspaces, CDK, and logs (feature 001)
+node_modules/
+cdk.out/
+*.log
+.part3-notes/

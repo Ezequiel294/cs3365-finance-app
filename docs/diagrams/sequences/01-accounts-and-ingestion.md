@@ -2,9 +2,17 @@
 
 Module 01 of the [context model](../context.md). These diagrams cover every way a
 transaction enters the system: manual entry, CSV statements, and bank alert emails from
-the Gmail script. All three end in the same `TransactionService.save` path (see the
-[conventions](README.md#conventions)), so categorization, rollups, and budgets never need a
-separate code path per source.
+the Gmail script. All three end in the same `TransactionService` save path (see the
+[conventions](README.md#conventions)), so the account counter, the duplicate checks, the
+source claims, categorization, and the category and tag totals never need a separate code
+path per source.
+
+Amounts are saved in the currency they happened in and are never converted when they are
+received or spent (feature 001, research R1), so none of these diagrams calls `FxService`.
+Feature 002 adds categorization to the save path: `Normalizer` → `Categorizer` with the
+user's own rules (see [02-S03](02-categorization-and-rules.md#02-s03--categorize-automatically)),
+and the category and tag rollup deltas, per currency, in the same write. Budgets and the
+daily and monthly totals join it with features 03 and 04.
 
 Two banks are supported, **BAC Credomatic** and **Banco Nacional**. The exact layout of their
 statement files and alert emails, the rules that read them, and the result expected from
@@ -44,14 +52,15 @@ sequenceDiagram
         AS-->>UI: 400 card 1111 is already on "BAC dólares"
         UI-->>U: Error under the cards field, the dialog stays open
     else Valid
-        AS->>Ref: Put ACCOUNT#id (version 1)
+        AS->>Ref: Put ACCOUNT#id (version 1, transactionCount 0)
         AS-->>UI: 201 account
         UI-->>U: Dialog closes, toast "Account added", the account is in the Accounts<br/>table and in the import account picker
     end
 ```
 
 Editing an account (`PATCH /api/accounts/id`, with its version) follows the same checks, for
-example to add a new card's last four digits.
+example to add a new card's last four digits. A change of bank or currency is refused while
+the account's `transactionCount` is above 0.
 
 ---
 
@@ -81,10 +90,11 @@ sequenceDiagram
     participant P as IngestPipeline
     participant T as TemplateRegistry
     participant Ref as Reference
+    participant DM as DuplicateMatcher
     participant TS as TransactionService
 
     U->>UI: Import a statement (ImportWizard): step 1 account "BAC dólares",<br/>step 2 the downloaded CSV
-    UI->>UI: SHA-256 of the file (crypto.subtle), refuse over 1 MiB
+    UI->>UI: SHA-256 of the file (crypto.subtle), refuse empty or over 1 MiB
     UI->>Web: startImport(accountId, fileName, sha256, size)
     Web->>API: POST /api/imports
     API->>Imp: createImport(userId, accountId, sha256, size)
@@ -104,6 +114,7 @@ sequenceDiagram
         W->>Ing: Update IMPORT#id (PROCESSING)
         W->>P: processCsv(userId, importId)
         P->>Ref: Get ACCOUNT#id and query every ACCOUNT# (the user's IBANs)
+        P->>Ref: Query begins_with RULE# (the user's rules, once per import)
         P->>S3: Get the object's bytes
         P->>P: Decode as UTF-8, else Windows-1252, then split lines
         P->>T: detect(lines)
@@ -111,20 +122,21 @@ sequenceDiagram
         alt Not a BAC or BN statement, other bank, other currency, or unexpected columns
             P->>Ing: Update IMPORT#id (FAILED, reason) and FILE#sha256 (FAILED)
         else File accepted
-            loop Each data row (header, total, and summary lines are not data rows)
-                P->>P: parseRow, validate (Zod), resolve kind, normalize, categorize, toUsd
-                alt Row invalid
-                    P->>P: Row error with line number and reason
-                else Valid
-                    P->>TS: save or merge(row, categorization, extra item ROWFP#hash)
-                    Note right of TS: One TransactWriteItems: TXN, rollups,<br/>budget items, and the row claim
-                    alt Row claim already exists
-                        TS-->>P: AlreadyClaimedError, counted as skipped
-                    else Saved, or merged with an email
-                        TS-->>P: transaction
-                    end
+            P->>P: parseRow, validate (Zod), and resolve the kind of every row<br/>(an invalid row becomes a row error with its line number and reason)
+            P->>P: Normalizer.normalize and Categorizer.categorize(ruleSet, merchantKey)<br/>for every valid row (a rule's kind replaces the resolved kind)
+            P->>DM: Load the account's transactions from the first date minus 3 days<br/>to the last date plus 3 days (findNear, one paginated query)
+            loop Each valid row, 16 at a time
+                P->>DM: Match in memory (exact, near, or none),<br/>each existing transaction to at most one row
+                Note right of P: New rows that add to a rollup are grouped by the rollup<br/>items they touch and saved several per write with saveBatch<br/>of at most 100 items. No two writes in flight share a<br/>rollup item. A batch refused by a row claim is saved<br/>again row by row. See 002 research R8
+                P->>TS: save or merge(row, extra item ROWFP#hash)
+                Note right of TS: One TransactWriteItems: TXN (uncatPK and uncatSK<br/>while it waits for a category), the category and tag<br/>rollup deltas in Aggregates, and the row claim
+                alt Row claim already exists
+                    TS-->>P: AlreadyClaimedError, counted as already imported
+                else Saved, or merged with an email
+                    TS-->>P: transaction
                 end
             end
+            P->>Ref: ADD the saved rows to ACCOUNT#id transactionCount (one update)
             P->>P: Compare out and in totals with the totals printed in the file
             P->>Ing: Update IMPORT#id (DONE, counts, row errors, checksum)<br/>and FILE#sha256 (DONE)
         end
@@ -140,11 +152,14 @@ sequenceDiagram
 ```
 
 Re-running an import is safe: a row is claimed by its fingerprint in the same write that
-saves its transaction, so rows that were saved are skipped and rows that failed (for
-example because no exchange rate was available) import on the next try. Importing the BAC
-sample into "BAC dólares" gives 65 rows, of which 58 are transfers between the holder's own
+saves its transaction, so rows that were saved are skipped and rows that were not saved
+(for example because the worker stopped) import on the next try. Importing the BAC sample
+into "BAC dólares" gives 65 rows, of which 58 are transfers between the holder's own
 accounts, and totals that match the bank's (see
-[Bank Formats](../bank-formats.md#5-import-checks-and-expected-results)).
+[Bank Formats](../bank-formats.md#5-import-checks-and-expected-results)). The transfers are
+counted in no total and never wait in "To categorize". Two rows of the same month and
+category write the same rollup item, so a write that DynamoDB cancels with
+`TransactionConflict` is retried up to 5 times.
 
 ---
 
@@ -161,34 +176,36 @@ sequenceDiagram
     participant Web as Next.js server
     participant API as ApiFn router
     participant TS as TransactionService
-    participant Fx as FxService
+    participant N as Normalizer
     participant Cat as Categorizer
-    participant BM as BudgetMatcher
+    participant DM as DuplicateMatcher
     participant Ref as Reference
-    participant DB as Transactions + Aggregates
+    participant Tx as Transactions
 
-    U->>UI: "Add transaction" in the app shell, from any page (QuickAddTransaction dialog):<br/>amount (date defaults to today, currency to the account's)
+    U->>UI: "Add transaction" in the app shell, from any page (QuickAddTransaction dialog):<br/>amount (date defaults to today, currency to the account's), category<br/>"Choose automatically", tags under "More options"
     UI->>Web: createTransaction(input)
     Web->>API: POST /api/transactions
-    API->>API: Validate body (Zod)
+    API->>API: Validate body (Zod): categoryId and up to 20 tagIds optional
     API->>TS: create(userId, input)
-    TS->>Fx: toUsd(amount, currency, localDate)
-    Note right of Fx: Cached rate or BCCR fetch, see 05-S02
-    alt Rate unavailable
-        Fx-->>TS: FxUnavailableError
-        TS-->>UI: 503, nothing saved, user can retry
-        UI-->>U: The dialog stays open with its values and says the rate is not available yet
-    else Rate available
-        Fx-->>TS: amountUsdCents, fxRate, fxDate
-        TS->>Cat: categorize(merchantKey)
-        Note right of Cat: See 02-S03
-        Cat-->>TS: category and tags, or Uncategorized
-        TS->>Ref: Query BUDGET# (user budgets)
-        TS->>BM: matching(transaction, budgets)
-        BM-->>TS: matching budgets and their period keys
-        TS->>DB: TransactWriteItems
-        Note right of DB: Put TXN, ADD DAY, MONTH, CAT, TAG,<br/>and budget P#, D# items
-        DB-->>TS: OK
+    TS->>Ref: Get ACCOUNT#accountId (must exist), and the CAT# and TAG# items chosen
+    TS->>N: normalize(merchant or description)
+    N-->>TS: merchantKey
+    alt Category chosen in the form
+        TS->>TS: Keep it and the tags chosen, categorizedBy user
+    else Choose automatically
+        TS->>Ref: Get RULE#merchantKey
+        TS->>Cat: categorize(ruleSet, merchantKey)
+        Cat-->>TS: The rule's category and tags (never its kind), or no category
+    end
+    TS->>DM: findMatch(candidate from manual)
+    Note right of DM: A manual entry is never merged automatically,<br/>a near match is only flagged (01-S04)
+    DM-->>TS: near or none
+    TS->>Tx: TransactWriteItems
+    Note right of Tx: Put TXN (purchase, sources manual, version 1, uncatPK<br/>and uncatSK when it has no category), ADD 1 to ACCOUNT#<br/>transactionCount in Reference, ADD the category and tag<br/>rollup deltas in Aggregates
+    alt The service cannot be reached or the write fails
+        TS-->>UI: Error, nothing saved
+        UI-->>U: The dialog stays open with its values and says she can try again
+    else Saved
         TS-->>UI: 201 transaction
         UI-->>U: Dialog closes on the page she was on, toast "Transaction saved"
     end
@@ -202,9 +219,11 @@ sequenceDiagram
 other so that I can keep one record per purchase when the same charge arrives by two
 routes.
 
-Exact matches between an email and a statement row are merged by the pipeline (01-S08b).
-Near matches (same account and date window, different amount) are saved with
-`possibleDuplicateOf` and wait in the review inbox for Ezequiel to decide.
+Exact matches between an email and a statement row (same account, currency, amount, and
+date) are merged by the pipeline (01-S02, 01-S08b). Near matches (same account, currency,
+and amount, dates up to 3 days apart, from routes that share no source, and not declined
+before) are saved with `possibleDuplicateOf` and wait in the review inbox for Ezequiel to
+decide.
 
 ```mermaid
 sequenceDiagram
@@ -218,32 +237,36 @@ sequenceDiagram
     participant Tx as Transactions
 
     U->>UI: Open Review, tab "Possible duplicates"
-    UI->>Web: GET /api/review?type=duplicates
-    Web->>API: GET /api/review?type=duplicates
-    API->>RS: listDuplicates(userId)
-    RS->>Tx: Query review GSI (reviewPK = USER#id, reason DUPLICATE)
-    RS-->>UI: Pairs with amount, currency, date, account, sources
+    UI->>Web: listReview()
+    Web->>API: GET /api/review
+    API->>RS: list(userId)
+    RS->>Tx: Query review GSI (reviewPK = USER#id, reviewSK begins_with DUPLICATE#)
+    RS-->>UI: Pairs with amount, currency, date, account, sources, versions
     Note over UI: ReviewInbox shows each pair side by side
     alt Merge
         U->>UI: "Same purchase, merge them" (keeps A, merges B into it)
-        UI->>Web: POST /api/review/duplicates/merge {keepId, dropId}
+        UI->>Web: mergeDuplicate(keepId, dropId, keepVersion, dropVersion)
         Web->>API: POST /api/review/duplicates/merge
-        API->>TS: merge(userId, keepId, dropId)
-        TS->>Tx: Get both (with versions)
-        TS->>TS: Combine sources, keep richest fields, keep user-set category
+        API->>TS: merge(userId, keepId, dropId, versions)
+        TS->>Tx: Get both
+        TS->>TS: Union of sources, the richer value of each field,<br/>values set by hand kept (research R3). Category, tags, and type:<br/>the side that set them by hand, else the side with a category (002, R7)
         TS->>Tx: TransactWriteItems
-        Note right of Tx: Update A (version check), delete B,<br/>subtract B from every rollup and budget
+        Note right of Tx: Update A (version check, uncatPK and uncatSK set or removed),<br/>delete B (version check), subtract 1 from B's ACCOUNT#<br/>transactionCount, subtract both sides' category and tag<br/>rollups and add the merged one (netted per key)
         TS-->>UI: 200 merged
     else Not duplicates
         U->>UI: "Different purchases, keep both"
-        UI->>Web: POST /api/review/duplicates/dismiss {id}
+        UI->>Web: dismissDuplicate(id, version)
         Web->>API: POST /api/review/duplicates/dismiss
-        API->>RS: dismiss(userId, id)
-        RS->>Tx: Remove possibleDuplicateOf and reviewPK
-        RS-->>UI: 200
+        API->>RS: dismiss(userId, id, version)
+        RS->>Tx: TransactWriteItems
+        Note right of Tx: Both: remove possibleDuplicateOf and the review keys,<br/>add the other's id to declinedDuplicateIds
+        RS-->>UI: 204
     end
     UI-->>U: The pair leaves the list and the tab's count goes down by one
 ```
+
+A declined pair is never proposed again: `DuplicateMatcher` skips any pair whose ids are in
+each other's `declinedDuplicateIds`.
 
 ---
 
@@ -252,8 +275,9 @@ sequenceDiagram
 **Story:** As Andrés, I want to record a payment that has arrived from a client so that I
 can have money coming in counted as well as money going out.
 
-Income uses the same save path with `kind = income`. Rollups add it to `incomeCents`
-instead of `expenseCents`, so it never appears as spending.
+Income uses the same save path with `kind = income`, in the currency the money arrived in,
+and is categorized as in 01-S03. The transaction list counts it as money in, never as
+spending, and the category and tag rollups add it to `incomeMinor`.
 
 ```mermaid
 sequenceDiagram
@@ -263,20 +287,20 @@ sequenceDiagram
     participant Web as Next.js server
     participant API as ApiFn router
     participant TS as TransactionService
-    participant Fx as FxService
-    participant DB as Transactions + Aggregates
+    participant Cat as Categorizer
+    participant Tx as Transactions
 
-    U->>UI: "Add transaction" (QuickAddTransaction dialog): "Money in", account, amount,<br/>currency, date received
-    UI->>Web: createTransaction(kind income, ...)
+    U->>UI: "Add transaction" (QuickAddTransaction dialog): "Money in", account, amount,<br/>currency, date received, category "Choose automatically" or a category
+    UI->>Web: createTransaction(direction in, ...)
     Web->>API: POST /api/transactions
     API->>TS: create(userId, input)
-    TS->>Fx: toUsd(amount, currency, receivedDate)
-    Fx-->>TS: amountUsdCents, rate, rate date
-    TS->>DB: TransactWriteItems
-    Note right of DB: Put TXN (kind income),<br/>ADD incomeCents on DAY, MONTH, CAT.<br/>Budgets are not affected.
-    DB-->>TS: OK
-    TS-->>UI: 201 transaction (original currency and USD)
-    UI-->>U: Toast "Transaction saved", the amount appears in the Dashboard's "Money in" tile
+    TS->>Cat: categorize(ruleSet, merchantKey), unless a category was chosen (as in 01-S03)
+    Cat-->>TS: The rule's category and tags, or no category
+    TS->>Tx: TransactWriteItems
+    Note right of Tx: Put TXN (kind income, the currency as entered,<br/>the date as entered, uncatPK and uncatSK when it has<br/>no category), ADD 1 to ACCOUNT# transactionCount,<br/>ADD incomeMinor to the category and tag rollups
+    Tx-->>TS: OK
+    TS-->>UI: 201 transaction (in its own currency)
+    UI-->>U: Toast "Transaction saved", the row is listed as money in
 ```
 
 ---
@@ -288,7 +312,8 @@ one so that I can have its transactions arrive without my typing them.
 
 The connection is the Gmail Apps Script. The product never sees a Gmail or bank password.
 It issues a random ingest token, stores only its hash, and the token can be revoked at any
-time (06-S02).
+time (06-S02). A user has one connection at a time: connecting again replaces the current
+one, whose key stops working at once.
 
 ```mermaid
 sequenceDiagram
@@ -302,12 +327,13 @@ sequenceDiagram
     participant GS as Gmail Apps Script
 
     U->>UI: Connect Gmail
-    UI->>Web: POST /api/connections/gmail
+    UI->>Web: connectGmail()
     Web->>API: POST /api/connections/gmail
     API->>CS: createGmail(userId)
+    CS->>Ing: Query CONN#gmail# (the user's connections)
     CS->>CS: Generate 32-byte random token, hash = SHA-256(token)
     CS->>Ing: TransactWriteItems
-    Note right of Ing: Put CONN#gmail#id (PENDING, tokenPrefix),<br/>Put TOKEN#hash (userId, connId)
+    Note right of Ing: For a connection that is not revoked: delete its TOKEN#,<br/>set it revoked. Put CONN#gmail#id (pending, tokenPrefix),<br/>put TOKEN#hash (userId, connId)
     CS-->>UI: Token (shown once) and script
     UI-->>U: GmailSetupPanel: "This key is shown only once", CopyField with the key,<br/>three numbered steps, CopyField with the script
     U->>GS: Paste script, store token in PropertiesService, run setup()
@@ -318,7 +344,7 @@ sequenceDiagram
         CS-->>GS: 401
         GS-->>U: Setup failed, CSV import and manual entry still work
     else Valid
-        CS->>Ing: Update CONN#gmail#id (ACTIVE, lastSeenAt)
+        CS->>Ing: Update CONN#gmail#id (active, lastSeenAt)
         CS-->>GS: Bank sender allowlist
         GS->>GS: Create 5-minute time trigger
         GS-->>U: Connected
@@ -353,10 +379,10 @@ sequenceDiagram
         GS->>API: POST /ingest/gmail (Bearer token, raw MIME)
         API->>CS: authenticate(token)
         CS->>Ing: Get TOKEN#hash, update lastSeenAt
-        API->>S3: Put raw/userId/messageId.eml
+        API->>S3: Put raw/userId/messageId.eml (expires after 30 days)
         API->>P: processEmail(userId, messageId, rawRef)
-        P->>Ing: Put MSG#messageId (attribute_not_exists)
-        alt Already processed
+        P->>Ing: Put MSG#messageId (attribute_not_exists, no TTL)
+        alt Already processed, even if its transaction was deleted
             P-->>GS: 200 duplicate
         else New
             P->>T: match(sender, subject)
@@ -364,7 +390,7 @@ sequenceDiagram
                 P->>Ing: Update MSG# (rejected)
                 P-->>GS: 200 rejected
             else Allowed sender but no template for the subject
-                P->>Ing: Update MSG# (unparsed, NO_TEMPLATE)
+                P->>Ing: Update MSG# (unparsed, NO_TEMPLATE), put UNPARSED# entry
                 P-->>GS: 200 unparsed
             else bac-notificacion or bn-voucher-digital
                 P->>DK: verify(raw MIME, template.dkimDomain)
@@ -376,11 +402,12 @@ sequenceDiagram
                     Note right of EP: HTML to one line of text, then the<br/>field patterns in bank-formats.md section 6
                     P->>Ref: findAccountByCard(userId, cardLast4)
                     alt Field missing, unknown type, or card on no account
-                        P->>Ing: Update MSG# (unparsed, reason), shown in the review inbox
+                        P->>Ing: Update MSG# (unparsed, reason), put UNPARSED#receivedAt#messageId<br/>(TTL 30 days), shown in the review inbox
                         P-->>GS: 200 unparsed
                     else Parsed and routed
-                        P->>P: Normalize merchant, categorize, toUsd
-                        P->>DM: findMatch(account, original amount, date window)
+                        P->>Ref: Get RULE#merchantKey (merchantKey = Normalizer.normalize(merchant))
+                        P->>P: Categorizer.categorize(ruleSet, merchantKey): the rule's category,<br/>tags, and kind (replacing the template's), or no category
+                        P->>DM: findMatch(account, currency, amount, dates within 3 days)
                         alt Exact match from a statement
                             P->>TS: merge(existing, email fields)
                         else Near match
@@ -388,6 +415,7 @@ sequenceDiagram
                         else No match
                             P->>TS: save(transaction)
                         end
+                        Note right of TS: Same write as 01-S02: TXN with uncatPK and uncatSK<br/>while it waits, and the category and tag rollup deltas
                         P->>Ing: Update MSG# (imported, transactionId)
                         P-->>GS: 200 imported
                     end
@@ -410,7 +438,9 @@ CR` on the account holding card 2222.
 read once I have fixed the cause so that I don't have to type that purchase by hand.
 
 The usual cause is a card that is not on any account yet. The raw email is still stored in
-S3, so after the card is added (01-S02a) the same email is processed again.
+S3 for 30 days, so after the card is added (01-S02a) the same email is processed again.
+After 30 days the email is gone and the purchase is entered by hand or imported from a
+statement.
 
 ```mermaid
 sequenceDiagram
@@ -424,17 +454,23 @@ sequenceDiagram
     participant P as IngestPipeline
 
     U->>UI: Review, tab "Emails not understood", shows<br/>"Card ending 1111 isn't linked to an account"
-    U->>UI: Add card 1111 to "BAC colones" (01-S02a), then Retry
+    U->>UI: Add card 1111 to "BAC colones" (01-S02a), then "Try again"
     UI->>Web: retryMessage(messageId)
     Web->>API: POST /api/review/messages/messageId/retry
     API->>RS: retry(userId, messageId)
     RS->>Ing: Get MSG#messageId
-    alt Status is not unparsed
+    alt No such email
+        RS-->>UI: 404
+    else Status is not unparsed
         RS-->>UI: 409 nothing to retry
+    else Received more than 30 days ago
+        RS->>Ing: Delete UNPARSED# entry
+        RS-->>UI: 410 the email is no longer stored
+        UI-->>U: "Add the purchase by hand or import its statement."
     else Unparsed
-        RS->>Ing: Delete MSG#messageId
-        RS->>P: processEmail(userId, messageId, rawRef)
-        Note right of P: Same steps as 01-S08b from the MSG# claim on,<br/>reading the email already stored in S3
+        RS->>Ing: Update MSG# (processing, if still unparsed), delete UNPARSED# entry
+        RS->>P: processEmail(userId, messageId, rawRef, retry)
+        Note right of P: Same steps as 01-S08b after the MSG# claim,<br/>reading the email already stored in S3
         P-->>RS: imported, unparsed with a new reason, or rejected
         RS-->>UI: 200 result
         UI-->>U: The row leaves the inbox, or shows its new reason
@@ -462,20 +498,64 @@ sequenceDiagram
     participant Ing as Ingestion
 
     U->>UI: Open any page (AppShell)
-    UI->>Web: GET /api/connections
+    UI->>Web: listConnections()
     Web->>API: GET /api/connections
     API->>CS: list(userId)
     CS->>Ing: Query CONN#
-    CS->>CS: stale = now - lastSeenAt > 24 h
-    CS-->>UI: Connections with status and lastSeenAt
+    CS->>CS: stale = status active and now - lastSeenAt > 24 h
+    CS-->>UI: Connections with status, lastSeenAt, and stale
     alt Gmail connection is stale
         UI-->>U: Banner in the AppShell, on every page:<br/>"Bank emails stopped arriving on Oct 29." with a Reconnect link
-        U->>UI: Reconnect
-        UI->>Web: POST /api/connections/gmail/id/rotate
+        U->>UI: Reconnect, then "Replace the key" in its confirmation
+        UI->>Web: rotateGmail(id)
         Web->>API: POST /api/connections/gmail/id/rotate
         API->>CS: rotate(userId, connId)
         CS->>Ing: TransactWriteItems
-        Note right of Ing: Delete old TOKEN#hash, put new TOKEN#hash,<br/>set CONN# PENDING
+        Note right of Ing: Delete old TOKEN#hash, put new TOKEN#hash,<br/>set CONN# pending
         CS-->>UI: New token, continue as in 01-S08a
+    end
+```
+
+---
+
+### 01-S10 — Delete a transaction
+
+**Story (backlog feature change on 01-S03):** As Daniela, I want to delete a transaction I
+entered by mistake so that I can keep a typo out of my totals and budgets.
+
+The transaction opens in `TransactionDialog`, which feature 002 made from 001's read-only
+`TransactionDetailDialog` and which keeps its Delete.
+The claims that stopped its email or statement row from being recorded twice (`MSG#`,
+`ROWFP#`) are kept, so the same email or row does not bring it back.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as Daniela
+    participant UI as Browser
+    participant Web as Next.js server
+    participant API as ApiFn router
+    participant TS as TransactionService
+    participant Tx as Transactions
+    participant RP as RollupPlanner
+    participant Ref as Reference
+
+    U->>UI: Transactions, open a row (TransactionDialog), Delete
+    UI-->>U: ConfirmDialog names the amount, the merchant or description, and the date
+    U->>UI: Confirm "Delete"
+    UI->>Web: deleteTransaction(id, version)
+    Web->>API: DELETE /api/transactions/id?version=n
+    API->>TS: delete(userId, id, version)
+    TS->>Tx: Get TXN (and the partner named by possibleDuplicateOf, if any)
+    TS->>RP: plan(transaction, nothing)
+    RP-->>TS: Negative category and tag deltas
+    TS->>Tx: TransactWriteItems
+    Note right of Tx: Delete TXN (version check, its uncatPK goes with it),<br/>clear possibleDuplicateOf and the review keys on the partner,<br/>subtract 1 from ACCOUNT# transactionCount in Reference,<br/>ADD the negative rollup deltas in Aggregates
+    alt Version changed since it was opened
+        TS-->>UI: 409 "This transaction changed since you opened it. Reload and try again."
+        UI-->>U: Toast with the message, nothing deleted
+    else Deleted
+        TS-->>UI: 204
+        UI-->>U: The dialog closes, the row leaves the list without a reload,<br/>toast "Transaction deleted"
     end
 ```

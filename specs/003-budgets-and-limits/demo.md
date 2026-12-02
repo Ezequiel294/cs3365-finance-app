@@ -194,3 +194,59 @@ Verified on the deployed API (`~/tmp/p003/verify-us4.mjs`, user `synthetic-p3-00
 
 Needs a person (Cognito sign-in): Edit → Delete → "Delete Hobby?" with "Delete budget" and
 "Cancel", the card disappearing without a reload, and the toast "Budget deleted".
+
+## Phase 7: Polish
+
+### T067: logs
+
+`logging.test.ts` gains a 003 case: a budget create, edit, and delete, a progress and a
+burn-down read, a settings save, and a transaction write with its slice, each run once saved
+and once failing with an error whose message holds the budget name, the limit, the amount,
+and the merchant. No log line holds any of them (the central handler logs the error's name
+and the route only). Passed at once: 003 adds no log call.
+
+### T068: SC-001 with 5,000 transactions and 20 budgets
+
+`api/scripts/generate-budget-load.ts` (tested by `generate-budget-load.test.ts`) recorded the
+data set for the test user `synthetic-p3-003load` through `TransactionService` and
+`BudgetService`, on 8 workers with their own accounts and categories:
+"created 20 budgets and 5000 purchases in 561 s" (quickstart.md §3; every purchase dated in
+December 2026, the budgets weekly, monthly, quarterly, yearly, and custom).
+
+Measured on the deployed `ApiFn` (`~/tmp/p003/sc001.mjs`): a ₡1,234 Groceries purchase, then
+`GET /api/analytics/budgets` for the 20 budgets.
+
+| Run | Save (`POST /api/transactions`) | Progress read | Total |
+|---|---|---|---|
+| 1 (cold read) | 437 ms | 161 ms | 598 ms |
+| 2 | 257 ms | 38 ms | 294 ms |
+| 3 | 274 ms | 53 ms | 327 ms |
+
+SC-001 holds: under 1 second in every run, and the purchase moved exactly the six budgets
+that match Groceries (the five with no category and "Load 16"), no other. The times are the
+Lambda durations from the invoke log; each call through `aws lambda invoke` took about 1 s
+more end to end, which is the CLI, not the app. The Budgets page in a browser adds the
+Next.js render, which needs a person to time.
+
+### T069: 360 px, states, and accessibility (static check)
+
+Checked in the code: `/budgets` lays the cards out in one column below 768 px and two above;
+the dialog is full screen below 640 px with every field `w-full` and the two custom dates
+stacked; the details chart is an SVG that scales to its width, and "Show as table" uses
+`DataTable`, whose rows stack below 640 px; no fixed width wider than 360 px. `loading.tsx`,
+`error.tsx`, and the empty state exist for `/budgets`; `/settings` keeps 002's. Class diagram
+2b rule 8: every field has a visible label (the filters a `fieldset` with a `legend` and the
+hint linked by `aria-describedby`), errors are linked with `aria-describedby` and
+`role="alert"`, the `Meter` is `role="meter"` with `aria-valuetext` set to the printed
+figures, over the limit is told by the ▲, the word "over", and the amount, never by colour
+alone, and the chart's lines are labelled in text. Every action is a link or a button, so
+the keyboard reaches it. Nothing needed fixing. **Still needs a person**: the two screens at
+360 px in a signed-in browser.
+
+### T070: quickstart scenarios
+
+Every 03-S02, 03-S11, 03-S10, and 03-S15 row of quickstart.md §4 and SC-001 was run against
+the deployed API in Phases 3 to 7 (verify scripts `verify-us1.mjs` to `verify-us4.mjs` and
+`sc001.mjs`, 40 of 40 checks after the one script fix in Phase 5). Quickstart §1: 85 files,
+563 tests, all pass, including the synth test (no `AWS::SSM::Parameter`). The steps that need
+the browser are listed under each phase.

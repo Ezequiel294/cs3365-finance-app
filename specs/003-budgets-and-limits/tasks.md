@@ -201,10 +201,10 @@ while every transaction, category, tag, and other budget stays as it was.
 
 **Purpose**: Checks that span every story
 
-- [ ] T067 [P] Extend `api/test/unit/logging.test.ts`: a budget create, edit, and delete, a progress and burn-down read, a settings save, and a transaction write with its slice never log an amount, a limit, a budget name, or merchant text (constitution VII)
-- [ ] T068 Implement `api/scripts/generate-budget-load.ts` (`--user`, `--transactions`, `--budgets`; records the transactions through `TransactionService` so their slices are written, and the budgets through `BudgetService`), run it for a test user as quickstart.md §3 says, measure SC-001 on the deployed app, and record the time in `specs/003-budgets-and-limits/demo.md`; if it is over 1 s, record it and revise research R6 in a `revise(implement)` commit before changing the code
-- [ ] T069 Check `/budgets` (cards, dialog, details, delete confirmation) and `/settings` at 360 px wide, their loading, empty, and error states, and class diagram 2b rule 8 (contrast, nothing told by colour alone, including the over-limit `Meter`, visible labels and focus, keyboard reachability); fix what fails in the page's own files
-- [ ] T070 Run every scenario of `specs/003-budgets-and-limits/quickstart.md` on the deployed app and record the results in `specs/003-budgets-and-limits/demo.md`
+- [X] T067 [P] Extend `api/test/unit/logging.test.ts`: a budget create, edit, and delete, a progress and burn-down read, a settings save, and a transaction write with its slice never log an amount, a limit, a budget name, or merchant text (constitution VII)
+- [X] T068 Implement `api/scripts/generate-budget-load.ts` (`--user`, `--transactions`, `--budgets`; records the transactions through `TransactionService` so their slices are written, and the budgets through `BudgetService`), run it for a test user as quickstart.md §3 says, measure SC-001 on the deployed app, and record the time in `specs/003-budgets-and-limits/demo.md`; if it is over 1 s, record it and revise research R6 in a `revise(implement)` commit before changing the code
+- [X] T069 Check `/budgets` (cards, dialog, details, delete confirmation) and `/settings` at 360 px wide, their loading, empty, and error states, and class diagram 2b rule 8 (contrast, nothing told by colour alone, including the over-limit `Meter`, visible labels and focus, keyboard reachability); fix what fails in the page's own files
+- [X] T070 Run every scenario of `specs/003-budgets-and-limits/quickstart.md` on the deployed app and record the results in `specs/003-budgets-and-limits/demo.md`
 
 ---
 

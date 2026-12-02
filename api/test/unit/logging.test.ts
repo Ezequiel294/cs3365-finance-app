@@ -243,3 +243,63 @@ describe("Feature 002 logs carry no amounts, merchants, merchant keys, or catego
     expectClean002();
   });
 });
+
+describe("Feature 003 logs carry no amounts, limits, budget names, or merchants (constitution VII)", () => {
+  const SECRET_003 = ["Viaje secreto", "viaje secreto", "4321000", "43,210", "₡43", "7654300", "76,543", "PANADERIA TRIGO", "panaderia trigo"];
+  const expectClean003 = () => {
+    expectClean();
+    const text = logged();
+    for (const value of SECRET_003) expect(text, `log contains "${value}"`).not.toContain(value);
+  };
+
+  async function app(fail: { on: boolean }) {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { globalCategories } = await import("../helpers/fake-reference");
+    const { BudgetService } = await import("../../src/services/budget-service");
+    const { BudgetAnalyticsService } = await import("../../src/services/budget-analytics-service");
+    const { SettingsService } = await import("../../src/services/settings-service");
+    const { AppLogger } = await import("../../src/logger");
+    const { Logger } = await import("@aws-lambda-powertools/logger");
+    const ref = new FakeReference();
+    ref.seed("user-1", account({ id: "acc-1" }));
+    ref.seedGlobal(...globalCategories());
+    const aggs = new FakeAggregates();
+    const txns = new FakeTransactions();
+    const boom = <T extends object>(o: T, names: string[]) =>
+      new Proxy(o, { get: (t, k, r) => (names.includes(String(k)) && fail.on ? async () => { throw new Error("Viaje secreto 4321000 PANADERIA TRIGO"); } : Reflect.get(t, k, r)) });
+    const budgets = boom(ref, ["putBudget", "updateBudget", "deleteBudget", "listBudgets", "putSettings", "getSettings"]);
+    const clock = { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" };
+    const transactionService = new TransactionService({ reference: ref, catalog: ref, transactions: txns, aggregates: aggs, clock, store: { async transactWrite(i: unknown[]) { if (fail.on) throw new Error("Viaje secreto 7654300 PANADERIA TRIGO"); txns.apply(i); ref.apply(i); aggs.apply(i); } } });
+    let n = 0;
+    const factory = new TestFactory({
+      transactionService,
+      budgetService: new BudgetService({ budgets, catalog: ref, clock, newId: () => `01B${++n}` }),
+      budgetAnalyticsService: new BudgetAnalyticsService({ budgets, slices: aggs, settings: budgets }),
+      settingsService: new SettingsService(budgets),
+    });
+    return createApp(factory, new AppLogger(new Logger() as never));
+  }
+
+  it("a budget create, edit, and delete, a progress and burn-down read, a settings save, and a transaction write with its slice, saved and failed", async () => {
+    const fail = { on: false };
+    const a = await app(fail);
+    const send = (method: string, path: string, body?: unknown, query?: Record<string, string>) => a.resolve(httpEvent({ method, path, body, query }), lambdaContext);
+    const budget = { name: "Viaje secreto", currency: "CRC", limitMinor: 4321000, period: "MONTHLY", categoryIds: [], tagIds: [] };
+    const purchase = { accountId: "acc-1", direction: "out", amountMinor: 7654300, currency: "CRC", localDate: "2026-12-01", merchantRaw: "PANADERIA TRIGO" };
+    expect((await send("POST", "/api/transactions", purchase)).statusCode).toBe(201);
+    expect((await send("POST", "/api/budgets", budget)).statusCode).toBe(201);
+    expect((await send("PATCH", "/api/budgets/01B1", { name: "Viaje secreto 2", limitMinor: 7654300, version: 1 })).statusCode).toBe(200);
+    expect((await send("GET", "/api/analytics/budgets")).statusCode).toBe(200);
+    expect((await send("GET", "/api/analytics/budgets/01B1", undefined, { view: "burndown" })).statusCode).toBe(200);
+    expect((await send("PUT", "/api/settings", { weekStart: "SUNDAY" })).statusCode).toBe(200);
+    expect((await send("DELETE", "/api/budgets/01B1", undefined, { version: "2" })).statusCode).toBe(204);
+    expectClean003();
+    fail.on = true;
+    expect((await send("POST", "/api/transactions", purchase)).statusCode).toBe(500);
+    expect((await send("POST", "/api/budgets", budget)).statusCode).toBe(500);
+    expect((await send("GET", "/api/analytics/budgets")).statusCode).toBe(500);
+    expect((await send("PUT", "/api/settings", { weekStart: "MONDAY" })).statusCode).toBe(500);
+    expect(sink.calls.filter((c) => c[0] === "error").length).toBeGreaterThanOrEqual(4);
+    expectClean003();
+  });
+});

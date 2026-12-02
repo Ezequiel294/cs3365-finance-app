@@ -2667,8 +2667,8 @@ classDiagram
     RuleService ..> RuleSaved : returns
 ```
 
-`Normalizer` lower-cases the merchant text, removes every character that is not a letter, a
-digit, or white space, removes every run of 1 to 5 digits (store numbers), collapses white
+`Normalizer` lower-cases the merchant text, turns every character that is not a letter, a
+digit, or white space into a space, removes every run of 1 to 5 digits (store numbers), collapses white
 space, and trims, so `AUTOMERCADO ESCAZU 042` and `Automercado  Escazu 17` both give
 `automercado escazu`. A run of 6 or more digits is kept, so `TEF A : 987654321` gives
 `tef a 987654321` and transfers to different accounts stay different merchants. Accents are

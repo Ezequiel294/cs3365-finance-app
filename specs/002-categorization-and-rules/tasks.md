@@ -160,7 +160,7 @@ see "To categorize (3)", choose a category in each row, and see the count fall t
 - [ ] T051 [P] [US3] Write `api/test/unit/transaction-service.uncategorized.test.ts`: `uncatPK`/`uncatSK` are set on create, save, update, and merge exactly while there is no category and the flow is not `excluded`, and removed otherwise; a kind change to `transfer` or `card_payment` removes them, back to a counted kind sets them again (S3.5, S3.6, FR-013; `data-model.md Transaction.uncatPK`, `Transaction.uncatSK`)
 - [ ] T052 [P] [US3] Write `api/test/unit/review-service.list.test.ts`: `list` returns `uncategorized` newest first from the index, and `count` = uncategorized + duplicates + unparsed (S3.2, SC-006); a deleted transaction is no longer listed
 - [ ] T053 [P] [US3] Extend `api/test/unit/review-router.test.ts`: `GET /api/review` body per contracts/api.md "Review inbox"
-- [ ] T054 [P] [US3] Write `api/test/unit/backfill-uncategorized.test.ts`: the script sets `uncatPK`, `uncatSK`, and `merchantKey` only on items with no `categoryId` and a counted flow, conditionally on `categoryId` being absent, and a second run changes nothing (research R2)
+- [ ] T054 [P] [US3] Write `api/test/unit/backfill-uncategorized.test.ts`: the script sets `uncatPK` and `uncatSK` (not `merchantKey`) only on items with no `categoryId` and a counted flow, conditionally on `categoryId` being absent, and a second run changes nothing (research R2)
 - [ ] T055 [P] [US3] Extend `infra/test/synth.test.ts`: `Transactions` has the GSI **uncategorized** with keys `uncatPK` and `uncatSK` and projection ALL
 
 ### Implementation for User Story 3
@@ -170,7 +170,7 @@ see "To categorize (3)", choose a category in each row, and see the count fall t
 - [ ] T058 [US3] Return `uncategorized` and the new `count` from `ReviewService.list` in `api/src/services/review-service.ts` and from `GET /api/review` in `api/src/routers/review.ts`; update `listReview` in `app/actions/review.ts`
 - [ ] T059 [US3] Add the "To categorize ({n})" tab, first in the tab order, to `app/(app)/review/ReviewInbox.tsx` and `app/(app)/review/page.tsx`: one row per waiting transaction with merchant, date, account, amount, and a category select that files it at once through `updateTransaction`; the row leaves, the tab count and the shell's badge go down, toast "Filed under {category}." (S3.2–S3.4, FR-015)
 - [ ] T060 [US3] Make the Review badge in `app/(app)/layout.tsx` show the new `count`, so it includes waiting transactions (S3.1, FR-014)
-- [ ] T061 [US3] Implement `api/scripts/backfill-uncategorized.ts` (`--table <name>`, scan, conditional updates) per research R2
+- [ ] T061 [US3] Implement `api/scripts/backfill-uncategorized.ts` (`--table <name>`, scan, conditional updates of the index keys only) per research R2; it uses `shared/money.ts` `flow()` and no normalizer
 - [ ] T062 [US3] Build, run all tests, deploy, run `api/scripts/backfill-uncategorized.ts` as quickstart.md §2 says, run the 02-S06 scenarios of quickstart.md including the timed SC-002 check, and record the demo steps and the time in `specs/002-categorization-and-rules/demo.md`
 
 **Checkpoint**: Uncategorized transactions wait in Review and are cleared from one list

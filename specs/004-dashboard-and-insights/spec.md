@@ -443,6 +443,16 @@ range "Aug 2026 – Oct 2026", and the month table.
   its own progress in the Budgets section and on the Budgets page.
 - The dashboard's Budgets section shows current periods (FR-017), because feature 003 shows
   only each budget's current period.
+- Two behaviours come from neither the 1-pager nor the design, and each settles a case the
+  design leaves open:
+  - The dashboard's Budgets section shows running budgets only (FR-016): a custom range that
+    has ended or not yet started is left out. Feature 003 already keeps ended ranges out of
+    the Budgets page's on-track and over counts (003 FR-008), and an ended range at 140%
+    would otherwise sit among the four highest for good.
+  - A category whose refunds in a month exceed its purchases is listed after the ranked
+    categories with its amount below zero and no bar, and is never the headline: a bar
+    cannot have a negative length, and a negative share is not a share of what was spent.
+    The rows still add up to Spent (FR-012).
 - Figures are read when a page is opened or its month changed; the pages do not update
   while open.
 - The 1-pager's unverified assumption that one summary view serves both Daniela and Ezequiel

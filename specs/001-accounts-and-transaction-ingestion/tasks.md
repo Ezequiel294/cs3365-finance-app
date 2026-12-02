@@ -343,15 +343,15 @@ its date; Reconnect issues a new key and the old one is refused.
 
 ### Tests for User Story 9 ⚠️
 
-- [ ] T135 [P] [US9] Extend `api/test/unit/connection-service.test.ts`: `stale` is true only for an `active` connection whose `lastSeenAt` is more than 24 hours old; a heartbeat with no new email keeps it fresh
-- [ ] T136 [P] [US9] Write `app/lib/stale-banner.test.ts` for the helper that picks the stale connection and formats "Bank emails stopped arriving on {date}."
+- [X] T135 [P] [US9] Extend `api/test/unit/connection-service.test.ts`: `stale` is true only for an `active` connection whose `lastSeenAt` is more than 24 hours old; a heartbeat with no new email keeps it fresh
+- [X] T136 [P] [US9] Write `app/lib/stale-banner.test.ts` for the helper that picks the stale connection and formats "Bank emails stopped arriving on {date}."
 
 ### Implementation for User Story 9
 
-- [ ] T137 [US9] Return `stale` from `list` in `api/src/services/connection-service.ts` (`data-model.md Connection.lastSeenAt`, `Connection.status`)
-- [ ] T138 [US9] Implement `app/lib/stale-banner.ts` and show the banner on every page in `app/(app)/layout.tsx`, with a "Reconnect" link to `/connections?reconnect=1`
-- [ ] T139 [US9] Make `app/(app)/connections/page.tsx` open the "Replace the key" confirmation when `reconnect=1` is in the URL, then show the new key and steps
-- [ ] T140 [US9] Build, run all tests, deploy, run the 01-S09 scenario of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T137 [US9] Return `stale` from `list` in `api/src/services/connection-service.ts` (`data-model.md Connection.lastSeenAt`, `Connection.status`)
+- [X] T138 [US9] Implement `app/lib/stale-banner.ts` and show the banner on every page in `app/(app)/layout.tsx`, with a "Reconnect" link to `/connections?reconnect=1`
+- [X] T139 [US9] Make `app/(app)/connections/page.tsx` open the "Replace the key" confirmation when `reconnect=1` is in the URL, then show the new key and steps
+- [X] T140 [US9] Build, run all tests, deploy, run the 01-S09 scenario of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: All user stories work on the deployed app
 

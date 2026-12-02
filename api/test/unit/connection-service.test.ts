@@ -101,3 +101,39 @@ describe("ConnectionService (01-S08, research R8)", () => {
     await expect(service.rotate(USER, "conn-1")).rejects.toBeInstanceOf(ConflictError);
   });
 });
+
+describe("ConnectionService.list stale (01-S09, FR-031)", () => {
+  const staleOf = async (id: string) => (await service.list(USER)).find((v) => v.connection.id === id)!.stale;
+
+  it("marks an active connection stale only after more than 24 hours without contact", async () => {
+    const setup = await service.createGmail(USER);
+    await service.authenticate(setup.token); // first contact at 2026-12-01T18:00Z → active
+    expect(await staleOf("conn-1")).toBe(false);
+    now = new Date("2026-12-02T18:00:00Z"); // exactly 24 hours
+    expect(await staleOf("conn-1")).toBe(false);
+    now = new Date("2026-12-02T18:00:01Z"); // more than 24 hours
+    expect(await staleOf("conn-1")).toBe(true);
+  });
+
+  it("never marks a pending or a revoked connection stale", async () => {
+    await service.createGmail(USER); // pending, never contacted
+    const second = await service.createGmail(USER); // conn-1 revoked, conn-2 pending
+    await service.authenticate(second.token);
+    await service.revoke(USER, "conn-2");
+    now = new Date("2026-12-09T18:00:00Z");
+    expect(await staleOf("conn-1")).toBe(false);
+    expect(await staleOf("conn-2")).toBe(false);
+    await service.createGmail(USER); // conn-3 pending for a week
+    expect(await staleOf("conn-3")).toBe(false);
+  });
+
+  it("a heartbeat with no new email keeps the connection fresh for a week (scenario 2)", async () => {
+    const setup = await service.createGmail(USER);
+    await service.authenticate(setup.token);
+    for (let day = 2; day <= 8; day++) {
+      now = new Date(`2026-12-0${day}T17:00:00Z`);
+      await service.heartbeat(setup.token);
+      expect(await staleOf("conn-1")).toBe(false);
+    }
+  });
+});

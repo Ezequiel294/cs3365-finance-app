@@ -368,3 +368,50 @@ Demo steps for a person:
 Still needs a person: the automatic exact merge and the manual+alert near pair need a real
 alert (a valid-DKIM email) alongside a statement or a manual entry; the matcher, merge, and
 dismiss are covered by the unit tests above.
+
+## Phase 11: US9 — 01-S09 Notice when bank emails stop arriving
+
+What it shows: a connection whose script has been silent for more than 24 hours is marked
+stopped, every signed-in page shows the notice with the date of the last contact, and
+Reconnect issues a new key and refuses the old one.
+
+Tests (write-first then passing): `connection-service.test.ts` extended (`stale` only for an
+`active` connection last seen more than 24 hours ago, not at exactly 24 hours; never for a
+`pending` or `revoked` one; daily heartbeats with no new email keep it fresh for a week) and
+`app/lib/stale-banner.test.ts` (picks the stale connection among several and formats "Bank
+emails stopped arriving on Oct 29."; `null` when none is stale). The `stale` flag and the
+`reconnect=1` handling already existed from Phase 8, so the new tests were checked against
+mutations: with `stale` forced to `false` and `staleNotice` returning `null`, 3 tests failed;
+with the `active` check removed, the pending/revoked test failed. `npm test` runs 216 tests;
+`npm run typecheck` and `next build` are clean.
+
+Deploy: Data and Api unchanged, Web ✅ (the `StaleBannerSlot` in the app shell).
+
+Verified on the deployed app (synthetic user, `ApiFn` invoked directly; the ingest routes
+called over HTTPS on the API URL):
+
+- With the connection's `lastSeenAt` set back to 2026-11-29T15:00Z in the `Ingestion` table,
+  `GET /api/connections` returned `stale: true` (scenario 1). `staleNotice` turns that into
+  "Bank emails stopped arriving on Nov 29."
+- `POST /api/connections/gmail/{id}/rotate` (what Reconnect's "Replace the key" does) returned
+  `201` with a new key and the script; the connection went to `pending`, `stale: false`
+  (scenario 4).
+- `POST /ingest/gmail/heartbeat` with the new key → `204`, and the connection went back to
+  `active`. After a second rotation, the previous key got `401` "The key was not accepted."
+  and the newest key `204`.
+- A heartbeat updates `lastSeenAt` with no email (scenario 2), covered on the deployed API by
+  the `204` above and over a week by the unit test.
+
+Demo steps for a person (needs a signed-in session with a Gmail connection):
+
+1. Stop the script's trigger in script.google.com and wait more than 24 hours (or set the
+   connection's `lastSeenAt` back by a day in a test account).
+2. Open any page (Transactions, Accounts, Review, Connections): under the top bar a notice
+   says "Bank emails stopped arriving on {date}." with a Reconnect link.
+3. Reconnect opens Connections with the "Replace the key?" confirmation already open; confirm
+   it: the new key (shown once) and the three setup steps appear. The old key is refused by
+   the script's next call, and the connection waits for its first contact.
+
+Still needs a person: the banner and the pre-opened confirmation in a real signed-in browser
+(the agent cannot create a Cognito user, so it checked the API and the helper that formats
+the notice).

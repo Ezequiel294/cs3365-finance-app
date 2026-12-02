@@ -4,6 +4,7 @@ import { signOut } from "@/app/actions/auth";
 import { ToastProvider } from "@/app/ui/Toast";
 import { QuickAddSlot } from "./QuickAddSlot";
 import { ReviewNavSlot } from "./ReviewNavSlot";
+import { StaleBannerSlot } from "./StaleBannerSlot";
 
 /** AppShell: one layout for every signed-in route (class diagram 2b). */
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -24,6 +25,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
       </header>
+      <Suspense fallback={null}>
+        <StaleBannerSlot />
+      </Suspense>
       <main className="mx-auto w-full max-w-[1200px] flex-1 px-4 pt-6 pb-24 sm:pb-10">{children}</main>
     </ToastProvider>
   );

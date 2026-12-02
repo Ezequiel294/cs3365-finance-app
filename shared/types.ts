@@ -30,6 +30,8 @@ export type TransactionKind =
   | 'card_payment';
 export type Flow = 'expense' | 'refund' | 'income' | 'excluded';
 export type TransactionSource = 'manual' | 'csv' | 'gmail';
+/** How a transaction got its category; absent while it has none (data-model.md CategorizedBy). */
+export type CategorizedBy = 'user' | 'rule';
 
 /** Which claim backs each source (data-model.md Transaction.sourceRefs). */
 export interface SourceRefs {
@@ -57,6 +59,16 @@ export interface Transaction {
   userSetFields: string[];
   createdAt: string;
   version: number;
+  /** Built-in or the user's category; once set it can change but not be removed (FR-007). */
+  categoryId?: string;
+  /** The user's tags, at most 20. Absent on items saved before 002, read as []. */
+  tagIds?: string[];
+  categorizedBy?: CategorizedBy;
+  /** Normalized merchant (research R4); absent when the merchant text normalizes to nothing. */
+  merchantKey?: string;
+  /** Sparse `uncategorized` index keys, present while it waits for a category (research R2). */
+  uncatPK?: string;
+  uncatSK?: string;
 }
 
 export interface TransactionList {
@@ -104,4 +116,37 @@ export interface ImportJob {
   rowErrors: ImportRowError[];
   /** Time of the last status change (data-model.md). */
   updatedAt?: string;
+}
+
+/** Built-in (seeded at deploy, read-only) or the user's own (data-model.md Category.scope). */
+export type CatalogScope = 'global' | 'user';
+
+/** A name a transaction is filed under (data-model.md Category). */
+export interface Category {
+  id: string;
+  name: string;
+  scope: CatalogScope;
+}
+
+/** A name for an area of spending across categories; always the user's own (data-model.md Tag). */
+export interface Tag {
+  id: string;
+  name: string;
+  scope: 'user';
+}
+
+/** What every category and tag picker offers (contracts/api.md, FR-004). */
+export interface Catalog {
+  categories: Category[];
+  tags: Tag[];
+}
+
+/** What the user decided for one merchant (data-model.md Rule); one per merchant per user. */
+export interface Rule {
+  merchantKey: string;
+  categoryId?: string;
+  tagIds: string[];
+  /** Applied to statement rows and alerts only (FR-020). */
+  kind?: TransactionKind;
+  updatedAt: string;
 }

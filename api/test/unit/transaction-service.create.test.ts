@@ -82,3 +82,83 @@ describe("TransactionService.create with a matcher (01-S04 near)", () => {
     expect((await t2.get(USER, "flagged"))!.reviewPK).toBe("USER#user-1");
   });
 });
+
+describe("TransactionService.create with a category and tags (S2.6, research R3)", () => {
+  it("saves them as set by hand, with their rollup deltas in the same write", async () => {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { globalCategories } = await import("../helpers/fake-reference");
+    ref.seedGlobal(...globalCategories());
+    ref.seedTags(USER, { id: "uni", name: "University", scope: "user" });
+    const aggs = new FakeAggregates();
+    let items: unknown[] = [];
+    const svc = new TransactionService({
+      reference: ref, catalog: ref, transactions: txns, aggregates: aggs,
+      store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } },
+      clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: () => "m1",
+    });
+    const t = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1400000, currency: "CRC", localDate: "2026-11-10", categoryId: "groceries", tagIds: ["uni"] });
+    expect(t).toMatchObject({ categoryId: "groceries", tagIds: ["uni"], categorizedBy: "user" });
+    expect(t.userSetFields).toEqual(expect.arrayContaining(["categoryId", "tagIds"]));
+    expect(items).toHaveLength(4);
+    expect(aggs.get(USER, "2026-11", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 1400000, incomeMinor: 0, count: 1 });
+    expect(aggs.get(USER, "2026-11", "TAG", "uni", "CRC").expenseMinor).toBe(1400000);
+  });
+
+  it("writes no CAT delta without a category", async () => {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const aggs = new FakeAggregates();
+    const svc = new TransactionService({
+      reference: ref, catalog: ref, transactions: txns, aggregates: aggs,
+      store: { async transactWrite(i: unknown[]) { written = i; txns.apply(i); ref.apply(i); aggs.apply(i); } },
+      clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: () => "m2",
+    });
+    const t = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01" });
+    expect(t.categoryId).toBeUndefined();
+    expect(t.tagIds).toEqual([]);
+    expect(aggs.totals.size).toBe(0);
+  });
+
+  it("refuses an unknown category or tag (S2.7)", async () => {
+    const svc = new TransactionService({ reference: ref, catalog: ref, transactions: txns, store: { async transactWrite() {} }, clock: { now: () => new Date(), today: () => "2026-12-01" } });
+    await expect(svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01", categoryId: "nope" })).rejects.toMatchObject({ fields: { categoryId: expect.any(String) } });
+    await expect(svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01", tagIds: ["nope"] })).rejects.toMatchObject({ fields: { tagIds: expect.any(String) } });
+  });
+});
+
+describe("TransactionService.create with 'Choose automatically' (S5.1, FR-020, research R3)", () => {
+  async function svcWithRule() {
+    const { globalCategories } = await import("../helpers/fake-reference");
+    ref.seedGlobal(...globalCategories());
+    ref.seedTags(USER, { id: "mine", name: "Mine", scope: "user" });
+    await ref.putRule(USER, { merchantKey: "spotify", categoryId: "subscriptions", tagIds: ["music"], kind: "card_payment", updatedAt: "x" });
+    return new TransactionService({ reference: ref, catalog: ref, transactions: txns, store: { async transactWrite(i: unknown[]) { txns.apply(i); ref.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: (() => { let k = 0; return () => `r-${++k}`; })() });
+  }
+  const entry = { accountId: "acc-1", direction: "out" as const, amountMinor: 1000, currency: "CRC" as const, localDate: "2026-12-01" };
+
+  it("files a manual entry by the user's rule, but keeps the form's kind", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "SPOTIFY" });
+    expect(t).toMatchObject({ categoryId: "subscriptions", tagIds: ["music"], categorizedBy: "rule", kind: "purchase" });
+    expect(t.userSetFields).not.toContain("categoryId");
+    expect(t.uncatPK).toBeUndefined();
+  });
+
+  it("keeps tags set by hand when the rule supplies the category", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "Spotify", tagIds: ["mine"] });
+    expect(t).toMatchObject({ categoryId: "subscriptions", tagIds: ["mine"], categorizedBy: "rule" });
+  });
+
+  it("does not apply the rule when the user chose a category", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "Spotify", categoryId: "entertainment" });
+    expect(t).toMatchObject({ categoryId: "entertainment", categorizedBy: "user" });
+  });
+
+  it("leaves an entry with no rule waiting", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "Unknown shop" });
+    expect(t.categoryId).toBeUndefined();
+    expect(t.uncatPK).toBe(`USER#${USER}`);
+  });
+});

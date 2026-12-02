@@ -16,6 +16,9 @@ import { AccountService } from './services/account-service';
 import { TransactionService } from './services/transaction-service';
 import { DuplicateMatcher } from './ingest/duplicate-matcher';
 import { TransactionQueryService } from './services/transaction-query-service';
+import { CatalogService } from './services/catalog-service';
+import { AggregateRepository } from './repositories/aggregate-repository';
+import { RuleService } from './services/rule-service';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -44,6 +47,23 @@ export class ServiceFactory {
     return this.once('accountService', () => new AccountService(this.referenceRepository()));
   }
 
+  catalogService(): CatalogService {
+    return this.once('catalogService', () => new CatalogService(this.referenceRepository()));
+  }
+
+  ruleService(): RuleService {
+    return this.once('ruleService', () => new RuleService({
+      rules: this.referenceRepository(),
+      catalog: this.referenceRepository(),
+      transactions: this.transactionService(),
+      clock: this.clock,
+    }));
+  }
+
+  aggregateRepository(): AggregateRepository {
+    return this.once('aggregateRepository', () => new AggregateRepository(this.config.aggregatesTable));
+  }
+
   transactionRepository(): TransactionRepository {
     return this.once('transactionRepository', () => new TransactionRepository(this.store(), this.config.transactionsTable));
   }
@@ -51,8 +71,10 @@ export class ServiceFactory {
   transactionService(): TransactionService {
     return this.once('transactionService', () => new TransactionService({
       reference: this.referenceRepository(),
+      catalog: this.referenceRepository(),
       transactions: this.transactionRepository(),
       store: this.store(),
+      aggregates: this.aggregateRepository(),
       clock: this.clock,
       matcher: new DuplicateMatcher(this.transactionRepository()),
     }));
@@ -97,6 +119,7 @@ export class ServiceFactory {
       pipeline: this.ingestPipeline(),
       transactions: {
         listReview: (userId) => this.transactionRepository().listReview(userId),
+        listUncategorized: (userId) => this.transactionRepository().listUncategorized(userId),
         dismissDuplicate: (userId, id, version) => this.transactionRepository().dismissDuplicate(userId, id, version),
         merge: (userId, keepId, dropId, versions) => this.transactionService().merge(userId, keepId, dropId, versions),
         get: (userId, id) => this.transactionRepository().get(userId, id),

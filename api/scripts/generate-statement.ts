@@ -3,7 +3,11 @@
  * the layout of `docs/samples/bac-statement-usd.csv` and `bank-formats.md` §5, encoded in
  * ISO-8859-1 with CRLF line ends, with a summary whose `Total` line matches the rows.
  *
- *   node api/scripts/generate-statement.ts <out.csv> [rows=5000]
+ *   node api/scripts/generate-statement.ts <out.csv> [rows=5000] [--merchants=A,B,...]
+ *
+ * With `--merchants` every row's description is one of the given merchant texts in turn,
+ * followed by a store number, so rules saved for those merchants cover the rows (T093,
+ * research R8). The kinds, amounts, and totals are those of the default file.
  *
  * Every value is made up. The holder and IBAN are the sample's, so the file imports into the
  * sample account "BAC dólares".
@@ -16,6 +20,8 @@ export interface StatementOptions {
   holder?: string;
   /** Month of the rows, `YYYY-MM`. */
   month?: string;
+  /** Merchant texts repeated over the rows, each with a store number (T093). */
+  merchants?: string[];
 }
 
 /** Codes and descriptions of the sample's row kinds; the description column is 30 wide. */
@@ -53,10 +59,12 @@ export function generateStatement(options: StatementOptions): Buffer {
     const amount = 100 + ((next() >>> 8) % 20_000); // $1.00 – $200.99
     const day = String(1 + Math.floor((i * days) / rows)).padStart(2, "0");
     const ref = String(700_000_000 + i);
+    const merchants = options.merchants ?? [];
+    const description = merchants.length ? `${merchants[i % merchants.length]} ${10 + (i % 90)}`.slice(0, 30) : kind.description;
     balance += kind.direction === "in" ? amount : -amount;
     const debit = kind.direction === "out" ? money(amount) : "0.00";
     const credit = kind.direction === "in" ? money(amount) : "0.00";
-    detail.push(`${day}/${mm}/${year}, ${ref}, ${kind.code}, ${kind.description.padEnd(30)}, ${debit}, ${credit}, ${money(balance)} `);
+    detail.push(`${day}/${mm}/${year}, ${ref}, ${kind.code}, ${description.padEnd(30)}, ${debit}, ${credit}, ${money(balance)} `);
     const t = totals.get(kind.code) ?? { outN: 0, out: 0, inN: 0, in: 0 };
     if (kind.direction === "out") { t.outN += 1; t.out += amount; } else { t.inN += 1; t.in += amount; }
     totals.set(kind.code, t);
@@ -86,12 +94,15 @@ export function generateStatement(options: StatementOptions): Buffer {
 }
 
 if (process.argv[1]?.endsWith("generate-statement.ts")) {
-  const [out, rows = "5000"] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const merchantsArg = args.find((a) => a.startsWith("--merchants="));
+  const merchants = merchantsArg ? merchantsArg.slice("--merchants=".length).split(",").filter(Boolean) : undefined;
+  const [out, rows = "5000"] = args.filter((a) => !a.startsWith("--"));
   if (!out) {
-    console.error("usage: node api/scripts/generate-statement.ts <out.csv> [rows]");
+    console.error("usage: node api/scripts/generate-statement.ts <out.csv> [rows] [--merchants=A,B,...]");
     process.exit(1);
   }
-  const bytes = generateStatement({ rows: Number(rows) });
+  const bytes = generateStatement({ rows: Number(rows), merchants });
   writeFileSync(out, bytes);
   console.log(`${out}: ${rows} rows, ${bytes.length} bytes`);
 }

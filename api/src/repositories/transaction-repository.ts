@@ -13,6 +13,7 @@ export interface TransactionStore {
   updateItem(userId: string, txn: Transaction, expectedVersion: number): TransactItem;
   deleteItem(userId: string, txn: Transaction): TransactItem;
   listReview(userId: string): Promise<Transaction[]>;
+  listUncategorized(userId: string): Promise<Transaction[]>;
   dismissDuplicate(userId: string, id: string, version: number): Promise<void>;
   merge?(userId: string, keepId: string, dropId: string, versions: { keep: number; drop: number }): Promise<unknown>;
 }
@@ -69,6 +70,17 @@ export class TransactionRepository implements TransactionStore {
     const items = await this.store.query(this.table, "reviewPK = :pk AND begins_with(reviewSK, :sk)", {
       indexName: "review",
       values: { ":pk": Keys.user(userId), ":sk": "DUPLICATE#" },
+      all: true,
+    });
+    return items.map((i) => strip<Transaction>(i)!);
+  }
+
+  /** The "To categorize" list: the sparse `uncategorized` index, newest first (research R2). */
+  async listUncategorized(userId: string): Promise<Transaction[]> {
+    const items = await this.store.query(this.table, "uncatPK = :pk", {
+      indexName: "uncategorized",
+      values: { ":pk": Keys.user(userId) },
+      scanForward: false,
       all: true,
     });
     return items.map((i) => strip<Transaction>(i)!);

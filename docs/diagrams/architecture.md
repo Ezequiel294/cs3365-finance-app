@@ -84,7 +84,9 @@ flowchart LR
 **Legend:** solid arrow = request or data flow; dashed arrow = auth check, direct upload, config read, logging, or a deploy-time write.
 All stack, table, function, and role names start with `FinanceApp`; Part 3 uses the
 prefix `FinanceAppP3`. Feature 001 deploys the `Transactions`, `Reference`, and `Ingestion`
-tables; the other two arrive with the features that use them.
+tables. Feature 002 adds `Aggregates`, which from then on holds the category and tag
+rollups (per month and currency); its holdings, budget, and FX items, and the
+`InvestmentTransactions` table, arrive with the features that use them.
 
 ## Layers
 
@@ -142,8 +144,10 @@ components from the same specification instead of each choosing its own.
   and alert emails only; their formats are in [Bank Formats](bank-formats.md).
 - **Global catalog seed.** The Data stack contains a CloudFormation custom resource
   (`AwsCustomResource` calling DynamoDB `BatchWriteItem`) that writes the sixteen global
-  categories to `Reference` as `PK = GLOBAL`, `SK = CAT#<id>` on every deployment. The
-  writes are plain puts of fixed items, so repeating them changes nothing. The list is in
+  categories to `Reference` as `PK = GLOBAL`, `SK = CAT#<id>` when the stack is created and
+  whenever the list of items changes, not on every deployment: the items are the call's
+  parameters, so CloudFormation runs it again only when they change. The writes are plain
+  puts of fixed items, so repeating them changes nothing. The list is in
   [class diagram section 6](class-diagram.md#catalog-and-settings).
 - **Front end.** The Next.js Lambda gains no new AWS resource in this iteration; the UI kit
   and the charts are code inside the same bundle.

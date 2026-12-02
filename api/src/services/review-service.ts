@@ -23,12 +23,15 @@ export interface ReviewPipeline {
 
 export interface ReviewTransactions {
   listReview(userId: string): Promise<{ id: string; possibleDuplicateOf?: string; reviewSK?: string }[]>;
+  listUncategorized?(userId: string): Promise<unknown[]>;
   dismissDuplicate(userId: string, id: string, version: number): Promise<void>;
   merge(userId: string, keepId: string, dropId: string, versions: { keep: number; drop: number }): Promise<unknown>;
   get?(userId: string, id: string): Promise<unknown>;
 }
 
 export interface ReviewList {
+  /** Transactions waiting for a category, newest first (02-S06). */
+  uncategorized: unknown[];
   duplicates: unknown[];
   unparsed: UnparsedEmail[];
   count: number;
@@ -45,9 +48,13 @@ export class ReviewService {
   constructor(private readonly deps: ReviewServiceDeps) {}
 
   async list(userId: string): Promise<ReviewList> {
-    const unparsed = await this.deps.ingestion.listUnparsed(userId);
-    const duplicates = await this.listDuplicates(userId);
-    return { duplicates, unparsed, count: unparsed.length + duplicates.length };
+    const [unparsed, duplicates, uncategorized] = await Promise.all([
+      this.deps.ingestion.listUnparsed(userId),
+      this.listDuplicates(userId),
+      this.deps.transactions?.listUncategorized?.(userId) ?? Promise.resolve([]),
+    ]);
+    // The number the shell's Review badge shows (contracts/api.md, SC-006).
+    return { uncategorized, duplicates, unparsed, count: uncategorized.length + duplicates.length + unparsed.length };
   }
 
   /** The possible-duplicate pairs waiting for a decision (01-S04). */

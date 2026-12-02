@@ -47,6 +47,7 @@ The backlog follows Sommerville, *Engineering Software Products* (chapters 2 and
 |---|---|
 | In-scope stories whose acceptance criteria the design does not meet | `01-S10` and `07-S07` (no route to delete a transaction or an investment transaction), `03-S15` (no route to delete a budget), `01-S11` (both statement samples are USD exports) |
 | Stories removed from the design | `01-S06`, `07-S06`, `04-S04`, `05-S03`, `03-S13`, `02-S04`, `06-S04` |
+| Feature 002's convergence review (`specs/002-categorization-and-rules/tasks.md`, Phase 9) | `TECH-09` (seven LOW findings, T096 to T102, moved here instead of being built in 002) |
 | What the three iterations showed | `TECH-01` (two Mermaid syntax errors reached `main`), `TECH-02` (signed-in flows were only checked by hand), `TECH-07` (agent B's web stack failed twice on the SSM parameter that `cdk-nextjs` creates), `TECH-08` (the Portfolio page, which lists brokers and holdings, shows "This page could not load" with minified React error #441) |
 
 Gaps found in the review of iteration 3's generated application are added as they are
@@ -71,8 +72,9 @@ confirmed, ranked with the rest.
 | 13 | [02-S04](#02-s04--create-and-order-rules) | Feature | Create and order rules | Ezequiel | 5 | Implementation | — |
 | 14 | [06-S04](#06-s04--export-all-data) | Feature | Export all my data | Patricia | 5 | Implementation | — |
 | 15 | [01-S11](#01-s11--import-colones-statements) | Feature change | Import colones statements | Patricia | 3 | Refinement | — |
+| 16 | [TECH-09](#tech-09--categorization-follow-ups-from-convergence) | Engineering improvement | Categorization follow-ups from convergence | Team | 3 | Implementation | — |
 
-**15 items, 55 points:** 7 features, 4 feature changes, and 4 engineering improvements.
+**16 items, 58 points:** 7 features, 4 feature changes, and 5 engineering improvements.
 "State" is shortened to the last word. Rank and state are separate: `TECH-08` and `01-S11`
 rank high while still being refined.
 
@@ -282,6 +284,30 @@ that I can** leave whenever I choose without losing what I have recorded.
 - Transactions include the original amount and currency, the USD amount, and the rate and
   rate date.
 - The download link expires.
+
+#### TECH-09 — Categorization follow-ups from convergence
+
+**As** the team, **we want** the seven LOW findings of feature 002's `speckit.converge` run
+fixed **so that** categorization has no write path that skips its totals and no small gaps
+left against its acceptance criteria. They were left out of 002 to keep the deadline, and each
+was a task (T096 to T102) in `specs/002-categorization-and-rules/tasks.md` before it moved here.
+
+- T096: `TransactionService.save()`, which is unused and skips the category and tag rollups, is
+  deleted or routed through `write()` (plan R1).
+- T097: the quick-add category and tag pickers show an error state when the catalog fails to
+  load, instead of an empty list (FR-004).
+- T098: `PATCH /api/transactions/{id}` is measured on a large partition and, if it takes more
+  than 1 s, looks the transaction up by its key instead of reading every `TXN#` item (SC-007).
+- T099: a "To categorize" row's category select resets when filing fails, so the same
+  category can be chosen again (US3/AC3).
+- T100: the remember question names the category when a type correction saves a rule that
+  also carries the category, or the rule saves only the type (US4/AC6).
+- T101: a type-only rule's tags are applied on every route, or tags are not saved on a rule
+  without a category, with the choice recorded in research R3/R6 (Story 5 AC1).
+- T102: a merge during an import locks the rollup items computed from the merged transaction,
+  so a merge across a month end never shares an unlocked item (plan R8).
+
+**Size.** 3 points: seven small, independent changes, most of them one file and one test.
 
 ### Ready for refinement
 

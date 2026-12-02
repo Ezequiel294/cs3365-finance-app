@@ -38,3 +38,27 @@ describe("Review routes (contracts/api.md)", () => {
     expect(gone.body.message).toMatch(/no longer stored/);
   });
 });
+
+describe("GET /api/review with the To categorize list (contracts/api.md 'Review inbox')", () => {
+  it("returns {uncategorized, duplicates, unparsed, count}", async () => {
+    const service = { list: async () => ({ uncategorized: [{ id: "t1" }], duplicates: [], unparsed: [], count: 1 }) };
+    const { status, body } = await call(service, { path: "/api/review" });
+    expect(status).toBe(200);
+    expect(body).toEqual({ uncategorized: [{ id: "t1" }], duplicates: [], unparsed: [], count: 1 });
+  });
+
+  it("is built by the real ReviewService from the uncategorized index", async () => {
+    const { ReviewService } = await import("../../src/services/review-service");
+    const { FakeTransactions, transaction } = await import("../helpers/fake-transactions");
+    const txns = new FakeTransactions();
+    txns.seed("user-1", transaction({ id: "t1", uncatPK: "USER#user-1", uncatSK: "2026-12-01#t1" }));
+    const real = new ReviewService({
+      ingestion: { listUnparsed: async () => [], getMessage: async () => undefined, updateMessage: async () => {}, deleteUnparsed: async () => {} },
+      pipeline: { reprocessFromStore: async () => ({ status: "imported" }) },
+      transactions: { listReview: (u) => txns.listReview(u), listUncategorized: (u) => txns.listUncategorized(u), dismissDuplicate: async () => {}, merge: async () => undefined },
+    });
+    const { body } = await call(real, { path: "/api/review" });
+    expect(body.count).toBe(1);
+    expect(body.uncategorized.map((t: { id: string }) => t.id)).toEqual(["t1"]);
+  });
+});

@@ -3,12 +3,16 @@
 Module 01 of the [context model](../context.md). These diagrams cover every way a
 transaction enters the system: manual entry, CSV statements, and bank alert emails from
 the Gmail script. All three end in the same `TransactionService` save path (see the
-[conventions](README.md#conventions)), so the account counter, the duplicate checks, and
-the source claims never need a separate code path per source.
+[conventions](README.md#conventions)), so the account counter, the duplicate checks, the
+source claims, categorization, and the category and tag totals never need a separate code
+path per source.
 
 Amounts are saved in the currency they happened in and are never converted when they are
 received or spent (feature 001, research R1), so none of these diagrams calls `FxService`.
-Categorization, rollups, and budgets join the save path with features 02 to 04.
+Feature 002 adds categorization to the save path: `Normalizer` → `Categorizer` with the
+user's own rules (see [02-S03](02-categorization-and-rules.md#02-s03--categorize-automatically)),
+and the category and tag rollup deltas, per currency, in the same write. Budgets and the
+daily and monthly totals join it with features 03 and 04.
 
 Two banks are supported, **BAC Credomatic** and **Banco Nacional**. The exact layout of their
 statement files and alert emails, the rules that read them, and the result expected from
@@ -121,6 +125,7 @@ sequenceDiagram
             P->>Ing: Update IMPORT#id and FILE#sha256 (PROCESSING, updatedAt)
             Note over P: From here, an error at any step sets IMPORT#id and FILE#sha256<br/>to FAILED with "The import stopped before it finished."
             P->>Ref: Get ACCOUNT#id and query every ACCOUNT# (the user's IBANs)
+            P->>Ref: Query begins_with RULE# (the user's rules, once per import)
             P->>S3: Get the object's bytes
             P->>P: Decode as UTF-8, else Windows-1252, then split lines
             P->>T: detect(lines)
@@ -129,11 +134,13 @@ sequenceDiagram
                 P->>Ing: Update IMPORT#id (FAILED, reason) and FILE#sha256 (FAILED)
             else File accepted
                 P->>P: parseRow, validate (Zod), and resolve the kind of every row<br/>(an invalid row becomes a row error with its line number and reason)
+                P->>P: Normalizer.normalize and Categorizer.categorize(ruleSet, merchantKey)<br/>for every valid row (a rule's kind replaces the resolved kind)
                 P->>DM: Load the account's transactions from the first date minus 3 days<br/>to the last date plus 3 days (findNear, one paginated query)
                 loop Each valid row, 16 at a time
                     P->>DM: Match in memory (exact, near, or none),<br/>each existing transaction to at most one row
+                    Note right of P: New rows that add to a rollup are grouped by the rollup<br/>items they touch and saved several per write with saveBatch<br/>of at most 100 items. No two writes in flight share a<br/>rollup item. A batch refused by a row claim is saved<br/>again row by row. See 002 research R8
                     P->>TS: save or merge(row, extra item ROWFP#hash)
-                    Note right of TS: One TransactWriteItems: TXN and the row claim
+                    Note right of TS: One TransactWriteItems: TXN (uncatPK and uncatSK<br/>while it waits for a category), the category and tag<br/>rollup deltas in Aggregates, and the row claim
                     alt Row claim already exists
                         TS-->>P: AlreadyClaimedError, counted as already imported
                     else Saved, or merged with an email
@@ -166,7 +173,10 @@ at 60 s). `/import?id=` shows the result of a past import (`ResultView`), which 
 "already imported" link leads. Importing the BAC sample
 into "BAC dólares" gives 65 rows, of which 58 are transfers between the holder's own
 accounts, and totals that match the bank's (see
-[Bank Formats](../bank-formats.md#5-import-checks-and-expected-results)).
+[Bank Formats](../bank-formats.md#5-import-checks-and-expected-results)). The transfers are
+counted in no total and never wait in "To categorize". Two rows of the same month and
+category write the same rollup item, so a write that DynamoDB cancels with
+`TransactionConflict` is retried up to 5 times.
 
 ---
 
@@ -183,21 +193,32 @@ sequenceDiagram
     participant Web as Next.js server
     participant API as ApiFn router
     participant TS as TransactionService
+    participant N as Normalizer
+    participant Cat as Categorizer
     participant DM as DuplicateMatcher
     participant Ref as Reference
     participant Tx as Transactions
 
-    U->>UI: "Add transaction" in the app shell, from any page (QuickAddTransaction dialog):<br/>amount (date defaults to today, currency to the account's)
+    U->>UI: "Add transaction" in the app shell, from any page (QuickAddTransaction dialog):<br/>amount (date defaults to today, currency to the account's), category<br/>"Choose automatically", tags under "More options"
     UI->>Web: createTransaction(input)
     Web->>API: POST /api/transactions
-    API->>API: Validate body (Zod)
+    API->>API: Validate body (Zod): categoryId and up to 20 tagIds optional
     API->>TS: create(userId, input)
-    TS->>Ref: Get ACCOUNT#accountId (must exist)
+    TS->>Ref: Get ACCOUNT#accountId (must exist), and the CAT# and TAG# items chosen
+    TS->>N: normalize(merchant or description)
+    N-->>TS: merchantKey
+    alt Category chosen in the form
+        TS->>TS: Keep it and the tags chosen, categorizedBy user
+    else Choose automatically
+        TS->>Ref: Get RULE#merchantKey
+        TS->>Cat: categorize(ruleSet, merchantKey)
+        Cat-->>TS: The rule's category and tags (never its kind), or no category
+    end
     TS->>DM: findMatch(candidate from manual)
     Note right of DM: A manual entry is never merged automatically,<br/>a near match is only flagged (01-S04)
     DM-->>TS: near or none
     TS->>Tx: TransactWriteItems
-    Note right of Tx: Put TXN (purchase, sources manual, version 1),<br/>ADD 1 to ACCOUNT# transactionCount in Reference
+    Note right of Tx: Put TXN (purchase, sources manual, version 1, uncatPK<br/>and uncatSK when it has no category), ADD 1 to ACCOUNT#<br/>transactionCount in Reference, ADD the category and tag<br/>rollup deltas in Aggregates
     alt The service cannot be reached or the write fails
         TS-->>UI: Error, nothing saved
         UI-->>U: The dialog stays open with its values and says she can try again
@@ -245,9 +266,9 @@ sequenceDiagram
         Web->>API: POST /api/review/duplicates/merge
         API->>TS: merge(userId, keepId, dropId, versions)
         TS->>Tx: Get both
-        TS->>TS: A keeps its id and date. Union of sources, the richer value of each field,<br/>values set by hand kept (research R3)
+        TS->>TS: A keeps its id and date. Union of sources, the richer value of each field,<br/>values set by hand kept (research R3). Category, tags, and type:<br/>the side that set them by hand, else the side with a category (002, R7)
         TS->>Tx: TransactWriteItems
-        Note right of Tx: Update A (version check), delete B (version check),<br/>subtract 1 from B's ACCOUNT# transactionCount
+        Note right of Tx: Update A (version check, uncatPK and uncatSK set or removed),<br/>delete B (version check), subtract 1 from B's ACCOUNT#<br/>transactionCount, subtract both sides' category and tag<br/>rollups and add the merged one (netted per key)
         TS-->>UI: 200 merged
     else Not duplicates
         U->>UI: "Different purchases, keep both"
@@ -271,8 +292,9 @@ each other's `declinedDuplicateIds`.
 **Story:** As Andrés, I want to record a payment that has arrived from a client so that I
 can have money coming in counted as well as money going out.
 
-Income uses the same save path with `kind = income`, in the currency the money arrived in.
-The transaction list counts it as money in, never as spending.
+Income uses the same save path with `kind = income`, in the currency the money arrived in,
+and is categorized as in 01-S03. The transaction list counts it as money in, never as
+spending, and the category and tag rollups add it to `incomeMinor`.
 
 ```mermaid
 sequenceDiagram
@@ -282,14 +304,17 @@ sequenceDiagram
     participant Web as Next.js server
     participant API as ApiFn router
     participant TS as TransactionService
+    participant Cat as Categorizer
     participant Tx as Transactions
 
-    U->>UI: "Add transaction" (QuickAddTransaction dialog): "Money in", account, amount,<br/>currency, date received
+    U->>UI: "Add transaction" (QuickAddTransaction dialog): "Money in", account, amount,<br/>currency, date received, category "Choose automatically" or a category
     UI->>Web: createTransaction(direction in, ...)
     Web->>API: POST /api/transactions
     API->>TS: create(userId, input)
+    TS->>Cat: categorize(ruleSet, merchantKey), unless a category was chosen (as in 01-S03)
+    Cat-->>TS: The rule's category and tags, or no category
     TS->>Tx: TransactWriteItems
-    Note right of Tx: Put TXN (kind income, the currency as entered,<br/>the date as entered), ADD 1 to ACCOUNT# transactionCount
+    Note right of Tx: Put TXN (kind income, the currency as entered,<br/>the date as entered, uncatPK and uncatSK when it has<br/>no category), ADD 1 to ACCOUNT# transactionCount,<br/>ADD incomeMinor to the category and tag rollups
     Tx-->>TS: OK
     TS-->>UI: 201 transaction (in its own currency)
     UI-->>U: Toast "Transaction saved", the row is listed as money in
@@ -403,6 +428,8 @@ sequenceDiagram
                         P->>Ing: Update MSG# (unparsed, reason), put UNPARSED#receivedAt#messageId<br/>(TTL 30 days), shown in the review inbox
                         P-->>GS: 200 unparsed
                     else Parsed and routed
+                        P->>Ref: Get RULE#merchantKey (merchantKey = Normalizer.normalize(merchant))
+                        P->>P: Categorizer.categorize(ruleSet, merchantKey): the rule's category,<br/>tags, and kind (replacing the template's), or no category
                         P->>DM: findMatch(account, currency, amount, dates within 3 days)
                         alt Exact match from a statement
                             P->>TS: merge(existing, email fields), the alert's merchant<br/>unless the row's was set by hand
@@ -411,6 +438,7 @@ sequenceDiagram
                         else No match
                             P->>TS: save(transaction)
                         end
+                        Note right of TS: Same write as 01-S02: TXN with uncatPK and uncatSK<br/>while it waits, and the category and tag rollup deltas
                         P->>Ing: Update MSG# (imported, transactionId saved or merged into)
                         P-->>GS: 200 imported, transactionId
                     end
@@ -529,7 +557,8 @@ sequenceDiagram
 **Story (backlog feature change on 01-S03):** As Daniela, I want to delete a transaction I
 entered by mistake so that I can keep a typo out of my totals and budgets.
 
-The transaction opens to a read-only detail view (`TransactionDetailDialog`) with Delete.
+The transaction opens in `TransactionDialog`, which feature 002 made from 001's read-only
+`TransactionDetailDialog` and which keeps its Delete.
 The claims that stopped its email or statement row from being recorded twice (`MSG#`,
 `ROWFP#`) are kept, so the same email or row does not bring it back.
 
@@ -542,17 +571,20 @@ sequenceDiagram
     participant API as ApiFn router
     participant TS as TransactionService
     participant Tx as Transactions
+    participant RP as RollupPlanner
     participant Ref as Reference
 
-    U->>UI: Transactions, open a row (TransactionRow opens TransactionDetailDialog), Delete
+    U->>UI: Transactions, open a row (TransactionRow opens TransactionDialog), Delete
     UI-->>U: ConfirmDialog names the amount, the merchant or description, and the date
     U->>UI: Confirm "Delete"
     UI->>Web: deleteTransaction(id, version)
     Web->>API: DELETE /api/transactions/id?version=n
     API->>TS: delete(userId, id, version)
     TS->>Tx: Get TXN, and query the review GSI for every transaction<br/>whose possibleDuplicateOf is this id
+    TS->>RP: plan(transaction, nothing)
+    RP-->>TS: Negative category and tag deltas
     TS->>Tx: TransactWriteItems
-    Note right of Tx: Delete TXN (version check), clear possibleDuplicateOf<br/>and the review keys on each of them,<br/>subtract 1 from ACCOUNT# transactionCount in Reference
+    Note right of Tx: Delete TXN (version check, its uncatPK goes with it),<br/>clear possibleDuplicateOf and the review keys on each of them,<br/>subtract 1 from ACCOUNT# transactionCount in Reference,<br/>ADD the negative rollup deltas in Aggregates
     alt Version changed since it was opened
         TS-->>UI: 409 "This transaction changed since you opened it. Reload and try again."
         UI-->>U: Toast with the message, nothing deleted

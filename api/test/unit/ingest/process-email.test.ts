@@ -106,6 +106,28 @@ describe("IngestPipeline.processEmail transaction id (T172, contracts/gmail-inge
   });
 });
 
+describe("IngestPipeline.processEmail with the user's rule (02-S03, research R3)", () => {
+  it("files an alert from a covered merchant by the rule, including its kind (S5.1)", async () => {
+    const ctx = setup();
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    await ctx.ref.putRule(USER, { merchantKey: "fm esc avenida escazu", categoryId: "groceries", tagIds: ["home"], kind: "sinpe_sent", updatedAt: "x" });
+    await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    const [saved] = [...ctx.txns.items.get(USER)!.values()];
+    expect(saved).toMatchObject({ categoryId: "groceries", tagIds: ["home"], categorizedBy: "rule", kind: "sinpe_sent" });
+    expect(saved.uncatPK).toBeUndefined();
+  });
+
+  it("leaves an uncovered alert waiting, and reads the rule of the connection's user only (FR-025)", async () => {
+    const ctx = setup();
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    await ctx.ref.putRule("user-2", { merchantKey: "fm esc avenida escazu", categoryId: "groceries", tagIds: [], updatedAt: "x" });
+    await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    const [saved] = [...ctx.txns.items.get(USER)!.values()];
+    expect(saved.categoryId).toBeUndefined();
+    expect(saved.uncatPK).toBe(`USER#${USER}`);
+  });
+});
+
 describe("Retrying an email that was not understood when reprocessing throws (T179, analyze 2026-12-02 I6, T154)", () => {
   const RECEIVED = "2026-11-10T18:18:49.000Z";
 

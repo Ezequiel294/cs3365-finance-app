@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { beforeAll, describe, expect, it } from 'vitest';
+import { GLOBAL_CATEGORIES } from '../lib/global-categories';
 
 const PHYSICAL_NAME_KEYS = ['TableName', 'FunctionName', 'BucketName', 'RoleName', 'UserPoolName', 'QueueName', 'TopicName'];
 
@@ -134,5 +135,86 @@ describe('Ingestion table TTL (T160, research R7, FR-025a)', () => {
   it("expires UNPARSED# entries by their 'ttl' attribute", () => {
     const table = resources(templates.FinanceAppP3Data).find(([id, r]) => r.Type === 'AWS::DynamoDB::Table' && id.startsWith('Ingestion'));
     expect(table?.[1].Properties.TimeToLiveSpecification).toEqual({ AttributeName: 'ttl', Enabled: true });
+  });
+});
+
+describe('GlobalCatalogSeed (T012, research R9, FR-001)', () => {
+  const GLOBAL_IDS = ['groceries', 'eating-out', 'transport', 'fuel', 'utilities', 'phone-internet', 'subscriptions', 'clothing', 'education', 'entertainment', 'travel', 'health', 'gifts-donations', 'bank-fees', 'income-interest', 'other'];
+
+  it('reads the one list of class diagram §6', () => {
+    expect(GLOBAL_CATEGORIES.map((c) => c.id)).toEqual(GLOBAL_IDS);
+  });
+
+  function seed(): [string, any] {
+    const found = resources(templates.FinanceAppP3Data).filter(([id, r]) => r.Type === 'Custom::AWS' && id.startsWith('GlobalCatalogSeed'));
+    expect(found).toHaveLength(1);
+    return found[0];
+  }
+
+  function call(r: any, phase: 'Create' | 'Update'): string {
+    return JSON.stringify(r.Properties[phase]);
+  }
+
+  it('writes exactly the sixteen GLOBAL CAT# items with scope global, on create and on update', () => {
+    const [, r] = seed();
+    for (const phase of ['Create', 'Update'] as const) {
+      const text = call(r, phase);
+      expect(text).toContain('batchWriteItem');
+      expect(text.match(/PutRequest/g)).toHaveLength(16);
+      expect(text.match(/\\"GLOBAL\\"/g)).toHaveLength(16);
+      expect(text.match(/\\"global\\"/g)).toHaveLength(16);
+      for (const id of GLOBAL_IDS) expect(text).toContain(`CAT#${id}\\"`);
+      // The table is the Reference table.
+      expect(text).toContain('Reference');
+    }
+  });
+
+  it('runs with a role and function that have no physical names', () => {
+    const fns = resources(templates.FinanceAppP3Data).filter(([, r]) => r.Type === 'AWS::Lambda::Function');
+    expect(fns.length).toBeGreaterThanOrEqual(1);
+    for (const [, f] of fns) expect(f.Properties.FunctionName).toBeUndefined();
+    for (const [, role] of resources(templates.FinanceAppP3Data).filter(([, r]) => r.Type === 'AWS::IAM::Role')) {
+      expect(role.Properties.RoleName).toBeUndefined();
+    }
+  });
+});
+
+describe('Aggregates table (T034, research R1)', () => {
+  function aggregates(): [string, any] {
+    const found = resources(templates.FinanceAppP3Data).filter(([id, r]) => r.Type === 'AWS::DynamoDB::Table' && id.startsWith('Aggregates'));
+    expect(found).toHaveLength(1);
+    return found[0];
+  }
+
+  it('is on-demand with PITR and RETAIN and no physical name', () => {
+    const [, t] = aggregates();
+    expect(t.Properties.BillingMode).toBe('PAY_PER_REQUEST');
+    expect(t.Properties.PointInTimeRecoverySpecification).toEqual({ PointInTimeRecoveryEnabled: true });
+    expect(t.DeletionPolicy).toBe('Retain');
+    expect(t.Properties.TableName).toBeUndefined();
+  });
+
+  it('is named to ApiFn and ImportWorkerFn, which can read and write it', () => {
+    const api = templates.FinanceAppP3Api;
+    for (const prefix of ['ApiFn', 'ImportWorkerFn']) {
+      const fn = resources(api).find(([id, r]) => r.Type === 'AWS::Lambda::Function' && id.startsWith(prefix));
+      expect(fn, prefix).toBeTruthy();
+      const value = JSON.stringify(fn![1].Properties.Environment.Variables.AGGREGATES_TABLE);
+      expect(value, prefix).toContain('Aggregates');
+      const policies = resources(api).filter(([id, r]) => r.Type === 'AWS::IAM::Policy' && id.startsWith(prefix));
+      const text = JSON.stringify(policies);
+      expect(text, prefix).toContain('Aggregates');
+      expect(text, prefix).toContain('dynamodb:UpdateItem');
+    }
+  });
+});
+
+describe('uncategorized index (T055, research R2)', () => {
+  it('is a GSI of Transactions on uncatPK/uncatSK with projection ALL', () => {
+    const [, t] = resources(templates.FinanceAppP3Data).find(([id, r]) => r.Type === 'AWS::DynamoDB::Table' && id.startsWith('Transactions'))!;
+    const gsi = (t.Properties.GlobalSecondaryIndexes as any[]).find((g) => g.IndexName === 'uncategorized');
+    expect(gsi).toBeTruthy();
+    expect(gsi.KeySchema).toEqual([{ AttributeName: 'uncatPK', KeyType: 'HASH' }, { AttributeName: 'uncatSK', KeyType: 'RANGE' }]);
+    expect(gsi.Projection).toEqual({ ProjectionType: 'ALL' });
   });
 });

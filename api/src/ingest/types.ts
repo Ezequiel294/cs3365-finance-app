@@ -68,4 +68,9 @@ export interface ParsedTransaction {
   source: TransactionSource;
   sourceRef: string;
   line?: number;
+  /** Set by the Normalizer and the user's rule before the duplicate check (research R3). */
+  merchantKey?: string;
+  categoryId?: string;
+  tagIds?: string[];
+  categorizedBy?: "rule";
 }

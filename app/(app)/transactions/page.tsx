@@ -1,6 +1,7 @@
 import { formatMoney } from "@shared/money";
 import { listAccounts } from "@/app/actions/accounts";
 import { listTransactions } from "@/app/actions/transactions";
+import { listCatalog } from "@/app/actions/catalog";
 import { EmptyState } from "@/app/ui/EmptyState";
 import { MonthPicker } from "@/app/ui/MonthPicker";
 import { PageHeader } from "@/app/ui/PageHeader";
@@ -25,7 +26,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
   const requested = typeof params.month === "string" ? params.month : undefined;
   let month = requested ?? currentMonth;
 
-  const accounts = await listAccounts();
+  const [accounts, catalog] = await Promise.all([listAccounts(), listCatalog()]);
   let { from, to } = monthRange(month);
   let { transactions, latestMonthWithData } = await listTransactions(from, to);
 
@@ -68,7 +69,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
             ))}
           </p>
           <Section>
-            <TransactionTable transactions={transactions} accounts={accounts} />
+            <TransactionTable transactions={transactions} accounts={accounts} catalog={catalog} />
           </Section>
         </>
       )}

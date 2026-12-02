@@ -7,6 +7,7 @@ import { httpEvent, lambdaContext, parseBody } from "../helpers/events";
 import { account, FakeReference } from "../helpers/fake-reference";
 import { FakeTransactions, transaction } from "../helpers/fake-transactions";
 import { TestFactory } from "../helpers/test-factory";
+import { globalCategories } from "../helpers/fake-reference";
 
 const silent = new AppLogger({ info() {}, warn() {}, error() {}, debug() {} });
 let ref: FakeReference;
@@ -17,7 +18,7 @@ function store() {
 }
 
 function app() {
-  const service = new TransactionService({ reference: ref, transactions: txns, store: store(), clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: () => "txn-new" });
+  const service = new TransactionService({ reference: ref, catalog: ref, transactions: txns, store: store(), clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: () => "txn-new" });
   return createApp(new TestFactory({ transactionService: service, transactionQueryService: new TransactionQueryService(txns) }), silent);
 }
 
@@ -90,5 +91,64 @@ describe("DELETE /api/transactions/{id}", () => {
     const { status, body } = await del(async () => { throw new ConflictError("This transaction changed since you opened it. Reload and try again."); }, { version: "1" });
     expect(status).toBe(409);
     expect(body.message).toMatch(/changed since you opened it/);
+  });
+});
+
+describe("PATCH /api/transactions/{id} (contracts/api.md 'Transactions')", () => {
+  beforeEach(() => {
+    ref.seedGlobal(...globalCategories());
+    ref.seedTags("user-1", { id: "uni", name: "University", scope: "user" });
+    txns.seed("user-1", transaction({ id: "t1", version: 1, tagIds: [] }));
+  });
+
+  const patch = (body: unknown, id = "t1") => call({ method: "PATCH", path: `/api/transactions/${id}`, body });
+
+  it("200 with {transaction, offerRule}", async () => {
+    const { status, body } = await patch({ categoryId: "groceries", tagIds: ["uni"] });
+    expect(status).toBe(200);
+    expect(body.transaction).toMatchObject({ id: "t1", categoryId: "groceries", tagIds: ["uni"], categorizedBy: "user", version: 2 });
+    expect(body).toHaveProperty("offerRule");
+  });
+
+  it("400 fields.categoryId for removing a category or an unknown id", async () => {
+    await patch({ categoryId: "groceries" });
+    const removed = await patch({ categoryId: null });
+    expect(removed.status).toBe(400);
+    expect(removed.body.fields.categoryId).toBe("A category can be changed but not removed.");
+    const unknown = await patch({ categoryId: "nope" });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.fields).toHaveProperty("categoryId");
+  });
+
+  it("400 fields.tagIds for an unknown id or more than 20 tags", async () => {
+    const unknown = await patch({ tagIds: ["nope"] });
+    expect(unknown.status).toBe(400);
+    expect(unknown.body.fields).toHaveProperty("tagIds");
+    const many = await patch({ tagIds: Array.from({ length: 21 }, (_, i) => `t${i}`) });
+    expect(many.status).toBe(400);
+    expect(many.body.fields.tagIds).toBe("A transaction can have up to 20 tags.");
+  });
+
+  it("400 fields.kind for a type of the other direction", async () => {
+    const { status, body } = await patch({ kind: "income" });
+    expect(status).toBe(400);
+    expect(body.fields).toHaveProperty("kind");
+  });
+
+  it("400 for an empty body", async () => {
+    expect((await patch({})).status).toBe(400);
+  });
+
+  it("404 for a transaction that no longer exists", async () => {
+    const { status, body } = await patch({ categoryId: "groceries" }, "gone");
+    expect(status).toBe(404);
+    expect(body.message).toBe("This transaction no longer exists. Reload the page.");
+  });
+
+  it("409 after one automatic retry", async () => {
+    const failing = new TransactionService({ reference: ref, catalog: ref, transactions: txns, store: { async transactWrite() { throw Object.assign(new Error("x"), { name: "TransactionCanceledException", CancellationReasons: [{ Code: "ConditionalCheckFailed" }] }); } }, clock: { now: () => new Date(), today: () => "2026-12-01" } });
+    const result = await createApp(new TestFactory({ transactionService: failing }), silent).resolve(httpEvent({ method: "PATCH", path: "/api/transactions/t1", body: { categoryId: "groceries" } }), lambdaContext);
+    expect(result.statusCode).toBe(409);
+    expect((parseBody(result) as { message: string }).message).toBe("This transaction changed while you were saving. Reload and try again.");
   });
 });

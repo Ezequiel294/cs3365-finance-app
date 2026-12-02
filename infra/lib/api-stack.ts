@@ -18,6 +18,7 @@ export interface ApiStackProps extends StackProps {
   readonly referenceTable: ITable;
   readonly transactionsTable: ITable;
   readonly ingestionTable: ITable;
+  readonly aggregatesTable: ITable;
 }
 
 /** `FinanceAppP3Api`: Cognito, the HTTP API with its JWT authorizer, and `ApiFn` (research R11, R15). */
@@ -53,8 +54,10 @@ export class ApiStack extends Stack {
       REFERENCE_TABLE: props.referenceTable.tableName,
       TRANSACTIONS_TABLE: props.transactionsTable.tableName,
       INGESTION_TABLE: props.ingestionTable.tableName,
+      AGGREGATES_TABLE: props.aggregatesTable.tableName,
       API_BASE_URL: '',
     });
+    props.aggregatesTable.grantReadWriteData(this.apiFn);
     props.referenceTable.grantReadWriteData(this.apiFn);
     props.transactionsTable.grantReadWriteData(this.apiFn);
     props.ingestionTable.grantReadWriteData(this.apiFn);
@@ -77,8 +80,10 @@ export class ApiStack extends Stack {
       REFERENCE_TABLE: props.referenceTable.tableName,
       TRANSACTIONS_TABLE: props.transactionsTable.tableName,
       INGESTION_TABLE: props.ingestionTable.tableName,
+      AGGREGATES_TABLE: props.aggregatesTable.tableName,
       RAW_BUCKET: this.rawBucket.bucketName,
     }, 3008, 60);
+    props.aggregatesTable.grantReadWriteData(this.importWorkerFn);
     props.referenceTable.grantReadWriteData(this.importWorkerFn);
     props.transactionsTable.grantReadWriteData(this.importWorkerFn);
     props.ingestionTable.grantReadWriteData(this.importWorkerFn);

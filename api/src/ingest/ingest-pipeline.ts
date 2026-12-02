@@ -1,5 +1,10 @@
-import type { Account, ImportJob } from "@shared/types";
+import { isKindAllowed } from "@shared/kinds";
+import type { Account, ImportJob, Rule, Transaction } from "@shared/types";
+import { Categorizer } from "../categorize/categorizer";
+import { Normalizer } from "../categorize/normalizer";
+import { RuleSet } from "../categorize/rule-set";
 import type { Clock } from "../clock";
+import { RollupPlanner } from "../rollups/rollup-planner";
 import type { TransactItem } from "../repositories/dynamo-store";
 import { AlreadyClaimedError } from "../services/transaction-service";
 import { INTERRUPTED_REASON } from "../services/import-service";
@@ -35,6 +40,66 @@ export interface AccountReader {
   listAccounts(userId: string): Promise<Account[]>;
   findAccountByCard?(userId: string, last4: string): Promise<Account | undefined>;
   accountCountItem(userId: string, accountId: string, delta: number): TransactItem;
+  /** The user's rules (research R3): all of them once per import, or one for an alert. */
+  listRules?(userId: string): Promise<Rule[]>;
+  getRule?(userId: string, merchantKey: string): Promise<Rule | undefined>;
+}
+
+/**
+ * Normalizer → Categorizer for a statement row or alert (research R3, FR-020): the user's rule
+ * gives its category, tags, and kind; without one the row stays uncategorized (FR-021).
+ */
+function categorize(p: ParsedTransaction, ruleSet: RuleSet): void {
+  const key = Normalizer.normalize(p.merchantRaw);
+  if (key) p.merchantKey = key;
+  const result = Categorizer.categorize(ruleSet, key);
+  if (result.categorizedBy !== "rule") return;
+  if (result.categoryId) {
+    p.categoryId = result.categoryId;
+    p.categorizedBy = "rule";
+    p.tagIds = result.tagIds;
+  }
+  if (result.kind && isKindAllowed(p.direction, result.kind)) p.kind = result.kind;
+}
+
+/** The rollup items a row's write touches: its own and, for a merge, the existing one's. */
+function rollupKeys(p: ParsedTransaction, existing?: Transaction): string[] {
+  const own = { ...p, id: "", tagIds: p.tagIds ?? [] } as unknown as Transaction;
+  const deltas = [...RollupPlanner.plan(undefined, own), ...(existing ? RollupPlanner.plan(undefined, existing) : [])];
+  return [...new Set(deltas.map((d) => `${d.month}#${d.dimension}#${d.dimensionId}#${d.currency}`))].sort();
+}
+
+/** DynamoDB's limit on the items of one TransactWriteItems; each row brings 2 (research R8). */
+const MAX_WRITE_ITEMS = 100;
+
+type WriteUnit = { rows: ParsedTransaction[]; keys: string[]; batch: boolean };
+
+/**
+ * Research R8: new rows (no exact match) that add to a rollup are grouped by the rollup items
+ * they touch, at most (100 − items) / 2 rows per write; every other row is written alone.
+ * Units keep the file order of their first row.
+ */
+function planWrites(parsed: ParsedTransaction[], matches: Map<ParsedTransaction, { type: string; existing?: Transaction }>): WriteUnit[] {
+  const units: WriteUnit[] = [];
+  const open = new Map<string, WriteUnit>();
+  for (const p of parsed) {
+    const match = matches.get(p);
+    const keys = rollupKeys(p, match?.type === "exact" ? match.existing : undefined);
+    if (match?.type === "exact" || keys.length === 0) {
+      units.push({ rows: [p], keys, batch: false });
+      continue;
+    }
+    const signature = keys.join("|");
+    const unit = open.get(signature);
+    if (unit && (unit.rows.length + 1) * 2 + keys.length <= MAX_WRITE_ITEMS) {
+      unit.rows.push(p);
+      continue;
+    }
+    const fresh = { rows: [p], keys, batch: true };
+    open.set(signature, fresh);
+    units.push(fresh);
+  }
+  return units;
 }
 
 export interface RawReader {
@@ -125,6 +190,8 @@ export class IngestPipeline {
     const accounts = await d.reference.listAccounts(userId);
     const ownIbans = accounts.map((a) => a.iban).filter(Boolean) as string[];
 
+    // The user's rules, read once for the whole file (research R3).
+    const ruleSet = RuleSet.from((await d.reference.listRules?.(userId)) ?? []);
     const parsed: ParsedTransaction[] = [];
     const rowErrors: { line: number; reason: string }[] = [];
     for (const row of data.rows) {
@@ -132,6 +199,8 @@ export class IngestPipeline {
         const p = CsvTemplateParser.parseRow(row, template, data.meta, account);
         ParsedRowSchema.parse(p);
         p.kind = KindResolver.resolve(p, template.kindRules, ownIbans, data.meta.holderName ?? "");
+        // Before the duplicate check, so a merge can compare both sides' filing (research R3, R7).
+        categorize(p, ruleSet);
         parsed.push(p);
       } catch (e) {
         const reason = e instanceof ZodError ? rowSchemaReason(e) : (e as Error).message;
@@ -141,7 +210,8 @@ export class IngestPipeline {
 
     // Research R10: load the account's transactions around the statement once, match every row
     // in memory (each existing transaction to at most one row, R3), then write with a
-    // concurrency of 16. No two row writes touch the same item; the counter is updated once.
+    // concurrency of 16, no two of them touching the same rollup item (002 research R8); the
+    // counter is updated once.
     const matches = new Map<ParsedTransaction, Awaited<ReturnType<DuplicateMatcher["findMatch"]>>>();
     if (parsed.length) {
       const dates = parsed.map((p) => p.localDate).sort();
@@ -163,36 +233,79 @@ export class IngestPipeline {
     let actualIn = 0;
     let outCount = 0;
     let inCount = 0;
-    let nextRow = 0;
     // The first error stops every writer; the rows saved before it are still counted (T166).
     let failure: { error: unknown } | undefined;
-    const writeRows = async () => {
-      while (!failure && nextRow < parsed.length) {
-        const p = parsed[nextRow++];
-        try {
-          const result = await d.transactions.saveMatched(userId, p, matches.get(p) ?? { type: "none" }, [d.ingestion.rowClaimItem(userId, fingerprintOf(p))]);
-          imported += 1;
-          if (result.status === "merged") merged += 1;
-          if (p.kind === "transfer") transfers += 1;
-        } catch (e) {
-          if (!(e instanceof AlreadyClaimedError)) {
-            failure ??= { error: e };
-            continue;
-          }
-          skipped += 1;
+    // Every row of the file counts towards the totals check, including rows already
+    // imported, which the bank's printed totals include too (FR-018, US4/AC11).
+    const countTotals = (p: ParsedTransaction) => {
+      if (p.direction === "out") {
+        actualOut += p.amountMinor;
+        outCount += 1;
+      } else {
+        actualIn += p.amountMinor;
+        inCount += 1;
+      }
+    };
+    const writeRow = async (p: ParsedTransaction) => {
+      try {
+        const result = await d.transactions.saveMatched(userId, p, matches.get(p) ?? { type: "none" }, [d.ingestion.rowClaimItem(userId, fingerprintOf(p))]);
+        imported += 1;
+        if (result.status === "merged") merged += 1;
+        if (p.kind === "transfer") transfers += 1;
+      } catch (e) {
+        if (!(e instanceof AlreadyClaimedError)) {
+          failure ??= { error: e };
+          return;
         }
-        // Every row of the file counts towards the totals check, including rows already
-        // imported, which the bank's printed totals include too (FR-018, US4/AC11).
-        if (p.direction === "out") {
-          actualOut += p.amountMinor;
-          outCount += 1;
-        } else {
-          actualIn += p.amountMinor;
-          inCount += 1;
+        skipped += 1;
+      }
+      countTotals(p);
+    };
+    // Research R8: new rows that add to a rollup are written several per write; a batch
+    // refused by a row claim is written again row by row.
+    const writeBatch = async (rows: ParsedTransaction[]) => {
+      try {
+        await d.transactions.saveBatch(userId, rows.map((p) => ({ parsed: p, near: matches.get(p)?.type === "near" ? matches.get(p)!.existing : undefined, extraItems: [d.ingestion.rowClaimItem(userId, fingerprintOf(p))] })));
+      } catch (e) {
+        if (!(e instanceof AlreadyClaimedError)) {
+          failure ??= { error: e };
+          return;
+        }
+        for (const p of rows) if (!failure) await writeRow(p);
+        return;
+      }
+      for (const p of rows) {
+        imported += 1;
+        if (p.kind === "transfer") transfers += 1;
+        countTotals(p);
+      }
+    };
+    const units = planWrites(parsed, matches);
+    // No two writes in flight touch the same rollup item (research R8).
+    const busy = new Set<string>();
+    let released: () => void = () => {};
+    let wake = new Promise<void>((r) => (released = r));
+    const writer = async () => {
+      while (!failure && units.length) {
+        const i = units.findIndex((u) => !u.keys.some((k) => busy.has(k)));
+        if (i < 0) {
+          await wake;
+          continue;
+        }
+        const [unit] = units.splice(i, 1);
+        for (const k of unit.keys) busy.add(k);
+        try {
+          if (unit.batch) await writeBatch(unit.rows);
+          else await writeRow(unit.rows[0]);
+        } finally {
+          for (const k of unit.keys) busy.delete(k);
+          const notify = released;
+          wake = new Promise<void>((r) => (released = r));
+          notify();
         }
       }
     };
-    await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, parsed.length) }, writeRows));
+    await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, units.length) }, writer));
 
     // The account counter grows by the rows saved as new (a merged row joined an existing one).
     if (imported - merged > 0) {
@@ -295,6 +408,10 @@ export class IngestPipeline {
 
     parsed.accountId = account.id;
     parsed.sourceRef = messageId;
+    // One GetItem for this alert's merchant, under the connection's user only (FR-025).
+    const key = Normalizer.normalize(parsed.merchantRaw);
+    const rule = key ? await d.reference.getRule?.(userId, key) : undefined;
+    categorize(parsed, RuleSet.from(rule ? [rule] : []));
     const result = await d.transactions.saveParsed(userId, parsed, []);
     if (result.status === "saved") await d.transactions.bumpAccount(userId, account.id, 1);
     // The id of the transaction saved, or of the one it merged into (contracts/gmail-ingest.md).

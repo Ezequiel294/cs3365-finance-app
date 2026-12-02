@@ -1,11 +1,13 @@
 "use client";
 
 import { NewTransaction } from "@shared/schemas/transaction";
-import { CURRENCIES, type Account, type Currency, type Direction } from "@shared/types";
+import { CURRENCIES, type Account, type Catalog, type Currency, type Direction } from "@shared/types";
 import { useMemo, useState, useTransition } from "react";
 import { createTransaction } from "@/app/actions/transactions";
 import { AccountDialog } from "@/app/(app)/accounts/AccountDialog";
 import { Button } from "@/app/ui/Button";
+import { ChipSelect } from "@/app/ui/ChipSelect";
+import { Disclosure } from "@/app/ui/Disclosure";
 import { Dialog } from "@/app/ui/Dialog";
 import { fieldAria, FormField, inputClass } from "@/app/ui/FormField";
 import { useToast } from "@/app/ui/Toast";
@@ -14,9 +16,10 @@ import { pickerAccounts, toMinor } from "@/app/lib/quick-add";
 /**
  * "Add transaction" in the app shell (01-S03). US2: money out, amount and date, the account
  * preselected when there is one, the currency following the account. US3 adds Money in and an
- * editable currency.
+ * editable currency. 002 adds the category ("Choose automatically" by default) and, under
+ * "More options", the tags (S2.6, FR-008, research R10).
  */
-export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
+export function QuickAddTransaction({ accounts, catalog = { categories: [], tags: [] } }: { accounts: Account[]; catalog?: Catalog }) {
   const [open, setOpen] = useState(false);
   const [addingAccount, setAddingAccount] = useState(false);
   const toast = useToast();
@@ -32,6 +35,8 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
   // Kept so the entry survives adding the first account (FR-005a).
   const [draft, setDraft] = useState<{ amount: string; merchant: string; date: string }>({ amount: "", merchant: "", date: today });
   const [direction, setDirection] = useState<Direction>("out");
+  const [categoryId, setCategoryId] = useState("");
+  const [tagIds, setTagIds] = useState<string[]>([]);
 
   const account = accts.find((a) => a.id === accountId) ?? accts[0];
   const accountCurrency: Currency = account?.currency ?? "CRC";
@@ -43,6 +48,8 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
     setDraft({ amount: "", merchant: "", date: today });
     setDirection("out");
     setCurrencyOverride(undefined);
+    setCategoryId("");
+    setTagIds([]);
   }
 
   function submit(form: FormData) {
@@ -51,7 +58,7 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
     const merchant = String(form.get("merchant") ?? "");
     setDraft({ amount, merchant, date });
     const amountMinor = toMinor(amount);
-    const candidate = { accountId, direction, amountMinor: amountMinor ?? 0, currency, localDate: date, merchantRaw: merchant };
+    const candidate = { accountId, direction, amountMinor: amountMinor ?? 0, currency, localDate: date, merchantRaw: merchant, ...(categoryId ? { categoryId } : {}), ...(tagIds.length ? { tagIds } : {}) };
     const parsed = NewTransaction.safeParse(candidate);
     if (!parsed.success) {
       const next: Record<string, string> = {};
@@ -165,6 +172,27 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
             <FormField id="merchant" label="Merchant or description" error={errors.merchantRaw}>
               <input {...fieldAria("merchant", undefined, errors.merchantRaw)} name="merchant" defaultValue={draft.merchant} className={inputClass} maxLength={80} />
             </FormField>
+            <FormField id="category" label="Category" error={errors.categoryId}>
+              <select {...fieldAria("category", undefined, errors.categoryId)} value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={inputClass}>
+                <option value="">Choose automatically</option>
+                {catalog.categories.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <Disclosure summary="More options">
+              <fieldset>
+                <legend className="mb-1 text-sm font-medium">Tags</legend>
+                <ChipSelect label="Tags" options={catalog.tags.map((t) => ({ value: t.id, label: t.name }))} selected={tagIds} onChange={setTagIds} max={20} emptyHint="You have no tags yet." emptyHref="/settings" />
+                {errors.tagIds ? (
+                  <p className="mt-1 text-sm text-negative" role="alert">
+                    {errors.tagIds}
+                  </p>
+                ) : null}
+              </fieldset>
+            </Disclosure>
             <p className="text-xs text-text-secondary">Defaults to {accountCurrency}, the account&apos;s currency; change it if the money arrived in another.</p>
           </form>
         </Dialog>

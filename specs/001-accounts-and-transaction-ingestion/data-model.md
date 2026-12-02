@@ -96,7 +96,7 @@ may be deleted by the user. There is no edit of amount, date, account, or descri
 | `failureReason` | string? | One of the four reasons of `bank-formats.md` §5 |
 | `templateId`, `statementIban`, `statementDate`, `holderName` | string? | From the file's preamble (BAC) |
 | `imported`, `transfers`, `merged`, `skipped` | number | Counts shown in step 3 (FR-018) |
-| `checksum` | object? | `{expectedOutMinor, expectedInMinor, actualOutMinor, actualInMinor, ok}` |
+| `checksum` | object? | `{expectedOutMinor, expectedInMinor, actualOutMinor, actualInMinor, ok}`, plus **Δ** `{expectedOutCount, expectedInCount, actualOutCount, actualInCount}` for BAC, whose `Total` line also prints the number of debits and credits (`bank-formats.md` §3); `ok` needs the counts to match too |
 | `rowErrors` | `{line, reason}[]` | Every unreadable row (FR-014) |
 
 ### File claim (`FileClaim`) — `SK = FILE#<sha256>`

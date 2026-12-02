@@ -52,9 +52,11 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   key. A query on a sparse index keeps the list and its count one call (02-S06 sequence).
 - **Backfill**: transactions saved by 001 before this index existed have neither attribute.
   `api/scripts/backfill-uncategorized.ts` scans the `Transactions` table
-  once after the first 002 deployment and sets `uncatPK`/`uncatSK` (and `merchantKey`, R4) on
-  every item with no `categoryId` and a counted flow, with a condition that the item has no
-  `categoryId`. It is idempotent and is run from the quickstart.
+  once after the first 002 deployment and sets `uncatPK`/`uncatSK` on every item with no
+  `categoryId` and a counted flow, with a condition that the item has no `categoryId`. It is
+  idempotent and is run from the quickstart. It does not write `merchantKey`: R6 computes it
+  from `merchantRaw` for transactions that lack it, so the script needs no normalizer and is
+  built with the "To categorize" list, before rules exist.
 - **Alternatives considered**: Encode both reasons in 001's `reviewSK` (rejected: one key
   per item). Marker items `UNCAT#…` in the same partition (rejected: one more item to keep
   consistent in every write, for what an index does by itself). Scanning transactions by

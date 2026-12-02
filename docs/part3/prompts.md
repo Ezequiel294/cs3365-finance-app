@@ -119,3 +119,21 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution
+
+#### plan — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-plan @docs/diagrams/architecture.md @docs/diagrams/class-diagram.md @docs/diagrams/context.md @docs/diagrams/sequences/README.md @docs/diagrams/sequences/02-categorization-and-rules.md @docs/aws-environment.md @specs/001-accounts-and-transaction-ingestion/plan.md @specs/001-accounts-and-transaction-ingestion/data-model.md @specs/001-accounts-and-transaction-ingestion/contracts/api.md
+
+**Context**
+
+- `docs/diagrams/architecture.md` — the fixed stack and AWS architecture
+- `docs/diagrams/class-diagram.md` — section 6 (module 02), the Transactions, Review, and Settings pages, and the routes table
+- `docs/diagrams/context.md` — module boundaries; module 02 owns the catalog
+- `docs/diagrams/sequences/README.md` — conventions, key layout, and the "Totals in USD" line the plan corrects
+- `docs/diagrams/sequences/02-categorization-and-rules.md` — the four flows this feature builds, and the diagram it updates
+- `docs/aws-environment.md` — the AWS account's limits
+- `specs/001-accounts-and-transaction-ingestion/plan.md` — the project structure and save path this feature extends
+- `specs/001-accounts-and-transaction-ingestion/data-model.md` — the Transaction entity and review index this feature extends
+- `specs/001-accounts-and-transaction-ingestion/contracts/api.md` — the transaction and review routes this feature changes

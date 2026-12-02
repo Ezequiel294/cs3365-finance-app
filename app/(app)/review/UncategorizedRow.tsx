@@ -1,0 +1,51 @@
+"use client";
+
+import type { Category } from "@shared/types";
+import { useState, useTransition, type ReactNode } from "react";
+import { updateTransaction } from "@/app/actions/transactions";
+import { inputClass } from "@/app/ui/FormField";
+import { useToast } from "@/app/ui/Toast";
+
+/**
+ * The client part of a "To categorize" row: its category select, which files the transaction
+ * at once without opening it (S3.3, FR-015, SC-001). The row's text is rendered on the server.
+ */
+export function UncategorizedRow({ id, label, categories, children }: { id: string; label: string; categories: Category[]; children: ReactNode }) {
+  const toast = useToast();
+  const [pending, start] = useTransition();
+  const [filed, setFiled] = useState(false);
+
+  function file(categoryId: string) {
+    if (!categoryId) return;
+    const name = categories.find((c) => c.id === categoryId)?.name ?? "";
+    start(async () => {
+      const result = await updateTransaction(id, { categoryId });
+      if (!result.ok) {
+        toast(result.message, "negative");
+        return;
+      }
+      setFiled(true);
+      toast(`Filed under ${name}.`, "positive");
+    });
+  }
+
+  if (filed) return null;
+  return (
+    <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
+      <div className="min-w-0">{children}</div>
+      <label className="sr-only" htmlFor={`cat-${id}`}>
+        Category for {label}
+      </label>
+      <select id={`cat-${id}`} defaultValue="" disabled={pending} onChange={(e) => file(e.target.value)} className={`${inputClass} sm:w-56`}>
+        <option value="" disabled>
+          Choose a category
+        </option>
+        {categories.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </li>
+  );
+}

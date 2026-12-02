@@ -208,3 +208,13 @@ describe('Aggregates table (T034, research R1)', () => {
     }
   });
 });
+
+describe('uncategorized index (T055, research R2)', () => {
+  it('is a GSI of Transactions on uncatPK/uncatSK with projection ALL', () => {
+    const [, t] = resources(templates.FinanceAppP3Data).find(([id, r]) => r.Type === 'AWS::DynamoDB::Table' && id.startsWith('Transactions'))!;
+    const gsi = (t.Properties.GlobalSecondaryIndexes as any[]).find((g) => g.IndexName === 'uncategorized');
+    expect(gsi).toBeTruthy();
+    expect(gsi.KeySchema).toEqual([{ AttributeName: 'uncatPK', KeyType: 'HASH' }, { AttributeName: 'uncatSK', KeyType: 'RANGE' }]);
+    expect(gsi.Projection).toEqual({ ProjectionType: 'ALL' });
+  });
+});

@@ -1,4 +1,5 @@
 import { isKindAllowed } from "@shared/kinds";
+import { flow } from "@shared/money";
 import type { NewTransaction, TransactionChanges } from "@shared/schemas/transaction";
 import type { Category, Tag, Transaction } from "@shared/types";
 import { ulid } from "ulid";
@@ -187,6 +188,7 @@ export class TransactionService {
         txn.reviewPK = `USER#${userId}`;
       }
     }
+    setIndexKeys(userId, txn);
     await this.write(userId, undefined, txn, [this.txns.putItem(userId, txn), this.ref.accountCountItem(userId, input.accountId, 1)]);
     return txn;
   }
@@ -236,6 +238,7 @@ export class TransactionService {
     // R3 merged fields: a merchant set by hand stays; otherwise the alert's, which a BN
     // statement may have cut at 30 characters (FR-027).
     if (!existing.userSetFields.includes("merchantRaw") && parsed.source === "gmail" && parsed.merchantRaw) merged.merchantRaw = parsed.merchantRaw;
+    setIndexKeys(userId, merged);
     await this.write(userId, existing, merged, [this.txns.updateItem(userId, merged, existing.version), ...extraItems]);
   }
 
@@ -264,6 +267,7 @@ export class TransactionService {
 
   private async saveBuilt(userId: string, txn: Transaction, extraItems: TransactItem[]): Promise<void> {
     if (txn.reviewSK) txn.reviewPK = `USER#${userId}`;
+    setIndexKeys(userId, txn);
     const items = [this.txns.putItem(userId, txn), ...extraItems];
     try {
       await this.write(userId, undefined, txn, items);
@@ -328,6 +332,7 @@ export class TransactionService {
     };
     if (merchantRaw !== undefined) merged.merchantRaw = merchantRaw;
     applyMergedFiling(merged, keep, drop);
+    setIndexKeys(userId, merged);
     delete merged.possibleDuplicateOf;
     delete merged.reviewPK;
     delete merged.reviewSK;
@@ -363,6 +368,7 @@ export class TransactionService {
         throw new ValidationError("Check the highlighted fields.", { kind: MESSAGES.kind[current.direction] });
       }
       const next = applyChanges(current, changes);
+      setIndexKeys(userId, next);
       try {
         await this.write(userId, current, next, [this.txns.updateItem(userId, next, current.version)]);
         return { transaction: next, offerRule: null };
@@ -414,6 +420,20 @@ export class TransactionService {
       throw e;
     }
     return txn;
+  }
+}
+
+/**
+ * The sparse `uncategorized` index keys (research R2, FR-013): present exactly while the
+ * transaction has no category and counts as spending or income.
+ */
+export function setIndexKeys(userId: string, t: Transaction): void {
+  if (!t.categoryId && flow(t.kind) !== "excluded") {
+    t.uncatPK = `USER#${userId}`;
+    t.uncatSK = `${t.localDate}#${t.id}`;
+  } else {
+    delete t.uncatPK;
+    delete t.uncatSK;
   }
 }
 

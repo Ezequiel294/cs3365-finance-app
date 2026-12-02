@@ -138,3 +138,58 @@ Demo steps for a person (signed in, with a transaction):
 
 Still needs a person: the dialog, the badges, and the quick-add fields in a real browser,
 and SC-007 timed there (Save to updated row within 1 s).
+
+## Phase 5: US3 (02-S06) Clear the uncategorized transactions in one sitting
+
+What it shows: every counted transaction without a category waits in Review's "To
+categorize" list, the nav's Review badge counts it, and a row is filed by choosing its
+category.
+
+Tests (written first and confirmed failing: 8 failures, `backfill-uncategorized.ts` and
+`listUncategorized` missing): `transaction-service.uncategorized.test.ts` (the index keys on
+create, save, update, merge, exact match, and delete, and after each case the keyed
+transactions equal the list, SC-006), `review-service.list.test.ts`, `review-router.test.ts`
+(the new body), `backfill-uncategorized.test.ts` (only uncategorized counted items,
+conditional on no `categoryId`, never `merchantKey`, idempotent), and `synth.test.ts` (the
+`uncategorized` GSI on `uncatPK`/`uncatSK`, projection ALL). `npx vitest run`: 60 files,
+376 tests, all pass. `npm run typecheck` clean.
+
+Deploy: `~/tmp/p002/deploy.sh` (no `AWS::SSM::Parameter`); all three stacks
+`UPDATE_COMPLETE` (Data 17:05, Api 17:06, Web 17:07 UTC). The deploy's own log stopped early
+because the shell that started it was closed by a tool timeout; the stack events confirm each
+update completed. The `uncategorized` index then stayed `CREATING` (backfilling) for about
+16 minutes before it was `ACTIVE`; `GET /api/review` needs it.
+
+Backfill (quickstart.md §2): two 001-style items without index keys were written for the
+synthetic user (a ₡3,000 purchase and a ₡1,000 transfer, both "FM ESC AVENIDA ESCAZU"), then
+`<aws-env> npx tsx api/scripts/backfill-uncategorized.ts --table FinanceAppP3Data-Transactions098C5767-6IMDLX8AVSI5`
+printed "scanned 4 items, set the index keys on 1" (the purchase; the transfer and the two
+filed transactions were left alone). A second run: "… on 0".
+
+Verified on the deployed API (`synthetic-p3-002`):
+
+| Scenario | Step | Result |
+|---|---|---|
+| S3.5, backfill | `GET /api/review` after the backfill | `count` 1, `uncategorized` = the backfilled purchase; the backfilled transfer is not listed ✅ |
+| S3.2 | Four manual entries with no category | `count` 5, newest first ✅ |
+| S3.6 | One of them → type "Credit card payment" | It leaves the list: `count` 4 ✅ |
+| S3.3, FR-015 | `PATCH {categoryId: "groceries"}` on a row (what the row's select sends) | `200`, no `uncatPK`; `count` and rows 3 = 3, then 2 = 2 ✅ |
+| Edge | Delete a waiting transaction | `204`; `count` 1 = rows 1 ✅ |
+| S3.4 | File the last one | `count` 0, no rows ✅ |
+| SC-002 (API) | 20 new waiting transactions, each filed with one `PATCH` | `count` 20 → 0; 18 s for all 20 from the agent's machine (about 0.9 s per call, mostly the CLI), 583 ms of Lambda time in all, 62 ms at most per call ✅ |
+| SC-006 | After every filing, deletion, and the type change above | `count` always equal to the number of rows ✅ |
+
+SC-001: a row is filed by its one category select (one choice, no typing); the select's
+`onChange` sends the `PATCH` with no other step.
+
+Demo steps for a person (signed in, with at least three uncategorized purchases):
+
+1. The nav shows "Review" with the number waiting; click it. The first tab is "To categorize
+   (3)", one row per transaction with merchant, date, account, amount, and a category select.
+2. Choose Groceries in a row: the row leaves, the tab reads "(2)", the nav badge drops by
+   one, and a toast says "Filed under Groceries."
+3. File the rest: with no duplicates or unread emails the page shows "All caught up".
+4. Time filing 20 waiting transactions this way (SC-002, target under 2 minutes).
+
+Still needs a person: the Review page in a browser (tab count, badge, toast, "All caught
+up") and the SC-002 time with a person choosing each row's category.

@@ -41,6 +41,14 @@ export class FakeTransactions implements TransactionStore {
     return [...this.bag(userId).values()].filter((t) => t.reviewSK).map((t) => structuredClone(t));
   }
 
+  /** The sparse `uncategorized` index: items with uncatPK, newest first by uncatSK. */
+  async listUncategorized(userId: string) {
+    return [...this.bag(userId).values()]
+      .filter((t) => t.uncatPK === `USER#${userId}`)
+      .sort((a, b) => (b.uncatSK ?? "").localeCompare(a.uncatSK ?? ""))
+      .map((t) => structuredClone(t));
+  }
+
   async dismissDuplicate(userId: string, id: string, version: number) {
     const t = this.bag(userId).get(id);
     if (!t) return;

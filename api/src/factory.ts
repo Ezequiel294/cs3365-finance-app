@@ -109,6 +109,7 @@ export class ServiceFactory {
       pipeline: this.ingestPipeline(),
       transactions: {
         listReview: (userId) => this.transactionRepository().listReview(userId),
+        listUncategorized: (userId) => this.transactionRepository().listUncategorized(userId),
         dismissDuplicate: (userId, id, version) => this.transactionRepository().dismissDuplicate(userId, id, version),
         merge: (userId, keepId, dropId, versions) => this.transactionService().merge(userId, keepId, dropId, versions),
         get: (userId, id) => this.transactionRepository().get(userId, id),

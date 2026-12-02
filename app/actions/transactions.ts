@@ -11,7 +11,8 @@ export async function createTransaction(input: NewTransaction): Promise<ActionRe
   const { client, token } = await api();
   const r = await client.post<Transaction>("/api/transactions", input, token);
   if (r.ok) {
-    revalidatePath("/transactions");
+    // The row, the totals, and the shell's Review count all change (SC-006).
+    revalidatePath("/", "layout");
     return { ok: true, data: r.data };
   }
   return { ok: false, code: r.code, message: r.message, fields: r.fields };
@@ -43,7 +44,7 @@ export async function deleteTransaction(id: string, version: number): Promise<Ac
   const { client, token } = await api();
   const r = await client.delete<null>(`/api/transactions/${id}?version=${version}`, token);
   if (r.ok) {
-    revalidatePath("/transactions");
+    revalidatePath("/", "layout");
     return { ok: true, data: null };
   }
   return { ok: false, code: r.code, message: r.message };

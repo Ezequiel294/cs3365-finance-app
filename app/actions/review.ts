@@ -1,11 +1,14 @@
 "use server";
 
+import type { Transaction } from "@shared/types";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
 import { loaded } from "@/app/lib/load";
 import { api } from "@/app/lib/server-api";
 
 export interface ReviewList {
+  /** Waiting for a category, newest first (02-S06). */
+  uncategorized: Transaction[];
   duplicates: { a: unknown; b: unknown }[];
   unparsed: { messageId: string; receivedAt: string; reason: string }[];
   count: number;

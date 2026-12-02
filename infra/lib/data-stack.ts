@@ -23,6 +23,13 @@ export class DataStack extends Stack {
       sortKey: { name: 'reviewSK', type: AttributeType.STRING },
       projectionType: ProjectionType.ALL,
     });
+    // Sparse "To categorize" GSI: set while a counted transaction has no category (research R2).
+    this.transactionsTable.addGlobalSecondaryIndex({
+      indexName: 'uncategorized',
+      partitionKey: { name: 'uncatPK', type: AttributeType.STRING },
+      sortKey: { name: 'uncatSK', type: AttributeType.STRING },
+      projectionType: ProjectionType.ALL,
+    });
     // UNPARSED# entries carry `ttl` = receivedAt + 30 days (research R7, FR-025a).
     this.ingestionTable = this.table('Ingestion', 'ttl');
     // Category and tag rollups per month and currency, written with ADD (research R1).

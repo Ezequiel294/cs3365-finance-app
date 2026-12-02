@@ -92,7 +92,7 @@ may be deleted by the user. There is no edit of amount, date, account, or descri
 |---|---|---|
 | `id`, `accountId`, `fileHash`, `fileName` | string | `fileHash` is the browser's SHA-256 |
 | `status` | `ImportStatus` | `UPLOADING` → `PROCESSING` → `DONE` or `FAILED`. The worker sets `PROCESSING` when it starts; a worker error or a failed upload sets `FAILED` |
-| `updatedAt` | ISO string | **Δ** Set on every status change. A job still `UPLOADING` 5 minutes after its last change (the upload link has expired) or still `PROCESSING` 2 minutes after it (the worker's limit is 60 s) is reported as `FAILED`: "The import stopped before it finished. Import the file again; rows already saved are skipped." |
+| `updatedAt` | ISO string | **Δ** Set on every status change. A job still `UPLOADING` 5 minutes after its last change (the upload link has expired) or still `PROCESSING` 2 minutes after it (the worker's limit is 60 s) is reported as `FAILED`, with "The file was not uploaded. Choose it again." or "The import stopped before it finished. Import the file again; rows already saved are skipped." respectively |
 | `failureReason` | string? | One of the four reasons of `bank-formats.md` §5 |
 | `templateId`, `statementIban`, `statementDate`, `holderName` | string? | From the file's preamble (BAC) |
 | `imported`, `transfers`, `merged`, `skipped` | number | Counts shown in step 3 (FR-018) |

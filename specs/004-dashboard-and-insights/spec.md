@@ -394,8 +394,9 @@ range "Aug 2026 – Oct 2026", and the month table.
   on the page.
 - **FR-028a**: A user with spending or income in both currencies in the last twelve months
   MUST be able to switch both pages between them. Without a chosen currency, the pages MUST
-  show the currency all the user's accounts share, or colones when their accounts are in
-  both; a currency chosen with the switch MUST NOT be remembered for the next visit. The
+  show the only currency with spending or income in the last twelve months when just one
+  has any; otherwise the currency all the user's accounts share, or colones when their
+  accounts are in both; a currency chosen with the switch MUST NOT be remembered for the next visit. The
   switch MUST NOT be shown to a user with one currency.
 - **FR-028b**: When the month shown has transactions in the currency not shown, the page
   MUST say so.

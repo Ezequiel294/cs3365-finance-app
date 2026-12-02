@@ -6,7 +6,12 @@ const MESSAGES = {
   to: "Enter the last month as yyyy-mm.",
   order: "The last month must be on or after the first.",
   span: "Choose at most 12 months.",
+  month: "Choose a month as yyyy-mm.",
+  currency: "Choose colones or dollars.",
+  groupBy: "Group by category or tag.",
 };
+
+export const GROUP_BY = ["category"] as const;
 
 export const MAX_RANGE_MONTHS = 12;
 
@@ -33,5 +38,28 @@ export const SpendingRange = z
   });
 export type SpendingRange = z.infer<typeof SpendingRange>;
 
-export const SpendingQuery = SpendingRange;
+/** The month shape: one month's breakdown in one currency (research R4, R6). */
+export const SpendingMonth = z.strictObject({
+  month: Month(MESSAGES.month),
+  currency: z.enum(["CRC", "USD"], { error: MESSAGES.currency }),
+  groupBy: z.enum(GROUP_BY, { error: MESSAGES.groupBy }),
+});
+export type SpendingMonth = z.infer<typeof SpendingMonth>;
+
+/**
+ * Either shape, chosen by its parameters: `from`/`to` for the range, otherwise the month shape.
+ * Each keeps its own field messages; parameters of the other shape are refused.
+ */
+export const SpendingQuery = z.custom<Record<string, unknown>>((v) => typeof v === "object" && v !== null).transform((q, ctx): SpendingRange | SpendingMonth => {
+  const r = ("from" in q || "to" in q ? SpendingRange : SpendingMonth).safeParse(q);
+  if (!r.success) {
+    for (const issue of r.error.issues) ctx.addIssue({ code: "custom", message: issue.message, path: issue.path });
+    return z.NEVER;
+  }
+  return r.data;
+});
 export type SpendingQuery = z.infer<typeof SpendingQuery>;
+
+export function isRangeQuery(q: SpendingQuery): q is SpendingRange {
+  return "from" in q;
+}

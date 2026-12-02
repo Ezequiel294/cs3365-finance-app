@@ -32,3 +32,21 @@ describe("SpendingQuery, range shape (contracts/api.md 'Spending')", () => {
     expect(SpendingQuery.safeParse({ from: "2026-01", to: "2026-12", month: "2026-12" }).success).toBe(false);
   });
 });
+
+// 004 T029: the month shape (contracts/api.md "Spending").
+describe("SpendingQuery, month shape", () => {
+  it("accepts month, currency, and groupBy=category", () => {
+    expect(SpendingQuery.parse({ month: "2026-10", currency: "CRC", groupBy: "category" })).toEqual({ month: "2026-10", currency: "CRC", groupBy: "category" });
+  });
+
+  it("refuses a missing or bad month, currency, or groupBy with its field", () => {
+    expect(errorsOf({ currency: "CRC", groupBy: "category" }).month).toBe("Choose a month as yyyy-mm.");
+    expect(errorsOf({ month: "2026-10", currency: "EUR", groupBy: "category" }).currency).toBe("Choose colones or dollars.");
+    expect(errorsOf({ month: "2026-10", currency: "CRC" }).groupBy).toBe("Group by category or tag.");
+    expect(errorsOf({ month: "2026-10", currency: "CRC", groupBy: "merchant" }).groupBy).toBe("Group by category or tag.");
+  });
+
+  it("refuses a month shape with range parameters", () => {
+    expect(SpendingQuery.safeParse({ month: "2026-10", currency: "CRC", groupBy: "category", to: "2026-12" }).success).toBe(false);
+  });
+});

@@ -260,3 +260,21 @@ export interface SpendingSummary {
   /** Only when no month of the range has data: the latest earlier month that has. */
   latestEarlierMonth: string | null;
 }
+
+/** One category's spending in a month and currency (004 data-model.md CategoryShare). */
+export interface CategoryShare {
+  /** null: uncategorized, the month total minus its categories. */
+  categoryId: string | null;
+  name: string;
+  expenseMinor: number;
+  /** expense × 10,000 ÷ spent, half away from zero; absent when spent ≤ 0. */
+  shareBps?: number;
+}
+
+/** GET /api/analytics/spending?month&currency&groupBy=category; rows unordered. */
+export interface CategoryBreakdown {
+  month: string;
+  currency: Currency;
+  spentMinor: number;
+  rows: CategoryShare[];
+}

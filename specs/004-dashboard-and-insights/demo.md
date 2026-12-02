@@ -102,3 +102,44 @@ Needs a person (Cognito sign-in): the dashboard in a browser (the tiles, the mon
 stopping at the first month, "Colones | Dollars", the notice, the empty state's buttons, the
 skeleton while loading, and "Your figures couldn't be loaded." with "Try again"), and the
 first-screen check of S1.7 at 360 × 640 px.
+
+## Phase 4: US2 (04-S01) See where the month's money went
+
+What it shows: "Where the money went" beside the tiles: each category's amount and whole
+percentage, ranked by share, a headline naming the largest ("Eating out took 34% of Oct
+2026"), six rows and a "{n} smaller categories · {amount}" tail, rows below zero after them,
+then "Other" and "Uncategorized" muted and last, the "not filed yet" line linking to Review,
+"Show as table", and "Nothing spent in {month}." for an empty month.
+
+Tests (written first and confirmed failing: 6 files, 13 tests; `byCategory`, the month shape,
+`breakdown.ts`, and the bar arithmetic did not exist): `spending-analytics-service.by-category.test.ts`
+(names, the uncategorized row as total minus categories, half-away-from-zero basis points,
+no share at or below zero, refunds, another user's items never read, and SC-003 after
+create, refile, kind change, merge, and delete), `analytics-router.spending.test.ts` and
+`spending-query.test.ts` (the month shape), `breakdown.test.ts` (October's sample, the
+headline cases, ties by name in `es` collation, nine categories folded, rows adding up to
+Spent), and `chart-scale.test.ts`. `npx vitest run`: 97 files, 656 tests, all pass.
+`npm run typecheck` clean.
+
+Deploy: `~/tmp/p004/deploy.sh us2`; Data unchanged, `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE` (155 s).
+
+Verified on the deployed API (`~/tmp/p004/verify-us2.mts`, user `synthetic-p3-004f`, rows
+ordered with the page's own `categoryView`), 10 of 10:
+
+| Scenario | Request | Result |
+|---|---|---|
+| Independent test | Eating out ₡61,200, Groceries ₡40,000, Transport ₡18,000, Other ₡10,800, ₡50,000 uncategorized, a $9 purchase, ₡300,000 income; `GET …?month=2026-12&currency=CRC&groupBy=category` | `200`, Spent ₡180,000; `ApiFn` 98 ms ✅ |
+| S2.1, S2.3 | Same | "Eating out took 34% of Dec 2026"; Eating out 34%, Groceries 22%, Transport 10% ✅ |
+| S2.2, S2.4 | Same | Other 6% and Uncategorized 28%, muted and last; "28% of Dec 2026 is not filed yet. Review 1 transactions" ✅ |
+| S2.6 | Same | The rows add up to Spent ✅ |
+| S2.7 | A ₡10,000 refund filed in Groceries | Groceries ₡30,000, Spent ₡170,000; income in no row ✅ |
+| SC-003 | The uncategorized purchase filed in Health | No uncategorized row and no not-filed line; Health ₡50,000 ✅ |
+| FR-028 | `currency=USD` | $9.00 Groceries only ✅ |
+| S1.9 | `month=2026-01` | `spentMinor` 0 → "Nothing spent in Jan 2026." ✅ |
+| Contract | `month=2026-1&currency=EUR&groupBy=x` | `400` with `fields.month`, `fields.currency`, `fields.groupBy` ✅ |
+| FR-030 | Another synthetic user, same month | Spent 0 ✅ |
+
+Needs a person (Cognito sign-in): the section in a browser (bars, the tail opening, "Show as
+table", the not-filed link) and S1.7 / SC-002, the four tiles and the headline sentence on
+the first screen at 360 × 640 px with the stale banner shown.

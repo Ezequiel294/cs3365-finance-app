@@ -53,3 +53,24 @@ describe("GET /api/analytics/spending?from&to (contracts/api.md 'Spending')", ()
     expect((await callSpending({ from: "2026-01", to: "2026-12" }, {}, null)).status).toBe(401);
   });
 });
+
+// 004 T029: the month shape with groupBy=category.
+describe("GET /api/analytics/spending?month&currency&groupBy=category", () => {
+  it("200 CategoryBreakdown with the uncategorized row", async () => {
+    const aggs = new FakeAggregates();
+    aggs.seedMonth("user-1", { month: "2026-10", dimension: "TOTAL", currency: "CRC", incomeMinor: 0, expenseMinor: 1500, count: 2 });
+    aggs.seedMonth("user-1", { month: "2026-10", dimension: "CAT", dimensionId: "groceries", currency: "CRC", incomeMinor: 0, expenseMinor: 1000, count: 1 });
+    const ref = new FakeReference();
+    ref.seedGlobal({ id: "groceries", name: "Groceries", scope: "global" });
+    const { status, body } = await callSpending({ month: "2026-10", currency: "CRC", groupBy: "category" }, { aggs, ref });
+    expect(status).toBe(200);
+    expect(body.spentMinor).toBe(1500);
+    expect(body.rows).toEqual(expect.arrayContaining([{ categoryId: "groceries", name: "Groceries", expenseMinor: 1000, shareBps: 6667 }, { categoryId: null, name: "Uncategorized", expenseMinor: 500, shareBps: 3333 }]));
+  });
+
+  it("400 fields.month, fields.currency, fields.groupBy", async () => {
+    const r = await callSpending({ month: "2026-1", currency: "EUR", groupBy: "x" });
+    expect(r.status).toBe(400);
+    expect(Object.keys(r.body.fields)).toEqual(expect.arrayContaining(["month", "currency", "groupBy"]));
+  });
+});

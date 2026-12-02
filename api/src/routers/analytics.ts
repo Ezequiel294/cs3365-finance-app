@@ -4,7 +4,7 @@ import type { ServiceFactory } from "../factory";
 import { ValidationError } from "../errors";
 import { json } from "../http";
 import { parse } from "../validation";
-import { SpendingQuery } from "@shared/schemas/spending-query";
+import { isRangeQuery, SpendingQuery } from "@shared/schemas/spending-query";
 
 /** `/api/analytics/budgets` (003 contracts/api.md "Progress") and `/api/analytics/spending` (004 contracts/api.md "Spending"). */
 export function analyticsRouter(factory: ServiceFactory): Router {
@@ -27,7 +27,9 @@ export function analyticsRouter(factory: ServiceFactory): Router {
     const { userId } = AuthContext.fromEvent(event);
     const query = (event as { queryStringParameters?: Record<string, string> }).queryStringParameters ?? {};
     const q = parse(SpendingQuery, query);
-    return json(200, await factory.spendingAnalyticsService().summary(userId, q.from, q.to));
+    const service = factory.spendingAnalyticsService();
+    if (isRangeQuery(q)) return json(200, await service.summary(userId, q.from, q.to));
+    return json(200, await service.byCategory(userId, q.month, q.currency));
   });
 
   return r;

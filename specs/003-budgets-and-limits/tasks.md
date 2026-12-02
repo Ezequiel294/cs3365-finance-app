@@ -89,7 +89,7 @@ tag Hobby, and see each on the Budgets page with only its own spending counted.
 
 - [ ] T017 [P] [US1] Add `Budget`, `BudgetPeriod` (`MONTHLY` for now), `BudgetProgress` (without `percent`, `expectedMinor`, `pace`, `paceByMinor`, and `state`, which US2 and US3 add), and `SpendingSlice` to `shared/types.ts` (`data-model.md Budget.id`, `Budget.name`, `Budget.nameKey`, `Budget.currency`, `Budget.limitMinor`, `Budget.period`, `Budget.categoryIds`, `Budget.tagIds`, `Budget.createdAt`, `Budget.version`; `SpendingSlice.localDate`, `SpendingSlice.currency`, `SpendingSlice.categoryId`, `SpendingSlice.tagIds`, `SpendingSlice.spentMinor`, `SpendingSlice.count`)
 - [ ] T018 [P] [US1] Implement `NewBudget` and `BudgetChanges` in `shared/schemas/budget.ts` (strict objects, so `currency` in `BudgetChanges` is refused; `data-model.md Budget.name`, `Budget.currency`, `Budget.limitMinor`, `Budget.period`, `Budget.categoryIds`, `Budget.tagIds`, `Budget.version`)
-- [ ] T019 [P] [US1] Create `shared/periods.ts` with `PeriodCalculator` for `MONTHLY`: `periodStart`, `periodEnd`, `daysInPeriod` on `yyyy-mm-dd` Costa Rica dates (research R5)
+- [ ] T019 [US1] Create `shared/periods.ts` with `PeriodCalculator` for `MONTHLY`: `periodStart`, `periodEnd`, `daysInPeriod` on `yyyy-mm-dd` Costa Rica dates (research R5)
 - [ ] T020 [US1] Add `slice(localDate, currency, categoryId, tagsetKey)` and `budget(id)` to `api/src/repositories/keys.ts`; add `querySlices(userId, from, to)` (paginated, `SLICE#<from>` to `SLICE#<to>#~`) to `api/src/repositories/aggregate-repository.ts` and let `addItems` write slice deltas (`data-model.md SpendingSlice.localDate`, `SpendingSlice.currency`, `SpendingSlice.categoryId`, `SpendingSlice.tagIds`, `SpendingSlice.spentMinor`, `SpendingSlice.count`); add `listBudgets`, `getBudget`, `putBudget` (condition `attribute_not_exists`), and `updateBudget(userId, budget, expectedVersion)` to `api/src/repositories/reference-repository.ts`
 - [ ] T021 [US1] Add the slice delta to `RollupPlanner.plan(old, new)` in `api/src/rollups/rollup-planner.ts`, with the tag set key computed in `api/src/rollups/slice-key.ts` (`data-model.md SpendingSlice.tagsetKey`), netted with the category and tag deltas (research R3); confirm `TransactionService.write` and the `fileWaiting` chunk filling in `api/src/services/transaction-service.ts` pass the slice deltas and count them
 - [ ] T022 [P] [US1] Implement `api/src/budgets/budget-matcher.ts` (`matches(slice, budget)`, research R2)
@@ -160,7 +160,7 @@ change "Groceries" to monthly and see it recounted.
 
 ### Implementation for User Story 3
 
-- [ ] T052 [P] [US3] Extend `shared/periods.ts` with `WEEKLY` (from `weekStart`), `QUARTERLY`, `YEARLY`, and `CUSTOM`, and the derived state (research R5; data-model.md "Enumerations" `BudgetState`, `WeekStart`)
+- [ ] T052 [US3] Extend `shared/periods.ts` with `WEEKLY` (from `weekStart`), `QUARTERLY`, `YEARLY`, and `CUSTOM`, and the derived state (research R5; data-model.md "Enumerations" `BudgetState`, `WeekStart`)
 - [ ] T053 [P] [US3] Extend `BudgetPeriod` and add `UserSettings` and `WeekStart` to `shared/types.ts`, and allow every period with the custom dates in `shared/schemas/budget.ts`; add `SettingsChanges {weekStart}` in `shared/schemas/settings.ts` (strict, so `timeZone` is refused) (`data-model.md Budget.period`, `Budget.startDate`, `Budget.endDate`, `UserSettings.weekStart`)
 - [ ] T054 [US3] Add `profile()` to `api/src/repositories/keys.ts` and `getSettings`, `putSettings` to `api/src/repositories/reference-repository.ts`; implement `api/src/services/settings-service.ts` (default `MONDAY`, no rebuild, research R9) and register it in `api/src/factory.ts`
 - [ ] T055 [US3] Implement `api/src/routers/settings.ts` (`GET`, `PUT /api/settings`) and mount it in `api/src/handlers/api.ts`
@@ -238,13 +238,13 @@ while every transaction, category, tag, and other budget stays as it was.
 ### Parallel Opportunities
 
 - T001–T005 (one diagram each)
-- US1: tests T008–T016a; then T017–T019, T022, T027
+- US1: tests T008–T016a; then T017–T018, T022, T027, and T019 after T017
 - US2: tests T033–T037; then T038, T041–T042
-- US3: tests T047–T051; then T052–T053
+- US3: tests T047–T051; then T053, and T052 after it
 - US4: tests T061–T062
 - US4 can be built alongside US2 or US3 once US1 is done, by the other team member
 - The two team members can split US1's back end (T020–T026) from its front end (T027–T031)
-  once T017–T019 are done
+  once T017–T019 are done (T019 after T017)
 
 ---
 
@@ -259,8 +259,9 @@ Task: "budgets-router / analytics-router tests"     Task: "backfill-slices.test.
 Task: "app/lib/budget-labels.test.ts"              Task: "shared/periods.test.ts"
 
 # Then the independent building blocks:
-Task: "shared/types.ts additions"   Task: "shared/schemas/budget.ts"   Task: "shared/periods.ts"
+Task: "shared/types.ts additions"   Task: "shared/schemas/budget.ts"
 Task: "api/src/budgets/budget-matcher.ts"   Task: "app/lib/budget-labels.ts"
+# Then: "shared/periods.ts" (uses the Budget type)
 ```
 
 ---

@@ -185,3 +185,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/process.md`, `.specify/memory/constitution.md` — the commit and Definition of Done rules
 - `docs/diagrams/` — the design the updates change
 - Run by an autonomous sub-agent in a separate worktree, while another sub-agent fixed feature 001
+
+#### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution

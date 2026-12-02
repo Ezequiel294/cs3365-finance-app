@@ -1,0 +1,108 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { IngestPipeline } from "../../../src/ingest/ingest-pipeline";
+import { TransactionService } from "../../../src/services/transaction-service";
+import { account, FakeReference } from "../../helpers/fake-reference";
+import { FakeIngestion } from "../../helpers/fake-ingestion";
+import { FakeRawStore } from "../../helpers/fake-raw-store";
+import { FakeTransactions } from "../../helpers/fake-transactions";
+
+const SAMPLES = join(__dirname, "..", "..", "..", "..", "docs", "samples");
+const USER = "user-1";
+const BAC_USD = "bac-usd";
+
+function sampleBytes(file: string) {
+  return new Uint8Array(readFileSync(join(SAMPLES, file)));
+}
+
+function setup() {
+  const ref = new FakeReference();
+  ref.seed(
+    USER,
+    account({ id: BAC_USD, name: "BAC dólares", bank: "BAC", currency: "USD", iban: "CR00010200001234567890", cardLast4s: [] }),
+    account({ id: "bac-crc", name: "BAC colones", bank: "BAC", currency: "CRC", iban: "CR00010200000123456781", cardLast4s: ["1111"] }),
+    account({ id: "bn-usd", name: "BN dólares", bank: "BN", currency: "USD", iban: undefined, cardLast4s: [] }),
+  );
+  const txns = new FakeTransactions();
+  const ingestion = new FakeIngestion();
+  const raw = new FakeRawStore();
+  const claims = new Set<string>();
+  const store = {
+    async transactWrite(items: Array<{ kind?: string; fingerprint?: string }>) {
+      const claim = items.find((i) => i.kind === "rowclaim");
+      if (claim?.fingerprint) {
+        if (claims.has(claim.fingerprint)) {
+          const err = new Error("cancelled") as Error & { name: string; CancellationReasons: unknown[] };
+          err.name = "TransactionCanceledException";
+          err.CancellationReasons = items.map((i) => (i.kind === "rowclaim" ? { Code: "ConditionalCheckFailed" } : { Code: "None" }));
+          throw err;
+        }
+        claims.add(claim.fingerprint);
+      }
+      txns.apply(items);
+      ref.apply(items);
+    },
+  };
+  const txnService = new TransactionService({ reference: ref, transactions: txns, store, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: (() => { let n = 0; return () => `t-${++n}`; })() });
+  const pipeline = new IngestPipeline({ ingestion, reference: ref, raw, transactions: txnService, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+  return { ref, txns, ingestion, raw, pipeline, claims };
+}
+
+async function startImport(ctx: ReturnType<typeof setup>, importId: string, accountId: string, file: string, hash = file) {
+  ctx.raw.put(`imports/${USER}/${importId}.csv`, sampleBytes(file));
+  await ctx.ingestion.putImport(USER, { id: importId, accountId, fileHash: hash, fileName: file, status: "PROCESSING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+  return ctx.pipeline.processCsv(USER, importId);
+}
+
+describe("IngestPipeline.processCsv (01-S02)", () => {
+  let ctx: ReturnType<typeof setup>;
+  beforeEach(() => {
+    ctx = setup();
+  });
+
+  it("imports the BAC sample: 65 rows, 58 transfers, totals match", async () => {
+    const job = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(job.status).toBe("DONE");
+    expect(job.imported).toBe(65);
+    expect(job.transfers).toBe(58);
+    expect(job.skipped).toBe(0);
+    expect(job.checksum?.ok).toBe(true);
+    expect(ctx.ingestion.fileStatus.get(ctx.ingestion.key(USER, "bac-statement-usd.csv"))).toBe("DONE");
+  });
+
+  it("updates the account counter once by the number of saved rows", async () => {
+    await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect((await ctx.ref.getAccount(USER, BAC_USD))!.transactionCount).toBe(65);
+  });
+
+  it("skips rows already saved when the same file is re-run (already imported)", async () => {
+    await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    const again = await startImport(ctx, "imp-2", BAC_USD, "bac-statement-usd.csv");
+    expect(again.imported).toBe(0);
+    expect(again.skipped).toBe(65);
+    expect((await ctx.ref.getAccount(USER, BAC_USD))!.transactionCount).toBe(65);
+  });
+
+  it("refuses a file that is not a supported statement and records nothing", async () => {
+    ctx.raw.put(`imports/${USER}/imp-x.csv`, new Uint8Array(Buffer.from("just,some,random\n1,2,3\n")));
+    await ctx.ingestion.putImport(USER, { id: "imp-x", accountId: BAC_USD, fileHash: "x", fileName: "x.csv", status: "PROCESSING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+    const job = await ctx.pipeline.processCsv(USER, "imp-x");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toContain("not a BAC or Banco Nacional statement");
+    expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
+    expect(ctx.ingestion.fileStatus.get(ctx.ingestion.key(USER, "x"))).toBe("FAILED");
+  });
+
+  it("refuses a statement whose bank differs from the account's", async () => {
+    const job = await startImport(ctx, "imp-1", "bn-usd", "bac-statement-usd.csv");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toMatch(/BAC statement.*Banco Nacional/);
+  });
+
+  it("refuses a statement whose currency differs from the account's", async () => {
+    const job = await startImport(ctx, "imp-1", "bac-crc", "bac-statement-usd.csv");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toMatch(/USD.*CRC/);
+  });
+});

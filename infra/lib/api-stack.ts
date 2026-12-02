@@ -6,6 +6,8 @@ import { AccountRecovery, UserPool, type UserPoolClient } from 'aws-cdk-lib/aws-
 import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
+import { Bucket, BlockPublicAccess, EventType } from 'aws-cdk-lib/aws-s3';
+import { LambdaDestination } from 'aws-cdk-lib/aws-s3-notifications';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import type { Construct } from 'constructs';
 import { join } from 'node:path';
@@ -15,6 +17,7 @@ const REPO = join(__dirname, '..', '..');
 export interface ApiStackProps extends StackProps {
   readonly referenceTable: ITable;
   readonly transactionsTable: ITable;
+  readonly ingestionTable: ITable;
 }
 
 /** `FinanceAppP3Api`: Cognito, the HTTP API with its JWT authorizer, and `ApiFn` (research R11, R15). */
@@ -23,6 +26,8 @@ export class ApiStack extends Stack {
   readonly userPool: UserPool;
   readonly userPoolClient: UserPoolClient;
   readonly apiFn: NodejsFunction;
+  readonly importWorkerFn: NodejsFunction;
+  readonly rawBucket: Bucket;
   readonly httpApi: HttpApi;
 
   constructor(scope: Construct, id: string, props: ApiStackProps) {
@@ -47,9 +52,37 @@ export class ApiStack extends Stack {
     this.apiFn = this.lambda('ApiFn', 'api.ts', {
       REFERENCE_TABLE: props.referenceTable.tableName,
       TRANSACTIONS_TABLE: props.transactionsTable.tableName,
+      INGESTION_TABLE: props.ingestionTable.tableName,
     });
     props.referenceTable.grantReadWriteData(this.apiFn);
     props.transactionsTable.grantReadWriteData(this.apiFn);
+    props.ingestionTable.grantReadWriteData(this.apiFn);
+
+    // Private raw-ingest bucket. No CORS here (the Web stack sets it, research R13); objects
+    // under raw/ and imports/ expire after 30 days.
+    this.rawBucket = new Bucket(this, 'RawIngest', {
+      blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      enforceSSL: true,
+      removalPolicy: RemovalPolicy.RETAIN,
+      lifecycleRules: [
+        { prefix: 'raw/', expiration: Duration.days(30) },
+        { prefix: 'imports/', expiration: Duration.days(30) },
+      ],
+    });
+    this.rawBucket.grantReadWrite(this.apiFn);
+    this.apiFn.addEnvironment('RAW_BUCKET', this.rawBucket.bucketName);
+
+    this.importWorkerFn = this.lambda('ImportWorkerFn', 'import-worker.ts', {
+      REFERENCE_TABLE: props.referenceTable.tableName,
+      TRANSACTIONS_TABLE: props.transactionsTable.tableName,
+      INGESTION_TABLE: props.ingestionTable.tableName,
+      RAW_BUCKET: this.rawBucket.bucketName,
+    }, 1024, 60);
+    props.referenceTable.grantReadWriteData(this.importWorkerFn);
+    props.transactionsTable.grantReadWriteData(this.importWorkerFn);
+    props.ingestionTable.grantReadWriteData(this.importWorkerFn);
+    this.rawBucket.grantReadWrite(this.importWorkerFn);
+    this.rawBucket.addEventNotification(EventType.OBJECT_CREATED, new LambdaDestination(this.importWorkerFn), { prefix: 'imports/', suffix: '.csv' });
 
     this.httpApi = new HttpApi(this, 'HttpApi', { createDefaultStage: true });
     const authorizer = new HttpUserPoolAuthorizer('Cognito', this.userPool, {
@@ -67,6 +100,8 @@ export class ApiStack extends Stack {
     new CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: this.userPoolClient.userPoolClientId });
     new CfnOutput(this, 'ApiFnName', { value: this.apiFn.functionName });
+    new CfnOutput(this, 'ImportWorkerFnName', { value: this.importWorkerFn.functionName });
+    new CfnOutput(this, 'RawBucketName', { value: this.rawBucket.bucketName });
   }
 
   /** A Lambda from the `api/` bundle, built with local esbuild (no Docker). */

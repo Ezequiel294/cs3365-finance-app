@@ -184,32 +184,32 @@ results of `bank-formats.md` §5.
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T066 [P] [US4] Write `api/test/unit/ingest/csv-reader.test.ts`: UTF-8 with `fatal`, Windows-1252 fallback, BOM stripped, `normalize` (bank-formats.md §1)
-- [ ] T067 [P] [US4] Write `api/test/unit/ingest/amount-parser.test.ts` and `date-parser.test.ts` with every example of bank-formats.md §1
-- [ ] T068 [P] [US4] Write `api/test/unit/ingest/csv-template-parser.test.ts`: BN table layout and total row skipped; BAC sectioned state machine (preamble, detail marker, header, rows until blank, `Total` line); both-or-neither amounts is a row error with its line number
-- [ ] T069 [P] [US4] Write `api/test/unit/ingest/kind-resolver.test.ts` covering every rule of bank-formats.md §4, including `ownAccount` against registered IBANs and `holderName`
-- [ ] T070 [P] [US4] Write `api/test/golden/statements.test.ts`: `bac-statement-usd.csv` and `bn-statement-usd.csv` give the rows, totals, checksums, kinds, and every selected row of bank-formats.md §5, with the accounts of `docs/samples/README.md`
-- [ ] T071 [P] [US4] Write `api/test/unit/ingest/process-csv.test.ts`: the four file-level refusals with their reasons and nothing recorded; row errors do not stop the file; checksum mismatch is a warning; each row saved with its `ROWFP#` claim in one write; a re-run skips saved rows and counts them as already imported; transfers counted; the account counter updated once at the end (research R6, R10)
-- [ ] T072 [P] [US4] Write `api/test/unit/import-service.test.ts`: account must exist; `FILE#` claim returns `409` with the import id when done and can be re-claimed when failed; presigned POST limited to `imports/<userId>/<importId>.csv`, 1 byte to 1 MiB, 5 minutes
-- [ ] T073 [P] [US4] Write `api/test/unit/imports-router.test.ts` per contracts/api.md "Statement imports"
-- [ ] T074 [P] [US4] Extend `infra/test/synth.test.ts`: the bucket has no CORS configuration and a 30-day expiry on `raw/` and `imports/`; `ObjectCreated` on `imports/*.csv` invokes `ImportWorkerFn`; the Web stack's custom resource sets CORS for the CloudFront origin and `http://localhost:3000` (research R13)
+- [X] T066 [P] [US4] Write `api/test/unit/ingest/csv-reader.test.ts`: UTF-8 with `fatal`, Windows-1252 fallback, BOM stripped, `normalize` (bank-formats.md §1)
+- [X] T067 [P] [US4] Write `api/test/unit/ingest/amount-parser.test.ts` and `date-parser.test.ts` with every example of bank-formats.md §1
+- [X] T068 [P] [US4] Write `api/test/unit/ingest/csv-template-parser.test.ts`: BN table layout and total row skipped; BAC sectioned state machine (preamble, detail marker, header, rows until blank, `Total` line); both-or-neither amounts is a row error with its line number
+- [X] T069 [P] [US4] Write `api/test/unit/ingest/kind-resolver.test.ts` covering every rule of bank-formats.md §4, including `ownAccount` against registered IBANs and `holderName`
+- [X] T070 [P] [US4] Write `api/test/golden/statements.test.ts`: `bac-statement-usd.csv` and `bn-statement-usd.csv` give the rows, totals, checksums, kinds, and every selected row of bank-formats.md §5, with the accounts of `docs/samples/README.md`
+- [X] T071 [P] [US4] Write `api/test/unit/ingest/process-csv.test.ts`: the four file-level refusals with their reasons and nothing recorded; row errors do not stop the file; checksum mismatch is a warning; each row saved with its `ROWFP#` claim in one write; a re-run skips saved rows and counts them as already imported; transfers counted; the account counter updated once at the end (research R6, R10)
+- [X] T072 [P] [US4] Write `api/test/unit/import-service.test.ts`: account must exist; `FILE#` claim returns `409` with the import id when done and can be re-claimed when failed; presigned POST limited to `imports/<userId>/<importId>.csv`, 1 byte to 1 MiB, 5 minutes
+- [X] T073 [P] [US4] Write `api/test/unit/imports-router.test.ts` per contracts/api.md "Statement imports"
+- [X] T074 [P] [US4] Extend `infra/test/synth.test.ts`: the bucket has no CORS configuration and a 30-day expiry on `raw/` and `imports/`; `ObjectCreated` on `imports/*.csv` invokes `ImportWorkerFn`; the Web stack's custom resource sets CORS for the CloudFront origin and `http://localhost:3000` (research R13)
 
 ### Implementation for User Story 4
 
-- [ ] T075 [P] [US4] Implement `api/src/ingest/csv-reader.ts`, `amount-parser.ts`, and `date-parser.ts`
-- [ ] T076 [P] [US4] Implement the statement templates `api/src/ingest/templates/bn-consulta-saldos.ts` and `bac-transacciones-mes.ts` exactly as bank-formats.md §2–§4
-- [ ] T077 [US4] Implement `api/src/ingest/template-registry.ts` (`detect`), `csv-template-parser.ts` (`extract`, `parseRow`), `kind-resolver.ts`, and `parsed-row-schema.ts`
-- [ ] T078 [US4] Add `importJob()`, `file()`, `rowFingerprint()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/ingestion-repository.ts` (`claimFile`, `setFileStatus`, `rowClaimItem`, `putImport`, `updateImport`, `getImport`) per `data-model.md ImportJob.status`, `ImportJob.failureReason`, `ImportJob.rowErrors`, `ImportJob.checksum`, `FileClaim.status`, and `RowClaim.hash`
-- [ ] T079 [US4] Implement `api/src/repositories/raw-object-store.ts` (`presignCsvUpload`, `getObject`)
-- [ ] T080 [US4] Add `save(userId, parsed, extraItems)` and `AlreadyClaimedError` to `api/src/services/transaction-service.ts`, storing `data-model.md Transaction.sourceRefs` and `Transaction.occurredAt`
-- [ ] T081 [US4] Implement `processCsv` in `api/src/ingest/ingest-pipeline.ts` per class diagram 5a without FX or categorization: parse and validate all rows, write with concurrency 16, update the account counter once, compare totals, set `IMPORT#` and `FILE#` (research R10)
-- [ ] T082 [US4] Implement `api/src/services/import-service.ts`, `api/src/routers/imports.ts` (mounted in `api/src/handlers/api.ts`), and `api/src/handlers/import-worker.ts`
-- [ ] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
-- [ ] T084 [P] [US4] Add `Stepper`, `StatTile`, and `StatusBadge` to `app/ui/`
-- [ ] T085 [US4] Implement `app/actions/imports.ts` (`startImport`, `getImport`)
-- [ ] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases)
-- [ ] T087 [US4] Add "Import a statement" under More in `app/(app)/layout.tsx`
-- [ ] T088 [US4] Build, run all tests, deploy, run the 01-S02 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T075 [P] [US4] Implement `api/src/ingest/csv-reader.ts`, `amount-parser.ts`, and `date-parser.ts`
+- [X] T076 [P] [US4] Implement the statement templates `api/src/ingest/templates/bn-consulta-saldos.ts` and `bac-transacciones-mes.ts` exactly as bank-formats.md §2–§4
+- [X] T077 [US4] Implement `api/src/ingest/template-registry.ts` (`detect`), `csv-template-parser.ts` (`extract`, `parseRow`), `kind-resolver.ts`, and `parsed-row-schema.ts`
+- [X] T078 [US4] Add `importJob()`, `file()`, `rowFingerprint()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/ingestion-repository.ts` (`claimFile`, `setFileStatus`, `rowClaimItem`, `putImport`, `updateImport`, `getImport`) per `data-model.md ImportJob.status`, `ImportJob.failureReason`, `ImportJob.rowErrors`, `ImportJob.checksum`, `FileClaim.status`, and `RowClaim.hash`
+- [X] T079 [US4] Implement `api/src/repositories/raw-object-store.ts` (`presignCsvUpload`, `getObject`)
+- [X] T080 [US4] Add `save(userId, parsed, extraItems)` and `AlreadyClaimedError` to `api/src/services/transaction-service.ts`, storing `data-model.md Transaction.sourceRefs` and `Transaction.occurredAt`
+- [X] T081 [US4] Implement `processCsv` in `api/src/ingest/ingest-pipeline.ts` per class diagram 5a without FX or categorization: parse and validate all rows, write with concurrency 16, update the account counter once, compare totals, set `IMPORT#` and `FILE#` (research R10)
+- [X] T082 [US4] Implement `api/src/services/import-service.ts`, `api/src/routers/imports.ts` (mounted in `api/src/handlers/api.ts`), and `api/src/handlers/import-worker.ts`
+- [X] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
+- [X] T084 [P] [US4] Add `Stepper`, `StatTile`, and `StatusBadge` to `app/ui/`
+- [X] T085 [US4] Implement `app/actions/imports.ts` (`startImport`, `getImport`)
+- [X] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases)
+- [X] T087 [US4] Add "Import a statement" under More in `app/(app)/layout.tsx`
+- [X] T088 [US4] Build, run all tests, deploy, run the 01-S02 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: Statements import on the deployed app with the expected results
 

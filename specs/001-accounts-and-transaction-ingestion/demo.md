@@ -182,3 +182,46 @@ Demo steps for a person:
    a past received date, Save.
 2. Transactions lists it as money in (a positive, positive-tone amount), in USD, on that
    date, and it is absent from the "Spent" figure of the per-currency summary.
+
+## Phase 6: US4 — 01-S02 Import a statement file
+
+What it shows: BAC and BN statement exports import with no column mapping, transfers between
+own accounts recognized, row errors reported, and safe re-runs.
+
+Tests (write-first then passing): `csv-reader`, `amount-parser`, `date-parser`,
+`csv-template-parser`, `kind-resolver`, `process-csv`, `import-service`, `imports-router`,
+the `golden/statements.test.ts` golden tests on both samples, and the extended `infra` synth
+test. `npm test` runs 145 tests; typecheck and build clean.
+
+Golden tests assert `bank-formats.md` §5 exactly: BAC 65 rows (61 out $2,032.43, 4 in
+$1,913.67; 58 transfer, 2 payment_sent, 2 sinpe_sent, 1 purchase, 1 sinpe_received, 1 income)
+and the selected rows field by field; BN 5 rows (2 purchases, 3 incomes) with its total row.
+
+Deploy: all three stacks ✅. The `Ingestion` table, the private `raw-ingest` bucket (30-day
+expiry, no CORS), `ImportWorkerFn` (1,024 MB, 60 s, S3 event on `imports/*.csv`), and the Web
+stack's `PutBucketCors` custom resource. A first deploy set `INGESTION_TABLE` on `ApiFn`
+(a one-line fix after the first `POST /api/imports` logged a missing-variable 500).
+
+Verified on the deployed app (synthetic user; the browser presigned upload was reproduced by
+`POST /api/imports` then an `aws s3 cp` to the import key, which fires the same S3 event):
+
+- BAC statement into BAC dólares: `DONE`, imported 65, transfers 58, skipped 0, merged 0,
+  checksum `ok: true` (out 203243, in 191367), no row errors.
+- Re-importing the same file: `409` "This file was already imported." with the first import's
+  id (FR-017).
+- BN statement into BN dólares: `DONE`, 5 imported, checksum `ok: true`.
+- BN statement into BAC colones (wrong bank): `FAILED`, reason "This is a BN statement, but
+  the account BAC colones is at BAC.", nothing recorded (FR-013).
+
+Demo steps for a person:
+
+1. Import a statement → choose BAC dólares → the `bac-statement-usd.csv` file. The wizard
+   hashes it in the browser, uploads with a presigned POST, polls, and shows: 65 imported,
+   58 between your accounts, 0 merged, 0 already imported, "Totals match the statement".
+2. Import the BN file into BN dólares; import it again → "This file was already imported."
+   with a link to the first result.
+3. Import the BN file into BAC colones → refused with the specific reason.
+
+Still needs a person: the browser upload path itself (the presigned POST sent from the
+`ImportWizard` with `crypto.subtle`), which a signed-in session exercises; here the same S3
+object and event were produced through the API and `aws s3 cp`.

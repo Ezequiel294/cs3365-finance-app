@@ -16,6 +16,7 @@ export function buildApp(app = new App()): App {
     synthesizer: synthesizer(),
     referenceTable: data.referenceTable,
     transactionsTable: data.transactionsTable,
+    ingestionTable: data.ingestionTable,
   });
   new WebStack(app, 'FinanceAppP3Web', {
     env,
@@ -25,6 +26,8 @@ export function buildApp(app = new App()): App {
       COGNITO_CLIENT_ID: api.userPoolClient.userPoolClientId,
       COGNITO_REGION: 'us-east-2',
     },
+    rawBucketName: api.rawBucket.bucketName,
+    rawBucketArn: api.rawBucket.bucketArn,
   });
   return app;
 }

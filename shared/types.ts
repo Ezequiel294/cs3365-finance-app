@@ -63,3 +63,38 @@ export interface TransactionList {
   transactions: Transaction[];
   latestMonthWithData: string | null;
 }
+
+export type ImportStatus = 'UPLOADING' | 'PROCESSING' | 'DONE' | 'FAILED';
+
+export interface ChecksumResult {
+  expectedOutMinor: number;
+  expectedInMinor: number;
+  actualOutMinor: number;
+  actualInMinor: number;
+  ok: boolean;
+}
+
+export interface ImportRowError {
+  line: number;
+  reason: string;
+}
+
+/** One statement import into one account (data-model.md Import job). */
+export interface ImportJob {
+  id: string;
+  accountId: string;
+  fileHash: string;
+  fileName: string;
+  status: ImportStatus;
+  failureReason?: string;
+  templateId?: string;
+  statementIban?: string;
+  statementDate?: string;
+  holderName?: string;
+  imported: number;
+  transfers: number;
+  merged: number;
+  skipped: number;
+  checksum?: ChecksumResult;
+  rowErrors: ImportRowError[];
+}

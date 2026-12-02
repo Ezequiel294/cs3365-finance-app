@@ -6,6 +6,7 @@ import type { Construct } from 'constructs';
 export class DataStack extends Stack {
   readonly referenceTable: Table;
   readonly transactionsTable: Table;
+  readonly ingestionTable: Table;
 
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
@@ -18,6 +19,7 @@ export class DataStack extends Stack {
       sortKey: { name: 'reviewSK', type: AttributeType.STRING },
       projectionType: ProjectionType.ALL,
     });
+    this.ingestionTable = this.table('Ingestion');
   }
 
   /** On-demand, PITR, RETAIN, and no physical name (constitution, AWS constraints). */

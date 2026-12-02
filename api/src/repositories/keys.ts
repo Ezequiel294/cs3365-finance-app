@@ -5,4 +5,7 @@ export const Keys = {
   accountPrefix: 'ACCOUNT#',
   txn: (localDate: string, id: string) => `TXN#${localDate}#${id}`,
   txnPrefix: 'TXN#',
+  importJob: (id: string) => `IMPORT#${id}`,
+  file: (sha256: string) => `FILE#${sha256}`,
+  rowFingerprint: (hash: string) => `ROWFP#${hash}`,
 };

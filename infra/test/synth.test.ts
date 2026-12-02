@@ -94,4 +94,32 @@ describe('synthesized stacks (research R15, docs/aws-environment.md)', () => {
     t.hasResourceProperties('AWS::ApiGatewayV2::Authorizer', { AuthorizerType: 'JWT' });
     t.hasResourceProperties('AWS::ApiGatewayV2::Route', { RouteKey: 'ANY /api/{proxy+}', AuthorizationType: 'JWT' });
   });
+
+  it('gives the raw-ingest bucket no CORS and a 30-day expiry on raw/ and imports/ (research R13)', () => {
+    const t = Template.fromJSON(templates.FinanceAppP3Api);
+    const buckets = t.findResources('AWS::S3::Bucket');
+    const raw = Object.values(buckets).find((b) => JSON.stringify(b).includes('imports/'));
+    expect(raw, 'raw-ingest bucket').toBeTruthy();
+    expect(raw!.Properties.CorsConfiguration).toBeUndefined();
+    const rules = raw!.Properties.LifecycleConfiguration.Rules as Array<{ Prefix?: string; ExpirationInDays?: number }>;
+    const prefixes = rules.flatMap((r) => (r.Prefix ? [r.Prefix] : []));
+    expect(prefixes).toEqual(expect.arrayContaining(['raw/', 'imports/']));
+    for (const rule of rules) if (rule.Prefix) expect(rule.ExpirationInDays).toBe(30);
+  });
+
+  it('invokes a second Lambda on imports/*.csv object creation', () => {
+    const text = JSON.stringify(templates.FinanceAppP3Api);
+    // CDK wires S3 notifications through a custom resource, not inline on the bucket.
+    expect(text).toContain('s3:ObjectCreated:');
+    expect(text).toContain('imports/');
+    expect(text).toContain('.csv');
+    const t = Template.fromJSON(templates.FinanceAppP3Api);
+    expect(Object.keys(t.findResources('AWS::Lambda::Function')).length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('sets the raw-ingest CORS rule from the Web stack (CloudFront origin and localhost)', () => {
+    const text = JSON.stringify(templates.FinanceAppP3Web);
+    expect(text).toContain('putBucketCors');
+    expect(text).toContain('http://localhost:3000');
+  });
 });

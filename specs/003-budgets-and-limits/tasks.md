@@ -55,7 +55,7 @@ page. US1 needs nothing else, so this phase only confirms that baseline (constit
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T007 Confirm feature 002 is done: every task in `specs/002-categorization-and-rules/tasks.md` is checked, `npm test` and `npm run typecheck` pass on this branch, and the 002 stacks are deployed; record the baseline commit in `specs/003-budgets-and-limits/demo.md`
+- [X] T007 Confirm feature 002 is done: every task in `specs/002-categorization-and-rules/tasks.md` is checked, `npm test` and `npm run typecheck` pass on this branch, and the 002 stacks are deployed; record the baseline commit in `specs/003-budgets-and-limits/demo.md`
 
 **Checkpoint**: Foundation ready; user story work can begin
 

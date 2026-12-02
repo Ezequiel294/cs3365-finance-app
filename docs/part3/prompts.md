@@ -195,3 +195,23 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution
+
+### 004-dashboard-and-insights
+
+#### specify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/004-dashboard-and-insights Dashboard and insights (1-pager 04) @docs/one-pagers/04-dashboard-and-insights.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/04-dashboard-and-insights.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md @specs/002-categorization-and-rules/spec.md @specs/003-budgets-and-limits/spec.md
+
+**Context**
+
+- `docs/one-pagers/04-dashboard-and-insights.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (dashboard opens on the current month, groups are tags, totals per currency, every page specified, 04-S02, 04-S04, and 04-S05 removed)
+- `docs/backlog.md` — 04-S04 (see the transactions behind a figure) ranked 5th and in the first sprint
+- `docs/diagrams/sequences/04-dashboard-and-insights.md` — the flows for 04-S01a, 04-S01, 04-S03, and 04-S06
+- `docs/personas.md` — the people the stories name
+- `specs/001-accounts-and-transaction-ingestion/spec.md` — the transactions and types that decide what counts as spending and income
+- `specs/002-categorization-and-rules/spec.md` — the categories, tags, per-month totals, and review count the dashboard shows
+- `specs/003-budgets-and-limits/spec.md` — the budget progress the dashboard's Budgets section and tag limits read
+- Also read by the agent on its own: `docs/diagrams/class-diagram.md` (§2d Dashboard and Money in and out, §8, §9) and the constitution

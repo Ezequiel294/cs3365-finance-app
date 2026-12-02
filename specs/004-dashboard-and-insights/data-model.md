@@ -25,7 +25,7 @@ in, `excluded` (transfers between own accounts, card payments) is neither.
 
 ## Table `Aggregates` (changed)
 
-### Month total [`MonthRollup`] **Δ** — `SK = MONTH#<yyyy-mm>#TOTAL#<currency>`
+### Month total [`SpendingRollup`, dimension `TOTAL`] **Δ** — `SK = MONTH#<yyyy-mm>#TOTAL#<currency>`
 
 | Field | Type | Rule |
 |---|---|---|
@@ -36,10 +36,12 @@ in, `excluded` (transfers between own accounts, card payments) is neither.
 | `count` | integer | Number of counted transactions (`expense`, `refund`, `income`) |
 
 Written with `ADD` in the same `TransactWriteItems` as each transaction, whatever its
-category (research R1). The design's `MonthTotal` held USD `incomeCents` and
+category (research R1). It is 002's `SpendingRollup` with a third `dimension`, `TOTAL`, and
+no id: the key is built by `Keys.month(month, "TOTAL", undefined, currency)`, which leaves
+out the id segment, and `incomeMinor` is always written. The design's `MonthTotal` held USD `incomeCents` and
 `expenseCents` under `MONTH#<yyyy-mm>#TOTAL`; the key gains the currency.
 
-### Month untagged spending [`UntaggedRollup`] **Δ** — `SK = MONTH#<yyyy-mm>#UNTAGGED#<currency>`
+### Month untagged spending [`SpendingRollup`, dimension `UNTAGGED`] **Δ** — `SK = MONTH#<yyyy-mm>#UNTAGGED#<currency>`
 
 | Field | Type | Rule |
 |---|---|---|
@@ -48,7 +50,9 @@ category (research R1). The design's `MonthTotal` held USD `incomeCents` and
 | `count` | integer | Number of those transactions |
 
 Written with `ADD` like the month total, for `expense` and `refund` flows with an empty
-`tagIds` (research R2). Not in the design.
+`tagIds` (research R2). A `SpendingRollup` with `dimension` `UNTAGGED`, no id, and
+`incomeMinor` always 0; key by `Keys.month(month, "UNTAGGED", undefined, currency)`. Not in
+the design.
 
 Both items are kept when they fall to zero, `RETAIN` like 002's, and written for
 transactions recorded before this feature by `backfill-month-totals.ts` (research R3).
@@ -124,8 +128,8 @@ Dashboard page (derived on each request):
 ## Relationships
 
 ```text
-MonthRollup ── sums the counted Transactions of one month × currency
-UntaggedRollup ── sums the spending Transactions without tags of one month × currency
-CategoryShare(uncategorized) = MonthRollup.expenseMinor − Σ SpendingRollup(CAT).expenseMinor
+SpendingRollup(TOTAL) ── sums the counted Transactions of one month × currency
+SpendingRollup(UNTAGGED) ── sums the spending Transactions without tags of one month × currency
+CategoryShare(uncategorized) = SpendingRollup(TOTAL).expenseMinor − Σ SpendingRollup(CAT).expenseMinor
 TagTotal.limitMinor ── the one monthly Budget, same currency, on that tag alone
 ```

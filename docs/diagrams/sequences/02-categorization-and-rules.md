@@ -144,7 +144,7 @@ This is the `Categorizer` step used by the ingest pipeline and by manual entry. 
 deterministic: the same merchant and rule set always give the same result, and the rule
 that decided is recorded on the transaction. A statement import loads the user's rules
 once, with one query, before its rows; an alert or a manual entry reads the one rule it
-needs. `normalize` lower-cases the text, removes punctuation and runs of up to 5 digits
+needs. `normalize` lower-cases the text, turns punctuation into spaces, removes runs of up to 5 digits
 (store numbers), and collapses spaces, so a run of 6 or more digits, such as the account in
 `TEF A : 987654321`, still tells two counterparties apart.
 

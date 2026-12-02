@@ -94,7 +94,7 @@ catalog for the pickers.
 - [ ] T020 [P] [US1] Add `Badge` (tones neutral and warning) to `app/ui/` if 001 did not build it (class diagram 2b)
 - [ ] T021 [US1] Implement `app/actions/catalog.ts` (`listCatalog`, `createCategory`, `createTag`)
 - [ ] T022 [US1] Build `app/(app)/settings/page.tsx`, `loading.tsx`, `error.tsx`, and `app/(app)/settings/CatalogEditor.tsx` (client) per class diagram 2d "Settings" without the Preferences section (research R10): built-in categories with a "Built-in" badge then own categories, an inline "New category" field; own tags with an inline "New tag" field and the "No tags yet…" text; 409 shown under the field with the typed name kept (S1.1–S1.5)
-- [ ] T023 [US1] Add Settings under More in `app/(app)/layout.tsx`
+- [ ] T023 [US1] Add Settings under More in `app/(app)/ReviewNavSlot.tsx`, where 001 builds the shell's More menu for `app/(app)/layout.tsx`
 - [ ] T024 [US1] Build, run all tests, deploy, run the 02-S02a scenarios of quickstart.md, and record the demo steps in `specs/002-categorization-and-rules/demo.md`
 
 **Checkpoint**: The catalog exists on the deployed app
@@ -169,7 +169,7 @@ see "To categorize (3)", choose a category in each row, and see the count fall t
 - [ ] T057 [US3] Set or remove `uncatPK`/`uncatSK` in `TransactionService.write` in `api/src/services/transaction-service.ts` (`data-model.md Transaction.uncatPK`, `Transaction.uncatSK`), and add `listUncategorized(userId)` (newest first) to `api/src/repositories/transaction-repository.ts`
 - [ ] T058 [US3] Return `uncategorized` and the new `count` from `ReviewService.list` in `api/src/services/review-service.ts` and from `GET /api/review` in `api/src/routers/review.ts`; update `listReview` in `app/actions/review.ts`
 - [ ] T059 [US3] Add the "To categorize ({n})" tab, first in the tab order, to `app/(app)/review/ReviewInbox.tsx` and `app/(app)/review/page.tsx` (the page also loads the catalog with `listCatalog`, class diagram 2d): one row per waiting transaction with merchant, date, account, amount, and a category select that files it at once through `updateTransaction`; the row leaves, the tab count and the shell's badge go down, toast "Filed under {category}." (S3.2–S3.4, FR-015)
-- [ ] T060 [US3] Make the Review badge in `app/(app)/layout.tsx` show the new `count`, so it includes waiting transactions (S3.1, FR-014)
+- [ ] T060 [US3] Make the Review badge in `app/(app)/ReviewNavSlot.tsx` (the shell's navigation, streamed into `app/(app)/layout.tsx`) show the new `count`, so it includes waiting transactions (S3.1, FR-014)
 - [ ] T061 [US3] Implement `api/scripts/backfill-uncategorized.ts` (`--table <name>`, scan, conditional updates of the index keys only) per research R2; it uses `shared/money.ts` `flow()` and no normalizer
 - [ ] T062 [US3] Build, run all tests, deploy, run `api/scripts/backfill-uncategorized.ts` as quickstart.md §2 says, run the 02-S06 scenarios of quickstart.md including the timed SC-002 check and SC-001 (filing a row is one choice, with no typing), and record the demo steps and the time in `specs/002-categorization-and-rules/demo.md`
 
@@ -205,7 +205,7 @@ another Spotify charge and see it filed as Subscriptions without entering the re
 - [ ] T075 [US4] Implement `api/src/routers/rules.ts` (`PUT /api/rules/{merchantKey}`, URL-decoded key) and mount it in `api/src/handlers/api.ts`
 - [ ] T076 [US4] Add `saveRule(merchantKey, categoryId, tagIds, kind)` returning `{rule, filed}` to `app/actions/review.ts` (class diagram 2a `ReviewActions`), and implement `app/lib/remember-prompt.ts`
 - [ ] T077 [US4] After a save whose response has `offerRule`, ask the remember question in `app/(app)/transactions/TransactionDialog.tsx` with "Always" and "Only this one"; "Always" calls `saveRule` with the transaction's category, tags, and the kind if it changed, then shows the rule-saved toast; "Only this one" closes the dialog (S4.1–S4.4, S4.6)
-- [ ] T078 [US4] Add the toast action "Always file {merchant} this way" to the "Filed under {category}." toast in `app/(app)/review/ReviewInbox.tsx`; it calls `saveRule`, shows the rule-saved toast with `filed`, and reloads the review list and the counts from the server, because rows saved before 002 carry no `merchantKey` the browser could match (S4.5, S4.9)
+- [ ] T078 [US4] Add the toast action "Always file {merchant} this way" to the "Filed under {category}." toast in `app/(app)/review/ReviewInbox.tsx`, giving 001's `app/ui/Toast.tsx` an optional action button (class diagram 2b `Toast`); it calls `saveRule`, shows the rule-saved toast with `filed`, and reloads the review list and the counts from the server, because rows saved before 002 carry no `merchantKey` the browser could match (S4.5, S4.9)
 - [ ] T079 [US4] Build, run all tests, deploy, run the 02-S05 scenarios of quickstart.md (including the `DTR:inversiones_hapi_VT` type change), measure SC-007 for a rule that files waiting transactions, and record the demo steps and the measurement in `specs/002-categorization-and-rules/demo.md`
 
 **Checkpoint**: Corrections can be remembered, and remembered merchants leave Review

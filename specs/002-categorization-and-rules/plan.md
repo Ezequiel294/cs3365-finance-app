@@ -125,7 +125,7 @@ shared/
 ├── types.ts             # + Category, Tag, Catalog, Rule, CategorizedBy; Transaction fields
 └── kinds.ts             # kinds allowed per direction (research R5)
 app/
-├── (app)/layout.tsx     # More menu + Settings; Review badge counts uncategorized
+├── (app)/ReviewNavSlot.tsx  # the shell's nav (001): More menu + Settings; Review badge counts uncategorized
 ├── (app)/settings/      # page, loading, error, CatalogEditor            (new)
 ├── (app)/transactions/  # TransactionDialog replaces TransactionDetailDialog; TransactionTable badges
 ├── (app)/review/        # ReviewInbox: "To categorize" tab and row select

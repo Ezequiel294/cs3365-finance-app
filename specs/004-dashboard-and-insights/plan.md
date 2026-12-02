@@ -138,7 +138,9 @@ app/
 │                        #   charts/scale.ts gains the bar maximum with markers and column positions
 └── lib/                 # + analytics-loader.ts (AnalyticsLoader, server-only: monthlyTotals,
                          #   spendingByCategory, spendingByTag), breakdown.ts (rank, fold, headline),
-                         #   dashboard-view.ts (currency, month, notice), cashflow.ts (months shown, totals)
+                         #   dashboard-view.ts (currency, month, notice), dashboard-labels.ts (tile values,
+                         #   footnote, notice text), budget-strip.ts (the four budgets, their empty states),
+                         #   cashflow.ts (months shown, totals), chart-scale.test.ts (tests of ui/charts/scale.ts)
 api/
 ├── src/
 │   ├── routers/         # analytics: + GET /api/analytics/spending

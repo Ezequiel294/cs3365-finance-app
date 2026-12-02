@@ -116,3 +116,35 @@ describe("user isolation (FR-027)", () => {
     expect(await ref.getBudget(USER, "01BUDGET1")).toMatchObject({ limitMinor: 30000 });
   });
 });
+
+describe("BudgetService.delete (03-S15; research R8)", () => {
+  it("deletes only the BUDGET# item with the version condition (S4.2, FR-025, SC-007)", async () => {
+    await service.create(USER, input);
+    await service.create(USER, { ...input, name: "Hobby", tagIds: ["hobby"] });
+    const tagsBefore = await ref.listTags(USER);
+    const catsBefore = await ref.listCategories(USER);
+    ref.budgetWrites.length = 0;
+    await service.delete(USER, "01BUDGET1", 1);
+    expect(await ref.getBudget(USER, "01BUDGET1")).toBeUndefined();
+    expect((await ref.listBudgets(USER)).map((b) => b.name)).toEqual(["Hobby"]);
+    expect(ref.budgetWrites).toEqual(["delete 01BUDGET1"]);
+    expect(await ref.listTags(USER)).toEqual(tagsBefore);
+    expect(await ref.listCategories(USER)).toEqual(catsBefore);
+  });
+
+  it("answers a stale version with ConflictError and keeps the budget (S4.3, FR-026)", async () => {
+    await service.create(USER, input);
+    await service.update(USER, "01BUDGET1", { limitMinor: 100, version: 1 });
+    const err = await service.delete(USER, "01BUDGET1", 1).catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictError);
+    expect(err.message).toBe("This budget changed since you opened it. Reload and try again.");
+    expect(await ref.getBudget(USER, "01BUDGET1")).toBeDefined();
+  });
+
+  it("answers a missing or another user's budget with NotFoundError", async () => {
+    await service.create(USER, input);
+    await expect(service.delete(USER, "nope", 1)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(service.delete(OTHER, "01BUDGET1", 1)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await ref.getBudget(USER, "01BUDGET1")).toBeDefined();
+  });
+});

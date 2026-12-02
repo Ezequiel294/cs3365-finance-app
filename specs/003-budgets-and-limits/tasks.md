@@ -183,15 +183,15 @@ while every transaction, category, tag, and other budget stays as it was.
 
 ### Tests for User Story 4 ⚠️
 
-- [ ] T061 [P] [US4] Extend `api/test/unit/budget-service.test.ts`: `delete(userId, id, version)` deletes only the `BUDGET#` item with the version condition; a stale version is `ConflictError` and a missing budget `NotFoundError` (S4.3, FR-026); no transaction, category, tag, slice, or other budget is written (S4.2, FR-025, SC-007)
-- [ ] T062 [P] [US4] Extend `api/test/unit/budgets-router.test.ts` with `DELETE /api/budgets/{id}?version=n` per contracts/api.md "Budgets" (204, 404, 409 and its message)
+- [X] T061 [P] [US4] Extend `api/test/unit/budget-service.test.ts`: `delete(userId, id, version)` deletes only the `BUDGET#` item with the version condition; a stale version is `ConflictError` and a missing budget `NotFoundError` (S4.3, FR-026); no transaction, category, tag, slice, or other budget is written (S4.2, FR-025, SC-007)
+- [X] T062 [P] [US4] Extend `api/test/unit/budgets-router.test.ts` with `DELETE /api/budgets/{id}?version=n` per contracts/api.md "Budgets" (204, 404, 409 and its message)
 
 ### Implementation for User Story 4
 
-- [ ] T063 [US4] Add `deleteBudget(userId, id, expectedVersion)` to `api/src/repositories/reference-repository.ts`, `BudgetService.delete` to `api/src/services/budget-service.ts` (research R8; `data-model.md Budget.version`), and `DELETE /api/budgets/{id}` to `api/src/routers/budgets.ts`
-- [ ] T064 [US4] Add `deleteBudget(id, version)` to `app/actions/budgets.ts`
-- [ ] T065 [US4] Build `app/(app)/budgets/DeleteBudgetDialog.tsx` (client) on 001's `ConfirmDialog` (001 T094) with the confirmation of research R10 ("Delete {name}?", the explanation, "Delete budget", "Cancel"), opened from Delete in `app/(app)/budgets/BudgetDialog.tsx` when editing; on success the card disappears without a reload and the toast says "Budget deleted"; a 409 shows the reload message (S4.1, S4.3, FR-024)
-- [ ] T066 [US4] Build, run all tests, deploy, run the 03-S15 scenario of quickstart.md, and record the demo steps in `specs/003-budgets-and-limits/demo.md`
+- [X] T063 [US4] Add `deleteBudget(userId, id, expectedVersion)` to `api/src/repositories/reference-repository.ts`, `BudgetService.delete` to `api/src/services/budget-service.ts` (research R8; `data-model.md Budget.version`), and `DELETE /api/budgets/{id}` to `api/src/routers/budgets.ts`
+- [X] T064 [US4] Add `deleteBudget(id, version)` to `app/actions/budgets.ts`
+- [X] T065 [US4] Build `app/(app)/budgets/DeleteBudgetDialog.tsx` (client) on 001's `ConfirmDialog` (001 T094) with the confirmation of research R10 ("Delete {name}?", the explanation, "Delete budget", "Cancel"), opened from Delete in `app/(app)/budgets/BudgetDialog.tsx` when editing; on success the card disappears without a reload and the toast says "Budget deleted"; a 409 shows the reload message (S4.1, S4.3, FR-024)
+- [X] T066 [US4] Build, run all tests, deploy, run the 03-S15 scenario of quickstart.md, and record the demo steps in `specs/003-budgets-and-limits/demo.md`
 
 **Checkpoint**: All user stories work on the deployed app
 

@@ -35,6 +35,7 @@ export interface BudgetStore {
   getBudget(userId: string, id: string): Promise<Budget | undefined>;
   putBudget(userId: string, budget: Budget): Promise<void>;
   updateBudget(userId: string, budget: Budget, expectedVersion: number): Promise<void>;
+  deleteBudget(userId: string, id: string, expectedVersion: number): Promise<void>;
 }
 
 /** The PROFILE item (003 research R9). */
@@ -200,6 +201,16 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
   async updateBudget(userId: string, budget: Budget, expectedVersion: number): Promise<void> {
     try {
       await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.budget(budget.id), ...budget, nameKey: budgetNameKey(budget.name) }, { expression: 'attribute_exists(SK) AND #version = :expected', names: { '#version': 'version' }, values: { ':expected': expectedVersion } });
+    } catch (e) {
+      if (isConditionFailure(e)) throw new ConflictError();
+      throw e;
+    }
+  }
+
+  /** Deletes the BUDGET# item only, when its version is `expectedVersion`; otherwise ConflictError (R8). */
+  async deleteBudget(userId: string, id: string, expectedVersion: number): Promise<void> {
+    try {
+      await this.store.delete(this.table, { PK: Keys.user(userId), SK: Keys.budget(id) }, { expression: 'attribute_exists(SK) AND #version = :expected', names: { '#version': 'version' }, values: { ':expected': expectedVersion } });
     } catch (e) {
       if (isConditionFailure(e)) throw new ConflictError();
       throw e;

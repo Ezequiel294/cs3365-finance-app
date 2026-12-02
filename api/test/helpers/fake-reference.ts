@@ -47,6 +47,13 @@ export class FakeReference implements ReferenceStore {
     this.part(this.budgets, userId).set(budget.id, { ...structuredClone(budget), nameKey: budget.name.trim().toLocaleLowerCase('es') } as Budget);
   }
 
+  async deleteBudget(userId: string, id: string, expectedVersion: number) {
+    const current = this.part(this.budgets, userId).get(id);
+    if (!current || current.version !== expectedVersion) throw new ConflictError();
+    this.budgetWrites.push(`delete ${id}`);
+    this.part(this.budgets, userId).delete(id);
+  }
+
   seedBudgets(userId: string, ...budgets: Budget[]) {
     for (const b of budgets) this.part(this.budgets, userId).set(b.id, structuredClone(b));
   }

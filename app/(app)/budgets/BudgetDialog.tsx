@@ -11,6 +11,7 @@ import { ChipSelect } from "@/app/ui/ChipSelect";
 import { Dialog } from "@/app/ui/Dialog";
 import { fieldAria, FormField, inputClass } from "@/app/ui/FormField";
 import { useToast } from "@/app/ui/Toast";
+import { DeleteBudgetDialog } from "./DeleteBudgetDialog";
 
 const FILTER_HINT = "Leave both empty to count all spending. With tags, a purchase counts if it has any of them.";
 const CURRENCY_FIXED = "A budget's currency can't be changed. Create a new budget for the other currency.";
@@ -44,6 +45,7 @@ export function BudgetDialog({ budget, catalog, preselected }: { budget?: Budget
   const [period, setPeriod] = useState<BudgetPeriod>(budget?.period ?? "MONTHLY");
   const [startDate, setStartDate] = useState(budget?.startDate ?? "");
   const [endDate, setEndDate] = useState(budget?.endDate ?? "");
+  const [confirming, setConfirming] = useState(false);
 
   const close = () => router.push("/budgets");
 
@@ -70,6 +72,21 @@ export function BudgetDialog({ budget, catalog, preselected }: { budget?: Budget
     });
   }
 
+  if (confirming && budget) {
+    return (
+      <DeleteBudgetDialog
+        budget={budget}
+        open
+        onClose={() => setConfirming(false)}
+        onDeleted={() => {
+          toast("Budget deleted", "positive");
+          close();
+        }}
+        onError={(message) => setErrors({ _: message })}
+      />
+    );
+  }
+
   return (
     <Dialog
       open
@@ -77,6 +94,12 @@ export function BudgetDialog({ budget, catalog, preselected }: { budget?: Budget
       title={editing ? "Edit budget" : "New budget"}
       footer={
         <>
+          {editing ? (
+            <Button variant="destructive" onClick={() => setConfirming(true)} disabled={pending}>
+              Delete
+            </Button>
+          ) : null}
+          <span className="flex-1" />
           <Button variant="secondary" onClick={close} disabled={pending}>
             Cancel
           </Button>

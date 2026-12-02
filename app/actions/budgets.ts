@@ -38,3 +38,11 @@ export async function getBurndown(id: string): Promise<BurndownSeries> {
   const { client, token } = await api();
   return loaded(await client.get<BurndownSeries>(`/api/analytics/budgets/${encodeURIComponent(id)}?view=burndown`, token));
 }
+
+/** Deletes a budget (03-S15); nothing else changes. */
+export async function deleteBudget(id: string, version: number): Promise<ActionResult<null>> {
+  const { client, token } = await api();
+  const r = await client.delete<null>(`/api/budgets/${encodeURIComponent(id)}?version=${version}`, token);
+  if (r.ok) revalidatePath("/budgets");
+  return toResult<null>(r);
+}

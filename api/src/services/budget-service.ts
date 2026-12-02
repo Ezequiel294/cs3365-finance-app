@@ -94,6 +94,22 @@ export class BudgetService {
     return next;
   }
 
+  /**
+   * Deletes the budget (03-S15, research R8). A budget owns no other item, so no transaction,
+   * category, tag, slice, or other budget changes (FR-025).
+   */
+  async delete(userId: string, id: string, version: number): Promise<void> {
+    const current = await this.deps.budgets.getBudget(userId, id);
+    if (!current) throw new NotFoundError(MESSAGES.gone);
+    if (current.version !== version) throw new ConflictError(MESSAGES.changed);
+    try {
+      await this.deps.budgets.deleteBudget(userId, id, version);
+    } catch (e) {
+      if (e instanceof ConflictError) throw new ConflictError(MESSAGES.changed);
+      throw e;
+    }
+  }
+
   /** Refuses a name another budget has, ignoring case and surrounding spaces, naming it (Clarification 5). */
   private assertNameFree(existing: Budget[], name: string): void {
     const match = existing.find((b) => budgetNameKey(b.name) === budgetNameKey(name));

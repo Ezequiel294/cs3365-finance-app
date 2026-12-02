@@ -78,3 +78,16 @@ describe("PATCH /api/budgets/{id}", () => {
     expect(stale.body.message).toBe("This budget changed since you opened it. Reload and try again.");
   });
 });
+
+describe("DELETE /api/budgets/{id}?version=n (contracts/api.md 'Budgets')", () => {
+  it("204, then 404; 409 for a stale version; 400 without a version", async () => {
+    await call({ method: "POST", path: "/api/budgets", body });
+    const stale = await call({ method: "DELETE", path: "/api/budgets/01B1", query: { version: "2" } });
+    expect(stale.status).toBe(409);
+    expect(stale.body.message).toBe("This budget changed since you opened it. Reload and try again.");
+    expect((await call({ method: "DELETE", path: "/api/budgets/01B1" })).status).toBe(400);
+    const ok = await call({ method: "DELETE", path: "/api/budgets/01B1", query: { version: "1" } });
+    expect(ok.status).toBe(204);
+    expect((await call({ method: "DELETE", path: "/api/budgets/01B1", query: { version: "1" } })).status).toBe(404);
+  });
+});

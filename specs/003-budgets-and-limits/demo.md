@@ -168,3 +168,29 @@ November's purchases, and the app's answer was right), 9 of 9:
 Needs a person (Cognito sign-in): the period choices and the two date fields in the dialog,
 the period lines on the cards, and Settings → Preferences → "Week starts on" → Save with the
 toast "Settings saved".
+
+## Phase 6: US4 (03-S15) Delete a budget
+
+What it shows: a budget can be deleted after a confirmation, and nothing else changes.
+
+Tests (written first and confirmed failing: 4 tests in 2 files, `BudgetService.delete` and the
+route did not exist): `budget-service.test.ts` (only the `BUDGET#` item is deleted, with the
+version condition; tags, categories, and the other budget unchanged; a stale version is
+`ConflictError`; a missing or another user's budget is `NotFoundError`) and
+`budgets-router.test.ts` (`DELETE /api/budgets/{id}?version=n`: 409, 400 without a version,
+204, then 404). `npx vitest run`: 84 files, 560 tests, all pass. `npm run typecheck` clean.
+
+Deploy: `~/tmp/p003/deploy.sh us4`; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`.
+
+Verified on the deployed API (`~/tmp/p003/verify-us4.mjs`, user `synthetic-p3-003f`), 5 of 5:
+
+| Scenario | Request | Result |
+|---|---|---|
+| S4.3 | "Hobby" edited (version 2), then `DELETE …?version=1` | `409` "This budget changed since you opened it. Reload and try again."; the budget stays ✅ |
+| S4.1 | `DELETE …?version=2` | `204`; the next `GET /api/analytics/budgets` lists only "Everything" ✅ |
+| S4.2, SC-007 | The month's transactions, `GET /api/catalog`, and "Everything"'s progress before and after | Identical ✅ |
+| — | The same delete again | `404` ✅ |
+
+Needs a person (Cognito sign-in): Edit → Delete → "Delete Hobby?" with "Delete budget" and
+"Cancel", the card disappearing without a reload, and the toast "Budget deleted".

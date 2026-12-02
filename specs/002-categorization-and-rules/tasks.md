@@ -37,16 +37,16 @@ dialog stays where 001 built it, `app/(app)/QuickAddTransaction.tsx`.
 
 ## Phase 1: Setup (Shared Infrastructure)
 
-**Purpose**: Bring the design documents in line with the plan before any code, then add the
-one new dev dependency.
+**Purpose**: Bring the design documents in line with the plan before any code, and confirm
+the dev dependency the backfill script runs with.
 
-- [ ] T001 [P] Update `docs/diagrams/sequences/02-categorization-and-rules.md` per plan.md "Diagram updates required" (intro, 02-S02, 02-S02a, 02-S03, 02-S05, 02-S06 changes)
-- [ ] T002 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` per plan.md: restore `Normalizer` → `Categorizer` and the category and tag rollup deltas in 01-S02, 01-S03, 01-S05, 01-S08b, the rollup deltas in the 01-S04 merge and the 01-S10 delete, and `uncatPK` in each of those writes
+- [ ] T001 [P] Update `docs/diagrams/sequences/02-categorization-and-rules.md` per plan.md "Diagram updates required" (intro, 02-S02, 02-S02a, 02-S03, 02-S05, 02-S06 changes, including 02-S06 reading 001's `UNPARSED#` entries)
+- [ ] T002 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` per plan.md: restore `Normalizer` → `Categorizer` and the category and tag rollup deltas in 01-S02, 01-S03, 01-S05, 01-S08b, the rollup deltas in the 01-S04 merge and the 01-S10 delete, and `uncatPK` in each of those writes; 01-S10 opens `TransactionDialog` instead of `TransactionDetailDialog` (research R10)
 - [ ] T003 [P] Update `docs/diagrams/sequences/README.md`: `Aggregates` keys `MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `#TAG#<id>#<currency>`, the **uncategorized** GSI, `RULE#<merchantKey>` user only, convention 3 rollups per currency (research R1, R2)
-- [ ] T004 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (§1a, §2a, §2b, §2d, §3a, §3c, §4, §5a, §6), including the wording table of research R10
+- [ ] T004 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (§1a, §2a, §2b, §2d, §3a, §3c, §4, §5a, §5b, §6), including the wording table of research R10
 - [ ] T005 [P] Update `docs/diagrams/architecture.md`: `Aggregates` holds the category and tag rollups from 002, and the global catalog seed runs when its items change (research R1, R9)
 - [ ] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
-- [ ] T007 [P] Add `tsx` to the dev dependencies of `api/package.json` (plan.md Technical Context, for `api/scripts/backfill-uncategorized.ts`)
+- [ ] T007 [P] Confirm `tsx` is in the dev dependencies of `api/package.json` (001 added it for `api/scripts/generate-statement.ts`; plan.md Technical Context, for `api/scripts/backfill-uncategorized.ts`), adding it only if it is missing
 
 ---
 

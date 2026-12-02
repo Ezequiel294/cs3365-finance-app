@@ -70,7 +70,8 @@ actions.
    the current one can be chosen.
 4. **Given** a month with data, **When** the dashboard shows it, **Then** it shows, in this
    order: four headline figures (Spent, Money in, Left over, To review), "Where the money
-   went" beside "Budgets", then "Last 6 months".
+   went" beside "Budgets", then "Last 6 months". *(The page's sections and wording follow
+   `docs/requirements-changes.md`, "Presentation".)*
 5. **Given** a month in which ₡250,000 came in and ₡180,000 was spent, **When** the dashboard
    shows it, **Then** Spent reads ₡180,000, Money in ₡250,000, and Left over +₡70,000; **and
    given** more was spent than came in, **Then** Left over is shown with a minus sign, not
@@ -420,6 +421,10 @@ range "Aug 2026 – Oct 2026", and the month table.
   per-month, per-currency totals, the review count, and budget progress exist.
 - 04-S01a is a supporting story taken from the 04 sequence diagrams: it fixes how 04-S01,
   04-S03, 04-S06, and 03-S11 share one page, as 01-S02a and 02-S02a did for their features.
+  The sections that answer no 1-pager criterion on their own (the To review figure, the
+  Budgets section, "Last 6 months", the footnotes, and the empty, loading, and error states)
+  trace to the "Presentation" row of `docs/requirements-changes.md`, which specifies every
+  page's sections, headline figures, states, and wording.
 - The design's 04 sequence diagrams and its dashboard wording say "All amounts in USD",
   which contradicts the per-currency rule of `docs/requirements-changes.md` and the
   constitution. The pages show one currency at a time (FR-028 to FR-028b), recorded in

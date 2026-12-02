@@ -43,6 +43,16 @@ This feature builds on features 001 and 002: the spending it counts is the trans
 records, filed under the categories and tags of 002, and the Settings page of 002 gains the
 week-start setting.
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: Can a budget's currency be changed after it is created? → A: No. The currency is fixed once the budget is created; to switch, delete the budget and create a new one.
+- Q: Where should a custom-range budget appear on the Budgets page once its range has ended? → A: It stays listed with its final figures, after every running budget, and the header's on-track and over counts leave it out.
+- Q: How close to an even pace does spending have to be for a budget to read "On pace" instead of ahead or under? → A: Within 5% of the limit either side of the even-pace amount (for a $300 budget, within $15).
+- Q: Should there be a maximum number of budgets one user can have? → A: Up to 20 budgets per user; creating a 21st is refused with a message saying the limit is 20.
+- Q: Can two of a user's budgets have the same name? → A: No. A name that matches another of the user's budgets, ignoring case and surrounding spaces, is refused with a message naming the existing budget.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 03-S02 Set a separate limit for each spending area (Priority: P1)
@@ -95,8 +105,9 @@ on tag Hobby, and see each on the Budgets page with only its own spending counte
    form stays open with what was typed, and the field in error is marked.
 10. **Given** an existing budget, **When** the user edits its name, limit, categories, or
     tags, **Then** the change is saved and its progress is recounted from the transactions
-    already recorded; **and given** the budget was changed elsewhere since they opened it,
-    **Then** the save is refused and they are told to reload and try again.
+    already recorded, while its currency stays as it was created; **and given** the budget
+    was changed elsewhere since they opened it, **Then** the save is refused and they are
+    told to reload and try again.
 11. **Given** a user with no budgets, **When** they open Budgets, **Then** they see "No
     budgets yet", an example of what a budget is, and a "New budget" button.
 12. **Given** any budget at any level of spending, **When** a transaction is recorded,
@@ -109,6 +120,13 @@ on tag Hobby, and see each on the Budgets page with only its own spending counte
 14. **Given** the budget form, **When** it opens for a user whose accounts are all in one
     currency, **Then** that currency is already chosen; otherwise the user chooses colones
     or dollars before saving.
+15. **Given** a budget named "Groceries", **When** the user creates or renames another
+    budget to "groceries" or " Groceries ", **Then** it is refused with the message "You
+    already have a budget called Groceries." under the name, and what they typed stays in
+    the field.
+16. **Given** a user with 20 budgets, **When** they try to create another, **Then** it is
+    refused with a message that the limit is 20 budgets and that deleting one makes room,
+    and nothing is created.
 
 ---
 
@@ -139,7 +157,9 @@ with the bar marked as over the limit.
    "$286 of $300 · 95% · $14 left").
 4. **Given** a budget, **When** it is shown, **Then** its card states the period and how many
    days are left in it, and marks where spending would be on an even pace through the
-   period, saying whether spending is on pace, ahead of it, or under it.
+   period, saying whether spending is on pace, ahead of it, or under it; **and given** a $300
+   monthly budget on day 15 of a 30-day month (even pace $150), **Then** $160 spent reads "On
+   pace" and $170 spent reads "$20 ahead of an even pace".
 5. **Given** a budget, **When** the user opens its details, **Then** they see its spending
    day by day through the current period, accumulated, against an even-pace line and the
    limit, so the percentage can be traced to the days the money went.
@@ -191,7 +211,9 @@ own period; then change "Groceries" to monthly and see it recounted.
    range and the days left; **and when** the user enters an end date before the start date,
    **Then** the save is refused and the dates are marked.
 8. **Given** a custom range that has ended or not yet started, **When** it is shown, **Then**
-   it states that it ended (with its final figures) or when it starts (with nothing spent).
+   it states that it ended (with its final figures) or when it starts (with nothing spent);
+   an ended range is listed after every running budget, even when it went over its limit,
+   and is left out of the header's on-track and over counts.
 
 ---
 
@@ -246,8 +268,11 @@ while every transaction, category, tag, and other budget stays as it was.
 
 - **FR-001**: Users MUST be able to create a budget with a name (1 to 40 characters after
   trimming), a currency (CRC or USD), a positive limit in whole minor units of that currency,
-  a period, and zero or more categories and
-  zero or more tags from their own catalog.
+  a period, and zero or more categories and zero or more tags from their own catalog. A user
+  MUST NOT give two budgets the same name, ignoring case and surrounding spaces; a matching
+  name MUST be refused with a message naming the existing budget. A user MUST have at most
+  20 budgets, ended custom ranges included; creating a 21st MUST be refused with a message
+  that the limit is 20 and that deleting a budget makes room.
 - **FR-002**: A transaction MUST count in a budget when it counts as spending, it is in the
   budget's currency, its date falls
   in the budget's current period, its category is one of the budget's categories (or the
@@ -262,12 +287,14 @@ while every transaction, category, tag, and other budget stays as it was.
 - **FR-005**: A new or edited budget MUST be counted at once from the transactions already
   recorded in its current period.
 - **FR-006**: Users MUST be able to edit a budget's name, limit, period, categories, and tags.
-  An edit of a budget changed since the user opened it MUST be refused.
+  Its currency MUST NOT change once it is created; a budget in the other currency is a new
+  budget. An edit of a budget changed since the user opened it MUST be refused.
 - **FR-007**: The system MUST refuse a budget whose categories or tags do not exist or belong
   to another user.
 - **FR-008**: The Budgets page MUST show every budget with its progress in one view, budgets
   over their limit first, with a header counting budgets on track and over, and MUST be
-  reachable in one step from every page.
+  reachable in one step from every page. Custom ranges that have ended MUST come after every
+  running budget and MUST NOT be counted in the header.
 - **FR-009**: Categories and tags that no budget targets MUST keep their monthly totals per
   currency, as feature 002 keeps them, with no limit compared against them.
 - **FR-010**: A budget MUST have one currency. Only spending in that currency MUST count in
@@ -285,7 +312,10 @@ while every transaction, category, tag, and other budget stays as it was.
   spent amount negative, the spent amount and the percentage MUST be shown as they are,
   below zero.
 - **FR-015**: Each budget MUST state its period and the days left in it, and where spending
-  would be on an even pace through the period (on pace, ahead of it, or under it).
+  would be today on an even pace through the period (the limit times the days elapsed,
+  today included, over the days in the period). It MUST read "On pace" when spending is
+  within 5% of the limit either side of that amount, and otherwise say by how much it is
+  ahead of or under it.
 - **FR-016**: Users MUST be able to open a budget's details and see its accumulated spending
   for each day of the current period so far, against an even-pace line and its limit.
 
@@ -302,8 +332,9 @@ while every transaction, category, tag, and other budget stays as it was.
   Monday, applies to every weekly budget, and changing it MUST recount every weekly budget.
 - **FR-021**: Changing a budget's period MUST recount it for the new period from the
   transactions already recorded.
-- **FR-022**: A custom range that has ended MUST show its final figures and say it ended; one
-  not yet started MUST say when it starts.
+- **FR-022**: A custom range that has ended MUST stay on the Budgets page until deleted,
+  showing its final figures and saying it ended; one not yet started MUST say when it
+  starts.
 - **FR-023**: A transaction's period MUST be decided by its Costa Rica local date.
 
 **Deleting (03-S15)**

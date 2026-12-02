@@ -165,3 +165,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/personas.md` — the people the stories name
 - `specs/001-accounts-and-transaction-ingestion/spec.md` — the transactions and types that decide what counts as spending
 - `specs/002-categorization-and-rules/spec.md` — the categories, tags, totals, and Settings page budgets build on, so the new spec does not restate or contradict them
+
+#### clarify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution

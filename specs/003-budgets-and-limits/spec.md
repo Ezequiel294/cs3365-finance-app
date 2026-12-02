@@ -221,8 +221,9 @@ while every transaction, category, tag, and other budget stays as it was.
 
 - A transaction matches several budgets: it counts in each of them in full.
 - A transaction has two of a budget's tags: it counts in that budget once.
-- Refunds in a period exceed its purchases: the spent amount is shown below zero, the
-  percentage reads 0%, and the amount left is more than the limit.
+- Refunds in a period exceed its purchases (a refund for something bought in an earlier
+  period): the spent amount and the percentage are shown below zero, and the amount left is
+  more than the limit.
 - A transaction's date decides its period, using the Costa Rica local date, so a purchase at
   23:30 on the last day of a month counts in that month.
 - A transaction is deleted, refiled, or changed to a type that does not count: it leaves
@@ -281,8 +282,9 @@ while every transaction, category, tag, and other budget stays as it was.
   nearest whole number, with no upper bound, next to the amount spent and the limit.
 - **FR-013**: A budget over its limit MUST show the amount over, and its percentage above
   100%; being over MUST NOT be shown only by a filled bar or a colour.
-- **FR-014**: A budget under its limit MUST show the amount left. Spending below zero MUST
-  show 0%.
+- **FR-014**: A budget under its limit MUST show the amount left. When refunds make the
+  spent amount negative, the spent amount and the percentage MUST be shown as they are,
+  below zero.
 - **FR-015**: Each budget MUST state its period and the days left in it, and where spending
   would be on an even pace through the period (on pace, ahead of it, or under it).
 - **FR-016**: Users MUST be able to open a budget's details and see its accumulated spending

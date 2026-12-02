@@ -271,7 +271,8 @@ range "Aug 2026 – Oct 2026", and the month table.
 - A transaction's month is decided by its Costa Rica local date, so a purchase at 23:30 on
   the last day of a month counts in that month (as in 003).
 - A category's refunds in a month exceed its purchases: its row shows its amount below zero
-  after the ranked categories, with no bar, and it is never the headline.
+  after the ranked categories, with no bar, and it is never the headline. A tag whose
+  refunds exceed its purchases is shown the same way in the tag view.
 - Every category in the month is "Other" or "Uncategorized": no headline names a category;
   the headline reads "No category stands out in {month}: everything is in Other or not
   filed yet.", followed by the line on how much is not filed yet, and both rows are shown.

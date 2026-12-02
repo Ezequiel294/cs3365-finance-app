@@ -49,13 +49,14 @@ quickstart. Then:
 | 02-S02a | Add tag `University`; then add `university`; add category `Groceries` | First: listed, toast; second: "You already have a tag called University."; third: "You already have a category called Groceries." |
 | 02-S06 | Look at the nav, open Review | Review badge counts the waiting transactions; "To categorize ({n})" opens first. The 58 transfers of the BAC sample are not listed |
 | 02-S06 | Choose Groceries in one row | Row leaves, the tab count and badge drop by one, toast "Filed under Groceries." with "Always file {merchant} this way" |
+| 02-S06 | With at least 20 waiting transactions (import a statement, or add them by hand with different merchants), time filing 20 of them from the list by picking each row's category, without saving rules | Under 2 minutes (SC-002); record the time in `demo.md` |
 | 02-S02 | Transactions → open a purchase → category Eating out, tags University and the new tag `Hobby` → Save → "Only this one"; then remove `Hobby` | Row shows Eating out and University badges; the dialog says "Filed by you" |
-| 02-S02 | Read the totals: `<aws-env> aws dynamodb get-item` on `MONTH#<month>#CAT#eating-out#<currency>` and `MONTH#<month>#TAG#<University id>#<currency>` in the Aggregates table | Each `expenseMinor` equals the sum of that month's counted transactions filed there |
+| 02-S02 | Read the totals: `<aws-env> aws dynamodb get-item` on the Aggregates table with `PK = USER#<sub>` and `SK = MONTH#<month>#CAT#eating-out#<currency>`, then `SK = MONTH#<month>#TAG#<University id>#<currency>`. `<sub>` is the user's id in the Cognito console's user list; the tag id is in the `GET /api/catalog` response or the `TAG#` item in `Reference` | Each `expenseMinor` equals the sum of that month's counted transactions filed there |
 | 02-S05 | Open a second purchase from a merchant with other waiting transactions → set a category → "Always" | Toast "Rule saved. Filed {n} more from {merchant}."; those rows leave Review |
 | 02-S03 | "Add transaction" with that merchant's text and category "Choose automatically" | Saved with the rule's category, not in Review; its dialog says "Filed by your rule for {merchant}" |
 | 02-S03 | "Add transaction" with an unknown merchant | Saved as "Needs a category" and listed in Review |
 | 02-S05 | Open the BAC row `DTR:inversiones_hapi_VT` → type "Between my own accounts" → "Always" | The row gets the "Not counted" badge and leaves the spent total; a later statement row from that merchant arrives as a transfer (unit test; or import a statement containing it) |
-| 02-S03 | Change the category of a rule-filed transaction by hand, then import an overlapping statement that merges into it | The category stays as set by hand |
+| 02-S03 | Take a purchase that arrived by alert email and change its category by hand; then import the statement that contains the same purchase (same account, amount, and date, so it merges automatically) | One transaction remains, with the category set by hand |
 
 Check `/settings`, `/transactions`, and `/review` at 360 px wide: nothing scrolls sideways,
 and loading, empty, and error states appear.

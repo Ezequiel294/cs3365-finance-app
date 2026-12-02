@@ -271,8 +271,11 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   is an acceptance test over a recorded set: 30 merchants with varying case, padding, and
   store numbers, one correction each answered "Always", then 3 new transactions per merchant,
   asserting at least 80% (in practice 100%) get the expected category. SC-005 and SC-006 are
-  asserted inside the service tests after every filing, deletion, merge, and import. AWS
-  calls are mocked with `aws-sdk-client-mock`.
+  asserted inside the service tests after every filing, deletion, merge, and import. User
+  isolation (Story 1 scenario 6, Story 2 scenario 7, FR-025): router and service tests that
+  a second user's categories, tags, and rules are never listed, accepted on a transaction,
+  or applied to it. SC-002 is timed on the deployed app (quickstart). AWS calls are mocked
+  with `aws-sdk-client-mock`.
 - **Rationale**: Constitution IV; Clarification 3 (SC-003 is scripted, the product stores no
   accuracy figure).
 - **Alternatives considered**: Measuring accuracy in the product (rejected by

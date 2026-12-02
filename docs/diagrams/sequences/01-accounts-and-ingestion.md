@@ -11,8 +11,11 @@ Amounts are saved in the currency they happened in and are never converted when 
 received or spent (feature 001, research R1), so none of these diagrams calls `FxService`.
 Feature 002 adds categorization to the save path: `Normalizer` → `Categorizer` with the
 user's own rules (see [02-S03](02-categorization-and-rules.md#02-s03--categorize-automatically)),
-and the category and tag rollup deltas, per currency, in the same write. Budgets and the
-daily and monthly totals join it with features 03 and 04.
+and the category and tag rollup deltas, per currency, in the same write. Feature 03 adds
+the transaction's spending slice (`SLICE#<localDate>#<currency>#<categoryId or ->#<tagsetKey>`,
+`spentMinor` and `count`) to that same write: an expense adds, a refund subtracts, and
+income and excluded transactions write none. No budget is loaded or read when a
+transaction is saved. The daily and monthly totals join it with feature 04.
 
 Two banks are supported, **BAC Credomatic** and **Banco Nacional**. The exact layout of their
 statement files and alert emails, the rules that read them, and the result expected from
@@ -129,7 +132,7 @@ sequenceDiagram
                 P->>DM: Match in memory (exact, near, or none),<br/>each existing transaction to at most one row
                 Note right of P: New rows that add to a rollup are grouped by the rollup<br/>items they touch and saved several per write with saveBatch<br/>of at most 100 items. No two writes in flight share a<br/>rollup item. A batch refused by a row claim is saved<br/>again row by row. See 002 research R8
                 P->>TS: save or merge(row, extra item ROWFP#hash)
-                Note right of TS: One TransactWriteItems: TXN (uncatPK and uncatSK<br/>while it waits for a category), the category and tag<br/>rollup deltas in Aggregates, and the row claim
+                Note right of TS: One TransactWriteItems: TXN (uncatPK and uncatSK<br/>while it waits for a category), the category and tag<br/>rollup deltas and the SLICE# ADD in Aggregates (no budgets read),<br/>and the row claim
                 alt Row claim already exists
                     TS-->>P: AlreadyClaimedError, counted as already imported
                 else Saved, or merged with an email
@@ -201,7 +204,7 @@ sequenceDiagram
     Note right of DM: A manual entry is never merged automatically,<br/>a near match is only flagged (01-S04)
     DM-->>TS: near or none
     TS->>Tx: TransactWriteItems
-    Note right of Tx: Put TXN (purchase, sources manual, version 1, uncatPK<br/>and uncatSK when it has no category), ADD 1 to ACCOUNT#<br/>transactionCount in Reference, ADD the category and tag<br/>rollup deltas in Aggregates
+    Note right of Tx: Put TXN (purchase, sources manual, version 1, uncatPK<br/>and uncatSK when it has no category), ADD 1 to ACCOUNT#<br/>transactionCount in Reference, ADD the category and tag<br/>rollup deltas and the SLICE# ADD in Aggregates (no budgets read)
     alt The service cannot be reached or the write fails
         TS-->>UI: Error, nothing saved
         UI-->>U: The dialog stays open with its values and says she can try again
@@ -251,7 +254,7 @@ sequenceDiagram
         TS->>Tx: Get both
         TS->>TS: Union of sources, the richer value of each field,<br/>values set by hand kept (research R3). Category, tags, and type:<br/>the side that set them by hand, else the side with a category (002, R7)
         TS->>Tx: TransactWriteItems
-        Note right of Tx: Update A (version check, uncatPK and uncatSK set or removed),<br/>delete B (version check), subtract 1 from B's ACCOUNT#<br/>transactionCount, subtract both sides' category and tag<br/>rollups and add the merged one (netted per key)
+        Note right of Tx: Update A (version check, uncatPK and uncatSK set or removed),<br/>delete B (version check), subtract 1 from B's ACCOUNT#<br/>transactionCount, subtract both sides' category and tag<br/>rollups and SLICE# items and add the merged ones (netted per key,<br/>no budgets read)
         TS-->>UI: 200 merged
     else Not duplicates
         U->>UI: "Different purchases, keep both"
@@ -297,7 +300,7 @@ sequenceDiagram
     TS->>Cat: categorize(ruleSet, merchantKey), unless a category was chosen (as in 01-S03)
     Cat-->>TS: The rule's category and tags, or no category
     TS->>Tx: TransactWriteItems
-    Note right of Tx: Put TXN (kind income, the currency as entered,<br/>the date as entered, uncatPK and uncatSK when it has<br/>no category), ADD 1 to ACCOUNT# transactionCount,<br/>ADD incomeMinor to the category and tag rollups
+    Note right of Tx: Put TXN (kind income, the currency as entered,<br/>the date as entered, uncatPK and uncatSK when it has<br/>no category), ADD 1 to ACCOUNT# transactionCount,<br/>ADD incomeMinor to the category and tag rollups<br/>(income writes no SLICE# item)
     Tx-->>TS: OK
     TS-->>UI: 201 transaction (in its own currency)
     UI-->>U: Toast "Transaction saved", the row is listed as money in
@@ -415,7 +418,7 @@ sequenceDiagram
                         else No match
                             P->>TS: save(transaction)
                         end
-                        Note right of TS: Same write as 01-S02: TXN with uncatPK and uncatSK<br/>while it waits, and the category and tag rollup deltas
+                        Note right of TS: Same write as 01-S02: TXN with uncatPK and uncatSK<br/>while it waits, and the category and tag rollup deltas<br/>plus the SLICE# ADD (no budgets read)
                         P->>Ing: Update MSG# (imported, transactionId)
                         P-->>GS: 200 imported
                     end
@@ -550,7 +553,7 @@ sequenceDiagram
     TS->>RP: plan(transaction, nothing)
     RP-->>TS: Negative category and tag deltas
     TS->>Tx: TransactWriteItems
-    Note right of Tx: Delete TXN (version check, its uncatPK goes with it),<br/>clear possibleDuplicateOf and the review keys on the partner,<br/>subtract 1 from ACCOUNT# transactionCount in Reference,<br/>ADD the negative rollup deltas in Aggregates
+    Note right of Tx: Delete TXN (version check, its uncatPK goes with it),<br/>clear possibleDuplicateOf and the review keys on the partner,<br/>subtract 1 from ACCOUNT# transactionCount in Reference,<br/>ADD the negative rollup deltas and subtract the<br/>SLICE# item in Aggregates (no budgets read)
     alt Version changed since it was opened
         TS-->>UI: 409 "This transaction changed since you opened it. Reload and try again."
         UI-->>U: Toast with the message, nothing deleted

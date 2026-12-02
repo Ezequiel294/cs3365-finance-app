@@ -38,12 +38,12 @@ Structure).
 
 **Purpose**: Bring the design documents in line with the plan before any code.
 
-- [ ] T001 [P] Update `docs/diagrams/sequences/03-budgets-and-limits.md` per plan.md "Diagram updates required" (intro, 03-S02, 03-S10 with its settings flow, 03-S11, and a new 03-S15 diagram)
-- [ ] T002 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` and `docs/diagrams/sequences/02-categorization-and-rules.md` per plan.md: the `SLICE#` `ADD` in the same write as every transaction write that 002 gave rollup deltas (01-S02, 01-S03, 01-S05, 01-S08b, the 01-S04 merge, the 01-S10 delete, the 02-S02 edit, the 02-S05 filing)
-- [ ] T003 [P] Update `docs/diagrams/sequences/README.md`: the `SLICE#` key, no `BUDGET#…#P#` or `#D#` keys, `PROFILE` with the week start only, `BUDGET#` with `currency`, totals and budgets kept per currency instead of "Totals are kept in **USD**", and a 03-S15 row in the index (research R1, R3, R9)
-- [ ] T004 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (§1a, §2a, §2b, §2c, §2d, §3a, §3c, §4, §6, §7), including the wording table of research R10
-- [ ] T005 [P] Update `docs/diagrams/context.md` "Rollup engine" per plan.md (the spending slices budgets sum, instead of totals per budget)
-- [ ] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
+- [X] T001 [P] Update `docs/diagrams/sequences/03-budgets-and-limits.md` per plan.md "Diagram updates required" (intro, 03-S02, 03-S10 with its settings flow, 03-S11, and a new 03-S15 diagram)
+- [X] T002 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` and `docs/diagrams/sequences/02-categorization-and-rules.md` per plan.md: the `SLICE#` `ADD` in the same write as every transaction write that 002 gave rollup deltas (01-S02, 01-S03, 01-S05, 01-S08b, the 01-S04 merge, the 01-S10 delete, the 02-S02 edit, the 02-S05 filing)
+- [X] T003 [P] Update `docs/diagrams/sequences/README.md`: the `SLICE#` key, no `BUDGET#…#P#` or `#D#` keys, `PROFILE` with the week start only, `BUDGET#` with `currency`, totals and budgets kept per currency instead of "Totals are kept in **USD**", and a 03-S15 row in the index (research R1, R3, R9)
+- [X] T004 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (§1a, §2a, §2b, §2c, §2d, §3a, §3c, §4, §6, §7), including the wording table of research R10
+- [X] T005 [P] Update `docs/diagrams/context.md` "Rollup engine" per plan.md (the spending slices budgets sum, instead of totals per budget)
+- [X] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
 
 ---
 

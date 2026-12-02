@@ -167,6 +167,8 @@ own period; then change "Groceries" to monthly and see it recounted.
 4. **Given** weeks start on Monday, **When** purchases are recorded on Monday 30 November
    2026 and Wednesday 2 December 2026, **Then** both count in the same week of a weekly
    budget (30 November to 6 December), even though the week crosses the month boundary.
+   *(Replaces "counts its periods from its own start date", per
+   `docs/requirements-changes.md`.)*
 5. **Given** the Settings page, **When** the user sets "Week starts on" to Sunday and saves,
    **Then** every weekly budget is recounted for weeks running Sunday to Saturday, and a
    confirmation says the settings were saved; monthly, quarterly, yearly, and custom
@@ -348,10 +350,10 @@ while every transaction, category, tag, and other budget stays as it was.
 - Feature 002 is done: the built-in categories, the user's own categories and tags, the
   Settings page, and per-month, per-currency totals for each category and tag exist.
 - Weeks start on the user's chosen day rather than on each budget's own start date, as the
-  design places "Week starts on" in Settings (`docs/requirements-changes.md`, "Categories,
-  tags, and settings"). This departs from 03-S10's third criterion ("counts its periods from
-  its own start date"); what that criterion protects, weeks not cut at month boundaries, is
-  kept (FR-019). It needs a row in `docs/requirements-changes.md`.
+  design places "Week starts on" in Settings. This departs from 03-S10's third criterion
+  ("counts its periods from its own start date") and is recorded in
+  `docs/requirements-changes.md` ("Weekly periods"); what that criterion protects, weeks not
+  cut at month boundaries, is kept (FR-019).
 - The design shows a budget's limit in USD ("Limit (USD)" in the class diagram, and a
   budget dialog of "$300"), which contradicts the per-currency rule in
   `docs/requirements-changes.md` and the constitution. FR-010 follows the per-currency rule;

@@ -78,9 +78,10 @@ actions.
 6. **Given** transactions wait in the review inbox, **When** the dashboard is shown, **Then**
    To review shows the same count as the navigation and opens Review in one step; **and
    given** none wait, **Then** it reads "0" with the caption "All caught up".
-7. **Given** a phone 360 px wide, **When** the dashboard opens, **Then** the four headline
-   figures and the headline sentence of "Where the money went" are readable without
-   scrolling sideways and without operating any control, and no figure is cut off.
+7. **Given** a phone screen 360 px wide and 640 px tall, **When** the dashboard opens,
+   **Then** the four headline figures and the headline sentence of "Where the money went"
+   are on the first screen, readable without scrolling in either direction and without
+   operating any control, and no figure is cut off.
 8. **Given** a user with no spending and no income in any month, **When** they open the
    dashboard, **Then** the whole page shows "Nothing to show yet" · "Import a statement,
    connect Gmail, or add a transaction to see where your money goes." with the buttons
@@ -291,8 +292,9 @@ range "Aug 2026 – Oct 2026", and the month table.
   purchases, SINPE payments sent, and bank transfers sent, less refunds. Money in MUST be the
   month's money-in transactions that count as income. Transfers between the user's own
   accounts and card payments MUST count as neither, and the page MUST say so.
-- **FR-006**: The headline figures and the headline sentence MUST be readable on opening the
-  page, without operating any control, at 360 px wide.
+- **FR-006**: The headline figures and the headline sentence MUST be on the first screen when
+  the page opens on a 360 × 640 px phone screen, readable without scrolling or operating any
+  control.
 - **FR-007**: A user with no spending and no income in any month MUST see one "Nothing to
   show yet" state with the actions to import a statement and connect Gmail, instead of empty
   sections.
@@ -387,8 +389,9 @@ range "Aug 2026 – Oct 2026", and the month table.
 
 - **SC-001**: The dashboard and "Money in and out" each show their figures within 1.5 seconds
   for a user with 5,000 transactions, on a current mid-range phone.
-- **SC-002**: A user opening the dashboard reads the month's spending, money in, and the
-  category that took the largest share with zero interactions.
+- **SC-002**: A user opening the dashboard on a 360 × 640 px screen reads the month's
+  spending, money in, and the category that took the largest share with zero interactions
+  and no scrolling.
 - **SC-003**: Every figure on both pages equals the sum of the transactions it counts, after
   every recording, filing, refiling, type change, merge, and deletion in the tests (0
   differences).

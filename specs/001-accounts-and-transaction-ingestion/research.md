@@ -165,11 +165,14 @@ and the design disagree. Format: decision, rationale, alternatives considered.
   paginated query, matches duplicates in memory (each existing transaction to at most one
   row, R3), then writes rows with a concurrency of 16
   `TransactWriteItems`. No two row writes touch the same item: the account counter is
-  updated once at the end (R6). `ImportWorkerFn`: 1,024 MB memory, 60 s timeout. The browser polls
+  updated once at the end (R6). `ImportWorkerFn`: 1,769 MB memory (one full vCPU; Lambda
+  gives CPU in proportion to memory), 60 s timeout. The browser polls
   `GET /api/imports/{id}` every 2 s.
 - **Rationale**: One write per row is required so a bad row cannot stop the file and a
   re-run is safe (`requirements-changes.md`, Import durability). Sequential writes at
-  ~20 ms each would take ~100 s for 5,000 rows.
+  ~20 ms each would take ~100 s for 5,000 rows. At 1,024 MB a 5,000-row import took
+  10.6 s of worker time (`demo.md`, T142), over SC-004; the worker's time goes to building
+  and signing 5,000 requests, which is CPU-bound, so it gets one full vCPU.
 - **Alternatives considered**: Batch writes of 25 items (rejected: `BatchWriteItem` has no
   conditions, so the row claim and the transaction could not be atomic).
 

@@ -49,3 +49,12 @@ export class ConflictError extends AppError {
     super(message, extra);
   }
 }
+
+export class GoneError extends AppError {
+  readonly code = 'GONE';
+  readonly status = 410;
+
+  constructor(message = 'This is no longer available.') {
+    super(message);
+  }
+}

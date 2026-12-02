@@ -158,10 +158,25 @@ export class IngestPipeline {
   }
 
   /** Reads one alert email into a transaction (01-S08, contracts/gmail-ingest.md order). */
-  async processEmail(userId: string, messageId: string, rawRef: string, meta: EmailMeta): Promise<IngestResult> {
+  /** Re-runs a stored email for a retry, skipping the claim (01-S08c). */
+  async reprocessFromStore(userId: string, messageId: string): Promise<IngestResult> {
+    const rawRef = `raw/${userId}/${messageId}.eml`;
+    const mime = await this.deps.raw.getObject(rawRef);
+    const mail = await simpleParser(Buffer.from(mime));
+    const meta: EmailMeta = {
+      sender: mail.from?.value?.[0]?.address ?? "",
+      subject: mail.subject ?? "",
+      receivedAt: (mail.date ?? this.deps.clock.now()).toISOString(),
+    };
+    return this.processEmail(userId, messageId, rawRef, meta, { skipClaim: true });
+  }
+
+  async processEmail(userId: string, messageId: string, rawRef: string, meta: EmailMeta, options: { skipClaim?: boolean } = {}): Promise<IngestResult> {
     const d = this.deps;
-    const claimed = (await d.ingestion.claimMessage?.(userId, messageId)) ?? true;
-    if (!claimed) return { status: "duplicate" };
+    if (!options.skipClaim) {
+      const claimed = (await d.ingestion.claimMessage?.(userId, messageId)) ?? true;
+      if (!claimed) return { status: "duplicate" };
+    }
 
     const finish = async (status: IngestResult["status"], reason?: string, transactionId?: string): Promise<IngestResult> => {
       await d.ingestion.updateMessage?.(userId, { messageId, status, reason, transactionId, receivedAt: meta.receivedAt });

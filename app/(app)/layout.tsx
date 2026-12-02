@@ -2,18 +2,8 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { signOut } from "@/app/actions/auth";
 import { ToastProvider } from "@/app/ui/Toast";
-import { PrimaryNav, type NavItem } from "./PrimaryNav";
 import { QuickAddSlot } from "./QuickAddSlot";
-
-// Pages built in feature 001 only (research R2); each story adds its own item.
-const PRIMARY: NavItem[] = [
-  { label: "Transactions", href: "/transactions" },
-];
-const MORE: NavItem[] = [
-  { label: "Accounts", href: "/accounts" },
-  { label: "Import a statement", href: "/import" },
-  { label: "Connections", href: "/connections" },
-];
+import { ReviewNavSlot } from "./ReviewNavSlot";
 
 /** AppShell: one layout for every signed-in route (class diagram 2b). */
 export default function AppLayout({ children }: LayoutProps<"/">) {
@@ -28,7 +18,9 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
             <Suspense fallback={null}>
               <QuickAddSlot />
             </Suspense>
-            <PrimaryNav primary={PRIMARY} more={MORE} signOutAction={signOut} />
+            <Suspense fallback={null}>
+              <ReviewNavSlot signOutAction={signOut} />
+            </Suspense>
           </div>
         </div>
       </header>

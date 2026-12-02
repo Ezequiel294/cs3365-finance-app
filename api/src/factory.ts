@@ -11,6 +11,7 @@ import { ConnectionService } from './services/connection-service';
 import { DkimVerifier } from './ingest/dkim-verifier';
 import { TemplateRegistry } from './ingest/template-registry';
 import { GMAIL_SCRIPT } from './gmail-script/code';
+import { ReviewService } from './services/review-service';
 import { AccountService } from './services/account-service';
 import { TransactionService } from './services/transaction-service';
 import { TransactionQueryService } from './services/transaction-query-service';
@@ -84,6 +85,13 @@ export class ServiceFactory {
       clock: this.clock,
       dkim: new DkimVerifier(),
       senders: () => TemplateRegistry.senderAllowlist(),
+    }));
+  }
+
+  reviewService(): ReviewService {
+    return this.once('reviewService', () => new ReviewService({
+      ingestion: this.ingestionRepository(),
+      pipeline: this.ingestPipeline(),
     }));
   }
 

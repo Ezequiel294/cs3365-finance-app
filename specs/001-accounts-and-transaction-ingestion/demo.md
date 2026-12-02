@@ -301,3 +301,35 @@ Still needs a person (SC-006): a real alert with a valid bank DKIM signature rec
 (their signatures were invalidated by redaction, so they cannot be checked end to end over
 the wire). Scenario 9 (an unreadable alert listed under "Emails not understood") is shown in
 US7, where the review inbox exists.
+
+## Phase 9: US7 — 01-S08c Retry an email that was not understood
+
+What it shows: unread alerts listed under "Emails not understood" with their reason, and a
+retry once the cause is fixed.
+
+Tests (write-first then passing): `review-service.retry.test.ts` (reprocess and remove the
+entry on success; keep it with the new reason on failure; `409` when not unparsed; `404`
+unknown; `410` and remove when older than 30 days; `listUnparsed` hides entries past 30 days)
+and `review-router.test.ts` (`GET /api/review`, `POST …/retry` with 200/404/409/410).
+`npm test` runs 200 tests; typecheck and build clean.
+
+Deploy: all three stacks ✅. `GoneError` (410) was added; the review router mounted; the
+pipeline gained `reprocessFromStore` (processEmail without the claim), and Review joined the
+primary nav with a count badge.
+
+Verified on the deployed API (synthetic user): `GET /api/review` returns
+`{duplicates: [], unparsed: [], count: 0}`; `POST /api/review/messages/{unknown}/retry`
+returns `404`.
+
+Demo steps for a person:
+
+1. With a connected mailbox, remove the card from its account before an alert arrives, then
+   deliver the alert: Review → "Emails not understood" shows "Card ending {last4} isn't
+   linked to an account…".
+2. Add the card back to the account, "Try again": the purchase is recorded and the email
+   leaves the inbox.
+
+Still needs a person: reaching the "Emails not understood" state over the wire needs an alert
+with a valid bank DKIM signature (the redacted samples are rejected at DKIM before they can
+be stored as unparsed). The unparsed path and retry are covered by the `process-email` and
+`review-service` unit tests. This also covers 01-S08 scenario 9.

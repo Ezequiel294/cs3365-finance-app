@@ -286,18 +286,18 @@ understood"; after adding the card, "Try again" records it.
 
 ### Tests for User Story 7 ⚠️
 
-- [ ] T115 [P] [US7] Write `api/test/unit/review-service.retry.test.ts`: retry reprocesses the stored email and removes the `UNPARSED#` entry on success; a still-failing email keeps its entry with the new reason; not unparsed → `ConflictError`; older than 30 days by `receivedAt` → `GoneError` and the entry is removed; `listUnparsed` hides entries older than 30 days (research R7)
-- [ ] T116 [P] [US7] Write `api/test/unit/review-router.test.ts` for `GET /api/review` (unparsed list) and `POST /api/review/messages/{messageId}/retry` (200, 404, 409, 410)
+- [X] T115 [P] [US7] Write `api/test/unit/review-service.retry.test.ts`: retry reprocesses the stored email and removes the `UNPARSED#` entry on success; a still-failing email keeps its entry with the new reason; not unparsed → `ConflictError`; older than 30 days by `receivedAt` → `GoneError` and the entry is removed; `listUnparsed` hides entries older than 30 days (research R7)
+- [X] T116 [P] [US7] Write `api/test/unit/review-router.test.ts` for `GET /api/review` (unparsed list) and `POST /api/review/messages/{messageId}/retry` (200, 404, 409, 410)
 
 ### Implementation for User Story 7
 
-- [ ] T117 [US7] Add `GoneError` (410) to `api/src/errors.ts` and `api/src/error-handler.ts`
-- [ ] T118 [US7] Implement `api/src/services/review-service.ts` (`list` with unparsed emails only, `retry`) and `listUnparsed` in `api/src/repositories/ingestion-repository.ts` (`data-model.md UnparsedEntry.ttl`)
-- [ ] T119 [US7] Implement `api/src/routers/review.ts` (mounted in `api/src/handlers/api.ts`) and `app/actions/review.ts` (`listReview`, `retryMessage`)
-- [ ] T120 [P] [US7] Add `Tabs` to `app/ui/`
-- [ ] T121 [US7] Build `app/(app)/review/page.tsx`, `loading.tsx`, `error.tsx`, and `ReviewInbox.tsx` (client) with the "Emails not understood" tab: date received, reason in words (data-model.md reasons table), "Try again"; "All caught up" when empty
-- [ ] T122 [US7] Add Review with its count badge as a primary item in `app/(app)/layout.tsx`
-- [ ] T123 [US7] Build, run all tests, deploy, run the 01-S08c scenario of quickstart.md and 01-S08 scenario 9 (the email listed under "Emails not understood" with its reason), and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T117 [US7] Add `GoneError` (410) to `api/src/errors.ts` and `api/src/error-handler.ts`
+- [X] T118 [US7] Implement `api/src/services/review-service.ts` (`list` with unparsed emails only, `retry`) and `listUnparsed` in `api/src/repositories/ingestion-repository.ts` (`data-model.md UnparsedEntry.ttl`)
+- [X] T119 [US7] Implement `api/src/routers/review.ts` (mounted in `api/src/handlers/api.ts`) and `app/actions/review.ts` (`listReview`, `retryMessage`)
+- [X] T120 [P] [US7] Add `Tabs` to `app/ui/`
+- [X] T121 [US7] Build `app/(app)/review/page.tsx`, `loading.tsx`, `error.tsx`, and `ReviewInbox.tsx` (client) with the "Emails not understood" tab: date received, reason in words (data-model.md reasons table), "Try again"; "All caught up" when empty
+- [X] T122 [US7] Add Review with its count badge as a primary item in `app/(app)/layout.tsx`
+- [X] T123 [US7] Build, run all tests, deploy, run the 01-S08c scenario of quickstart.md and 01-S08 scenario 9 (the email listed under "Emails not understood" with its reason), and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: Unread alerts can be recovered
 

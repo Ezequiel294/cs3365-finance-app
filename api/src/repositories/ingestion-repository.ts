@@ -71,8 +71,10 @@ export class IngestionRepository {
     }
   }
 
-  async getMessage(userId: string, messageId: string): Promise<Record<string, unknown> | undefined> {
-    return strip<Record<string, unknown>>(await this.store.get(this.table, { PK: this.pk(userId), SK: Keys.message(messageId) }));
+  async getMessage(userId: string, messageId: string): Promise<{ messageId: string; status: string; reason?: string; transactionId?: string; receivedAt: string } | undefined> {
+    return strip(await this.store.get(this.table, { PK: this.pk(userId), SK: Keys.message(messageId) })) as
+      | { messageId: string; status: string; reason?: string; transactionId?: string; receivedAt: string }
+      | undefined;
   }
 
   async updateMessage(userId: string, message: { messageId: string; status: string; reason?: string; transactionId?: string; receivedAt?: string }): Promise<void> {

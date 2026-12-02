@@ -4,6 +4,7 @@ import type { NewTransaction } from "@shared/schemas/transaction";
 import type { Transaction, TransactionList } from "@shared/types";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
+import { loaded } from "@/app/lib/load";
 import { api } from "@/app/lib/server-api";
 
 export async function createTransaction(input: NewTransaction): Promise<ActionResult<Transaction>> {
@@ -19,7 +20,7 @@ export async function createTransaction(input: NewTransaction): Promise<ActionRe
 export async function listTransactions(from: string, to: string): Promise<TransactionList> {
   const { client, token } = await api();
   const r = await client.get<TransactionList>(`/api/transactions?from=${from}&to=${to}`, token);
-  return r.ok ? r.data : { transactions: [], latestMonthWithData: null };
+  return loaded(r);
 }
 
 export async function deleteTransaction(id: string, version: number): Promise<ActionResult<null>> {

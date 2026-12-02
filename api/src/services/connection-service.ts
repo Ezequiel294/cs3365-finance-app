@@ -28,9 +28,19 @@ export interface GmailSetup {
   script: string;
 }
 
+/** What `GET /api/connections` shows: never the key's hash or the owner (contracts/api.md, Constitution VII). */
+export type PublicConnection = Pick<Connection, "id" | "status" | "tokenPrefix" | "lastSeenAt" | "createdAt" | "revokedAt">;
+
 export interface ConnectionView {
-  connection: Connection;
+  connection: PublicConnection;
   stale: boolean;
+}
+
+function publicView(c: Connection): PublicConnection {
+  const view: PublicConnection = { id: c.id, status: c.status, tokenPrefix: c.tokenPrefix, createdAt: c.createdAt };
+  if (c.lastSeenAt) view.lastSeenAt = c.lastSeenAt;
+  if (c.revokedAt) view.revokedAt = c.revokedAt;
+  return view;
 }
 
 export interface ConnectionServiceDeps {
@@ -94,7 +104,7 @@ export class ConnectionService {
     return (await this.deps.ingestion.listConnections(userId))
       .sort((a, b) => (b.createdAt ?? "").localeCompare(a.createdAt ?? ""))
       .map((connection) => ({
-        connection,
+        connection: publicView(connection),
         stale: connection.status === "active" && Boolean(connection.lastSeenAt) && now - new Date(connection.lastSeenAt!).getTime() > STALE_MS,
       }));
   }

@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
+import { ConflictError } from "../../src/errors";
 import { TransactionService } from "../../src/services/transaction-service";
 import { account, FakeReference } from "../helpers/fake-reference";
 import { FakeTransactions, transaction } from "../helpers/fake-transactions";
@@ -43,5 +44,13 @@ describe("TransactionService.merge (research R3 'Merged fields')", () => {
     const merged = await service.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
     expect(merged.merchantRaw).toBe("Lunch with Ana");
     expect(merged.userSetFields).toContain("merchantRaw");
+  });
+});
+
+describe("TransactionService.merge — a stale version (T157, contracts/api.md)", () => {
+  it("answers a failed version condition with ConflictError (409), not a 500", async () => {
+    txns.seed(USER, transaction({ id: "keep", version: 1 }), transaction({ id: "drop", version: 1, sources: ["csv"] }));
+    const failing = new TransactionService({ reference: ref, transactions: txns, store: { async transactWrite() { throw Object.assign(new Error("cancelled"), { name: "TransactionCanceledException", CancellationReasons: [{ Code: "ConditionalCheckFailed" }] }); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    await expect(failing.merge(USER, "keep", "drop", { keep: 1, drop: 1 })).rejects.toBeInstanceOf(ConflictError);
   });
 });

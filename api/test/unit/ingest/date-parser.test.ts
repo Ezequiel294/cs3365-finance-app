@@ -25,3 +25,12 @@ describe("DateParser (bank-formats.md §1)", () => {
     expect(DateParser.time(12, 0, "p")).toBe("12:00");
   });
 });
+
+describe("DateParser.dmy impossible dates (T165, FR-014, US4/AC3)", () => {
+  it("refuses a day or month that does not exist", () => {
+    expect(() => DateParser.dmy("31/02/2026")).toThrow();
+    expect(() => DateParser.dmy("00/10/2026")).toThrow();
+    expect(() => DateParser.dmy("15/13/2026")).toThrow();
+    expect(DateParser.dmy("29/02/2028")).toBe("2028-02-29");
+  });
+});

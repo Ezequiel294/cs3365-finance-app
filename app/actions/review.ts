@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
+import { loaded } from "@/app/lib/load";
 import { api } from "@/app/lib/server-api";
 
 export interface ReviewList {
@@ -13,7 +14,7 @@ export interface ReviewList {
 export async function listReview(): Promise<ReviewList> {
   const { client, token } = await api();
   const r = await client.get<ReviewList>("/api/review", token);
-  return r.ok ? r.data : { duplicates: [], unparsed: [], count: 0 };
+  return loaded(r);
 }
 
 export async function retryMessage(messageId: string): Promise<ActionResult<{ status: string; reason?: string }>> {

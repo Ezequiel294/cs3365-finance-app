@@ -129,3 +129,10 @@ describe('synthesized stacks (research R15, docs/aws-environment.md)', () => {
     expect(text).toContain('http://localhost:3000');
   });
 });
+
+describe('Ingestion table TTL (T160, research R7, FR-025a)', () => {
+  it("expires UNPARSED# entries by their 'ttl' attribute", () => {
+    const table = resources(templates.FinanceAppP3Data).find(([id, r]) => r.Type === 'AWS::DynamoDB::Table' && id.startsWith('Ingestion'));
+    expect(table?.[1].Properties.TimeToLiveSpecification).toEqual({ AttributeName: 'ttl', Enabled: true });
+  });
+});

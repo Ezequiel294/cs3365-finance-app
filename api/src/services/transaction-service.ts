@@ -234,11 +234,17 @@ export class TransactionService {
     delete merged.reviewPK;
     delete merged.reviewSK;
 
-    await this.store.transactWrite([
-      this.txns.updateItem(userId, merged, versions.keep),
-      this.txns.deleteItem(userId, { ...drop, version: versions.drop }),
-      this.ref.accountCountItem(userId, drop.accountId, -1),
-    ]);
+    try {
+      await this.store.transactWrite([
+        this.txns.updateItem(userId, merged, versions.keep),
+        this.txns.deleteItem(userId, { ...drop, version: versions.drop }),
+        this.ref.accountCountItem(userId, drop.accountId, -1),
+      ]);
+    } catch (e) {
+      // A version condition failed: one side changed since the pair was shown (contracts/api.md 409).
+      if (isConditionFailure(e)) throw new ConflictError("One of these transactions changed since you opened it. Reload and try again.");
+      throw e;
+    }
     return merged;
   }
 

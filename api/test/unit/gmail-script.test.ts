@@ -84,3 +84,19 @@ describe("Gmail Apps Script (class diagram 11, contracts/gmail-ingest.md)", () =
     expect(sentAuth.every((a: string) => a === "Bearer secret-key")).toBe(true);
   });
 });
+
+describe("Gmail Apps Script — a later alert in a labelled thread (T162, FR-021, SC-006)", () => {
+  it("searches for unlabelled messages and sends every message of each thread found", () => {
+    const g = load();
+    const raws: string[] = [];
+    const msg = (raw: string) => ({ getId: () => raw, getRawContent: () => raw, getThread: () => thread });
+    const thread: any = { getMessages: () => [msg("old, already labelled"), msg("new alert")], addLabel: () => undefined };
+    let query = "";
+    g.sandbox.GmailApp.search = (q: string) => { query = q; return [thread]; };
+    const fetch = g.sandbox.UrlFetchApp.fetch;
+    g.sandbox.UrlFetchApp.fetch = (url: string, options: any) => { if (url.endsWith("/ingest/gmail")) raws.push(options.payload); return fetch(url, options); };
+    g.runInContext("run()");
+    expect(query).toContain("-label:financeapp-processed");
+    expect(raws).toEqual(["old, already labelled", "new alert"]);
+  });
+});

@@ -1,3 +1,5 @@
+import { ServiceUnavailableError } from "../errors";
+
 /** A DKIM result, the shape `mailauth`'s `authenticate` returns for our needs. */
 export interface DkimResult {
   results: { status: { result: string }; signingDomain?: string }[];
@@ -13,13 +15,27 @@ export class DkimVerifier {
     this.authenticate = authenticate ?? defaultAuthenticate;
   }
 
+  /**
+   * True for a passing signature from the bank's domain, false for a definite failure. A DNS
+   * failure, or a `temperror` on the bank's signature, cannot decide either way: it throws a
+   * retryable 503, so the script sends the alert again instead of it being rejected (FR-021).
+   */
   async verify(mime: Uint8Array, dkimDomain: string): Promise<boolean> {
-    const { results } = await this.authenticate(mime);
-    return results.some((r) => {
-      if (r.status?.result !== "pass") return false;
+    let results: DkimResult["results"];
+    try {
+      ({ results } = await this.authenticate(mime));
+    } catch {
+      throw new ServiceUnavailableError("The bank's signature could not be checked right now.");
+    }
+    const fromBank = (r: DkimResult["results"][number]) => {
       const d = (r.signingDomain ?? "").toLowerCase();
       return d === dkimDomain || d.endsWith(`.${dkimDomain}`);
-    });
+    };
+    if (results.some((r) => r.status?.result === "pass" && fromBank(r))) return true;
+    if (results.some((r) => r.status?.result === "temperror" && (fromBank(r) || !r.signingDomain))) {
+      throw new ServiceUnavailableError("The bank's signature could not be checked right now.");
+    }
+    return false;
   }
 }
 

@@ -212,3 +212,34 @@ describe("IngestPipeline.processCsv — columns (T152, FR-013, US4/AC9)", () => 
     expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
   });
 });
+
+describe("IngestPipeline.processCsv — totals with rows already imported (T164, FR-018, US4/AC7, US4/AC11)", () => {
+  it("counts rows skipped as already imported in the totals, so a re-run does not report a mismatch", async () => {
+    const ctx = setup();
+    await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    const again = await startImport(ctx, "imp-2", BAC_USD, "bac-statement-usd.csv");
+    expect(again.skipped).toBe(65);
+    expect(again.checksum).toMatchObject({ ok: true, actualOutMinor: 203243, actualInMinor: 191367 });
+  });
+});
+
+describe("IngestPipeline.processCsv — counter after an error (T166, FR-004)", () => {
+  it("adds the rows saved before the error to the account counter, and stops writing after it", async () => {
+    const ctx = setup();
+    let writes = 0;
+    const original = (ctx.pipeline as any).deps.transactions.store;
+    (ctx.pipeline as any).deps.transactions.store = {
+      async transactWrite(items: unknown[]) {
+        writes += 1;
+        if (writes === 20) throw new Error("ProvisionedThroughputExceededException");
+        return original.transactWrite(items);
+      },
+    };
+    const job = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(job.status).toBe("FAILED");
+    const saved = ctx.txns.items.get(USER)!.size;
+    expect(saved).toBeGreaterThan(0);
+    expect(saved).toBeLessThan(65);
+    expect((await ctx.ref.getAccount(USER, BAC_USD))!.transactionCount).toBe(saved);
+  });
+});

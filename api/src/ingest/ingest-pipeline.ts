@@ -9,7 +9,8 @@ import { CsvReader } from "./csv-reader";
 import { CsvTemplateParser, RowError } from "./csv-template-parser";
 import { DuplicateMatcher, shiftDate, WINDOW_DAYS } from "./duplicate-matcher";
 import { KindResolver } from "./kind-resolver";
-import { ParsedRowSchema } from "./parsed-row-schema";
+import { ParsedRowSchema, rowSchemaReason } from "./parsed-row-schema";
+import { ZodError } from "zod";
 import { TemplateRegistry } from "./template-registry";
 import type { ParsedTransaction } from "./types";
 import { createHash } from "node:crypto";
@@ -133,7 +134,8 @@ export class IngestPipeline {
         p.kind = KindResolver.resolve(p, template.kindRules, ownIbans, data.meta.holderName ?? "");
         parsed.push(p);
       } catch (e) {
-        rowErrors.push({ line: (e as RowError).line ?? row.line ?? 0, reason: (e as Error).message });
+        const reason = e instanceof ZodError ? rowSchemaReason(e) : (e as Error).message;
+        rowErrors.push({ line: (e as RowError).line ?? row.line ?? 0, reason });
       }
     }
 
@@ -160,20 +162,27 @@ export class IngestPipeline {
     let actualOut = 0;
     let actualIn = 0;
     let nextRow = 0;
+    // The first error stops every writer; the rows saved before it are still counted (T166).
+    let failure: { error: unknown } | undefined;
     const writeRows = async () => {
-      while (nextRow < parsed.length) {
+      while (!failure && nextRow < parsed.length) {
         const p = parsed[nextRow++];
         try {
           const result = await d.transactions.saveMatched(userId, p, matches.get(p) ?? { type: "none" }, [d.ingestion.rowClaimItem(userId, fingerprintOf(p))]);
           imported += 1;
           if (result.status === "merged") merged += 1;
           if (p.kind === "transfer") transfers += 1;
-          if (p.direction === "out") actualOut += p.amountMinor;
-          else actualIn += p.amountMinor;
         } catch (e) {
-          if (e instanceof AlreadyClaimedError) skipped += 1;
-          else throw e;
+          if (!(e instanceof AlreadyClaimedError)) {
+            failure ??= { error: e };
+            continue;
+          }
+          skipped += 1;
         }
+        // Every row of the file counts towards the totals check, including rows already
+        // imported, which the bank's printed totals include too (FR-018, US4/AC11).
+        if (p.direction === "out") actualOut += p.amountMinor;
+        else actualIn += p.amountMinor;
       }
     };
     await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, parsed.length) }, writeRows));
@@ -182,6 +191,7 @@ export class IngestPipeline {
     if (imported - merged > 0) {
       await d.transactions.bumpAccount(userId, account.id, imported - merged);
     }
+    if (failure) throw failure.error;
 
     const checksum = data.checksum
       ? { ...data.checksum, actualOutMinor: actualOut, actualInMinor: actualIn, ok: data.checksum.expectedOutMinor === actualOut && data.checksum.expectedInMinor === actualIn }

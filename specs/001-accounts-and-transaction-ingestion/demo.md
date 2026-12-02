@@ -585,3 +585,36 @@ waits on 5,000 conditional `TransactWriteItems`, 16 in flight (about 31 ms per r
 not on CPU. 3,008 MB is kept as the best measured setting (research R10 records it), T151 stays
 unchecked, and the SC-004 target is unchanged. Meeting it needs another decision: more writes
 in flight, or a different target.
+
+### T156–T166
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T156 | `dkim-verifier.test.ts`: a `temperror` and a throwing DNS lookup were answered `false` (rejected) | A DNS failure or a `temperror` on the bank's signature throws `ServiceUnavailableError` (503), which releases the message claim (T154) so the script sends the alert again; only a definite failure is `rejected` (contract revised first) |
+| T157 | `transaction-service.merge.test.ts`, `review-service.duplicates.test.ts`: a stale version came back as `TransactionCanceledException` (500) | Merge and dismiss map a failed version condition to `409` "One of these transactions changed since you opened it. Reload and try again." |
+| T158 | `connection-service.test.ts`: `list` returned `tokenHash`, `userId`, and `type` | `GET /api/connections` returns only `id, status, tokenPrefix, lastSeenAt, createdAt, revokedAt` |
+| T159 | `app/lib/duplicate-pair.test.ts`: `pairSide` | Each side of a pair shows its account (and its source in words) |
+| T160 | `synth.test.ts`: the Ingestion table had no `TimeToLiveSpecification` | `timeToLiveAttribute: 'ttl'` on the Ingestion table |
+| T161 | `app/lib/load.test.ts`: `loaded` | The transaction, review, and connection loaders throw a `LoadError` instead of returning an empty list, so the page's `error.tsx` renders. `StaleBannerSlot` sits in the shared layout, outside every page's `error.tsx`, so a failed check shows its own error bar ("The Gmail connection could not be checked. Reload the page to try again.") instead of nothing |
+| T162 | `gmail-script.test.ts` (passes on the current script; no fix) | See below |
+| T163 | — (structure; `next build` and the type check cover it) | `TransactionTable`, the review inbox, the duplicate pairs, and the Connections page are server components. The browser runs only `TransactionRow` (opens the detail dialog), `ReviewRow` (Try again), `PairActions` (the two decisions), and `GmailActions` (Connect, Replace the key, Disconnect, their confirmations, and the one-time key). `GmailActions` stays at one place in the tree, so the key survives the page re-rendering after Connect |
+| T164 | `process-csv.test.ts`: a re-run reported actual totals of 0 against the bank's | Rows skipped as already imported count towards the totals check |
+| T165 | `date-parser.test.ts` (31/02/2026 was read), `shared/schemas/transaction.test.ts` (2026-02-30 accepted), `parsed-row-schema.test.ts` (the reason was the validator's JSON) | `DateParser.dmy`, `NewTransaction`, and `ParsedRowSchema` refuse dates that do not exist; a schema failure becomes "The date could not be read.", "The amount could not be read.", or "The currency could not be read." |
+| T166 | `process-csv.test.ts`: after a write error the counter missed the saved rows, and writers kept going | Recorded as an exception in spec.md (Edge Cases, FR-004) in a `revise(implement)` commit: an import cut off at the worker's time limit may not count its rows. The code now stops every writer at the first error and counts the rows saved before it |
+
+### T162: does the Gmail script skip a later alert in a labelled thread?
+
+No, so the script is unchanged. Gmail search terms match messages, and a thread is returned
+when any of its messages matches. Apps Script labels whole threads (`GmailThread.addLabel`
+applies the label to the messages the thread has at that moment), and a message that joins
+the thread later does not carry it. So `from:(…) -label:financeapp-processed` finds the thread
+again through the new, unlabelled alert, and `run()` sends every message of each thread it
+finds: the old ones are answered `duplicate` (their `MSG#` claims are permanent) and the new
+one is recorded. Sources: a Stack Overflow answer on searching by star, where a thread
+matches "if any message in a thread does not have the specified star"
+(stackoverflow.com/questions/77760585), and one on labelling, where new messages arriving in
+an already processed thread are not marked as processed (stackoverflow.com/questions/27055359).
+The new test in `gmail-script.test.ts` pins the script's side: the query keeps the
+`-label:` term, and both messages of a returned thread are sent. Whether Gmail ever gives a
+new message its thread's user label is Gmail's behavior, which no test here can check; a
+person with a mailbox can confirm it by replying in a labelled alert thread.

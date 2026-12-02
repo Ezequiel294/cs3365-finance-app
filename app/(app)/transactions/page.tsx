@@ -5,7 +5,7 @@ import { EmptyState } from "@/app/ui/EmptyState";
 import { MonthPicker } from "@/app/ui/MonthPicker";
 import { PageHeader } from "@/app/ui/PageHeader";
 import { Section } from "@/app/ui/Section";
-import { TransactionsClient } from "./TransactionsClient";
+import { TransactionTable } from "./TransactionTable";
 import { summarize } from "@/app/lib/transaction-summary";
 
 function monthRange(month: string): { from: string; to: string } {
@@ -68,7 +68,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
             ))}
           </p>
           <Section>
-            <TransactionsClient transactions={transactions} accounts={accounts} />
+            <TransactionTable transactions={transactions} accounts={accounts} />
           </Section>
         </>
       )}

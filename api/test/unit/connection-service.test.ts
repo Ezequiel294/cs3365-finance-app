@@ -137,3 +137,14 @@ describe("ConnectionService.list stale (01-S09, FR-031)", () => {
     }
   });
 });
+
+describe("ConnectionService.list fields (T158, contracts/api.md, Constitution VII)", () => {
+  it("returns only id, status, tokenPrefix, lastSeenAt, createdAt, revokedAt; never tokenHash or userId", async () => {
+    await service.createGmail(USER);
+    const [view] = await service.list(USER);
+    expect(Object.keys(view.connection).sort()).toEqual(["createdAt", "id", "status", "tokenPrefix"]);
+    await service.createGmail(USER);
+    const revoked = (await service.list(USER)).find((v) => v.connection.status === "revoked")!;
+    expect(Object.keys(revoked.connection).sort()).toEqual(["createdAt", "id", "revokedAt", "status", "tokenPrefix"]);
+  });
+});

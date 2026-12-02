@@ -1,4 +1,5 @@
 import { ConflictError, GoneError, NotFoundError } from "../errors";
+import { isConditionFailure } from "../repositories/dynamo-store";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -75,7 +76,12 @@ export class ReviewService {
 
   async dismiss(userId: string, id: string, version: number): Promise<void> {
     if (!this.deps.transactions) return;
-    await this.deps.transactions.dismissDuplicate(userId, id, version);
+    try {
+      await this.deps.transactions.dismissDuplicate(userId, id, version);
+    } catch (e) {
+      if (isConditionFailure(e)) throw new ConflictError("One of these transactions changed since you opened it. Reload and try again.");
+      throw e;
+    }
   }
 
   /** Retries an email that was not understood (01-S08c, research R7). */

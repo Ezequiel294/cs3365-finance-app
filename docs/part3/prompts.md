@@ -137,3 +137,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `specs/001-accounts-and-transaction-ingestion/plan.md` — the project structure and save path this feature extends
 - `specs/001-accounts-and-transaction-ingestion/data-model.md` — the Transaction entity and review index this feature extends
 - `specs/001-accounts-and-transaction-ingestion/contracts/api.md` — the transaction and review routes this feature changes
+
+#### tasks — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution

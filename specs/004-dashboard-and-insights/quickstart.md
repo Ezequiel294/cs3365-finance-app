@@ -39,7 +39,9 @@ Expected:
 
 Run it once, before recording any transaction on the new deployment: it writes the month
 totals and untagged items of the transactions recorded by 001 to 003 (research R3).
-Running it again gives the same items.
+Running it again gives the same items. With `--user <sub>` it queries that user's partition
+only instead of scanning the table; an agent, which must not read real users' data, runs it
+that way on its synthetic users, and the full run is left to the owner.
 
 ## 3. Load data for the timing check
 

@@ -130,8 +130,8 @@ shared/
 ├── schemas/             # + SpendingQuery (range, or month + currency + groupBy)
 └── types.ts             # + MonthTotal, SpendingSummary, CategoryShare, CategoryBreakdown, TagTotal, TagBreakdown
 app/
-├── page.tsx             # redirects to /dashboard (was /transactions)
-├── (app)/layout.tsx     # primary nav: Dashboard first
+├── (app)/page.tsx       # `/`: redirects to /dashboard (was /transactions)
+├── (app)/ReviewNavSlot.tsx, (app)/PrimaryNav.tsx  # primary nav (003 moved it out of the layout): Dashboard first, current on /cashflow too
 ├── (app)/dashboard/     # page, loading, error, SpendingBreakdown, BudgetStrip, CurrencySwitch  (new)
 ├── (app)/cashflow/      # page, loading, error                                                  (new)
 ├── ui/                  # + Delta; MonthPicker gains earliestMonth; charts/BarList, charts/ColumnChart;

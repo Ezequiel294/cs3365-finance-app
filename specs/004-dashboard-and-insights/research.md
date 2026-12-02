@@ -54,7 +54,8 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
   first 004 deployment, groups the counted transactions by month and currency, and puts
   each `TOTAL` and `UNTAGGED` item with its computed values (a put, not an `ADD`, so a
   second run gives the same items). As with 003's slice backfill, it runs from the
-  quickstart before anyone records a transaction on the new deployment. Write size, on top
+  quickstart before anyone records a transaction on the new deployment, and `--user <sub>`
+  limits it to one partition (a query, no scan). Write size, on top
   of 003-R3's: a single-transaction write adds at most 2 `TOTAL` and 2 `UNTAGGED` keys (51
   items); a merge whose sides fall in different months adds at most 3 of each (74 items),
   under DynamoDB's 100.

@@ -21,8 +21,9 @@ in the same `TransactWriteItems` (research R1). Two departures from the diagrams
 structural: a second sparse index for the "To categorize" list, because 001's review index
 already holds duplicate pairs (R2), and no global rules, because the design seeds none
 (spec, Assumptions). Planning found one spec defect: FR-019's "digits are ignored" would make
-every BAC bank transfer one merchant, so FR-019 is revised to ignore only runs of up to 5
-digits (R4) before tasks are generated.
+every BAC bank transfer one merchant, so FR-019 now ignores only runs of up to 5 digits
+(R4); the spec also caps tags at 20 (R8) and limits the type to the transaction's direction
+(R5).
 
 ## Technical Context
 
@@ -70,7 +71,7 @@ changed pages (Transactions, Review, the shell's quick-add); 4 new routes
 
 | Principle | Pre-research | Post-design |
 |---|---|---|
-| I. Every requirement traces to a 1-pager story | Pass. 5 stories with their IDs; departures recorded in `requirements-changes.md` (Totals by category and tag, Correction scope, Categorization accuracy, Review inbox, Correcting a transaction) | Pass, with one follow-up before tasks: R4 shows FR-019 must keep runs of 6 or more digits, and R8 caps tags at 20; the spec and `requirements-changes.md` are revised in `revise(specify)` commits |
+| I. Every requirement traces to a 1-pager story | Pass. 5 stories with their IDs; departures recorded in `requirements-changes.md` (Totals by category and tag, Correction scope, Categorization accuracy, Review inbox, Correcting a transaction) | Pass. Planning found three limits the spec lacked (R4 runs of 6 or more digits identify a merchant, R8 at most 20 tags, R5 type within the direction); the spec and `requirements-changes.md` now state them (Same merchant row, and the Classifying spending and Correcting a transaction rows) |
 | II. Behavior in the spec, structure in the plan | Pass. Tables, indexes, routes, and AWS resources appear only in plan artifacts | Pass |
 | III. The stack and the diagrams are fixed | Pass. No new AWS service: the seed is the architecture's custom resource, `Aggregates` is the architecture's table | Pass, provided the diagram updates below land in this pull request. Client components added: `TransactionDialog`, `CatalogEditor`, the review row's select, `ChipSelect`; all writes go through Server Actions |
 | IV. Test-first; each story phase leaves the app working | Pass by plan: each story phase starts with failing tests; the ingestion path keeps its golden tests and adds categorized re-imports | Pass |
@@ -157,8 +158,8 @@ manual entry, and the services all call them.
 
 ## Phase 0 and Phase 1 outputs
 
-- [research.md](research.md): R1–R11, every unknown resolved. Follow-ups before tasks: the
-  FR-019 revision (R4) and the 20-tag cap (R8) in the spec and `requirements-changes.md`.
+- [research.md](research.md): R1–R11, every unknown resolved. The spec changes they led to
+  (R4, R5, R8) are made in the spec and `requirements-changes.md`.
 - [data-model.md](data-model.md): changed `Transaction`, new `Aggregates`, catalog and rule
   items, states.
 - [contracts/api.md](contracts/api.md): the new and changed routes.

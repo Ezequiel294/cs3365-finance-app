@@ -89,13 +89,13 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   `AUTOMERCADO CURRIDABAT 11` → `automercado curridabat`; `TEF A : 987654321` →
   `tef a 987654321`; `CD SINPE 213585__` → `cd sinpe 213585`; `DTR:inversiones_hapi_VT` →
   `dtr inversiones hapi vt`.
-- **Spec revision needed**: FR-019 says every digit is ignored. Applied to the BAC statement,
+- **Spec revision**: FR-019 said every digit is ignored. Applied to the BAC statement,
   that turns every bank transfer, `TEF A : <account>`, into one merchant `tef a`, so a rule
   saved for a payment to one person would file the payments to everyone (and with a type
   of "Between my own accounts" would hide them from spending). The account or phone number
   is what identifies the counterparty in those rows, while store numbers are short. FR-019
-  and Story 4 scenario 8 are revised to "store numbers (runs of up to 5 digits)" in a
-  `revise(specify)` commit, with a row in `requirements-changes.md`, before tasks are generated.
+  and Story 4 scenario 8 now say "store numbers (runs of up to 5 digits)", and
+  `requirements-changes.md` has a "Same merchant" row.
 - **Rationale**: Clarification 2 (branches are separate merchants, only case, digits, store
   numbers, punctuation, and padding are ignored) and `bank-formats.md` §4 (BAC descriptions
   carry the destination account number). Accents are kept: FR-019 lists no other
@@ -193,7 +193,7 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
 - **Alternatives considered**: Lanes of rows grouped by rollup key (rejected: tags cross
   lanes, so conflicts remain possible and the retry is needed anyway). Unlimited tags
   (rejected: a write over 100 items fails). The cap is a practical bound on the spec's "any
-  number"; it is noted with the R4 spec revision.
+  number"; FR-006 and `requirements-changes.md` now state it.
 
 ## R9. The built-in categories and the catalog
 

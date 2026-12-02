@@ -264,7 +264,7 @@ on the account holding the card; the golden tests cover both sample alerts.
 - [X] T104 [US6] Add `putRawEmail` to `api/src/repositories/raw-object-store.ts`
 - [X] T105 [P] [US6] Implement `api/src/ingest/html-text.ts`, the email templates `api/src/ingest/templates/bac-notificacion.ts` and `bn-voucher-digital.ts`, and `match`/`senderAllowlist` in `template-registry.ts`
 - [X] T106 [US6] Implement `api/src/ingest/email-template-parser.ts` (`mailparser`) and `api/src/ingest/dkim-verifier.ts` (`mailauth`, injectable resolver)
-- [X] T107 [US6] Implement `processEmail` in `api/src/ingest/ingest-pipeline.ts` per contracts/gmail-ingest.md processing order, using `TransactionService.save`
+- [X] T107 [US6] Implement `processEmail` in `api/src/ingest/ingest-pipeline.ts` per contracts/gmail-ingest.md processing order, using `TransactionService.save`, setting `data-model.md MessageClaim.reason` and `UnparsedEntry.reason`
 - [X] T108 [US6] Implement `api/src/services/connection-service.ts` (research R8) and `api/src/gmail-script/Code.gs` (class diagram 11: `setup`, `run`, label after `2xx`, `401` removes the trigger, heartbeat, key from Script Properties, certificates validated)
 - [X] T109 [US6] Implement `api/src/routers/connections.ts` and `api/src/routers/ingest.ts`, mounted in `api/src/handlers/api.ts`; add the `/ingest/gmail*` routes without the JWT authorizer to `infra/lib/api-stack.ts`
 - [X] T110 [P] [US6] Add `CopyField` to `app/ui/`

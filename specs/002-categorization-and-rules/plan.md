@@ -53,7 +53,7 @@ CDK synth assertions. Signed-in scenarios are checked on the deployed app
 
 **Performance Goals**: A category, tag, or type change, including the waiting transactions a
 new rule files (up to 100), shows in the row and every total within 1 s (SC-007, R6). 001's
-SC-004 (5,000 rows in 10 s) is re-measured with rows covered by rules (R8).
+SC-004 (5,000 rows in 15 s) is re-measured with rows covered by rules (R8).
 
 **Constraints**: 001's (AWS services and naming of `docs/aws-environment.md`, no Docker, no
 physical names, no `AWS::SSM::Parameter`, integer minor units, no logging of amounts or

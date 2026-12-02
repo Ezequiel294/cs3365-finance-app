@@ -134,7 +134,7 @@ the bar marked as over.
 - [ ] T042 [P] [US2] Add `app/ui/charts/scale.ts`, `app/ui/charts/ChartFrame.tsx` (title, summary sentence, "Show as table" `Disclosure` with a `DataTable`), and `app/ui/charts/LineChart.tsx` per class diagram 2c, server-rendered SVG with amounts in the budget's currency
 - [ ] T043 [US2] Extend `app/lib/budget-labels.ts` with the percentage figures, the pace sentence, the period line, and the burn-down title
 - [ ] T044 [US2] Update `app/(app)/budgets/BudgetCard.tsx`: the period line with days left, the `Meter` with the even-pace tick, the figures with the percentage and amount left or over, the pace sentence, and "Details" (`?open=<id>`) (S2.1–S2.4, FR-012 to FR-015)
-- [ ] T045 [US2] Build `app/(app)/budgets/BurndownSection.tsx` (spent line ending today, even-pace line, limit line, each labelled) and render it in `app/(app)/budgets/page.tsx` for `?open=<id>` (S2.5, FR-016)
+- [ ] T045 [US2] Build `app/(app)/budgets/BurndownSection.tsx` (spent line ending today, even-pace line, limit line, each labelled), with the budget's figures and percentage from `app/lib/budget-labels.ts` in its `ChartFrame` summary, and render it in `app/(app)/budgets/page.tsx` for `?open=<id>` (S2.1, S2.5, FR-012, FR-016)
 - [ ] T046 [US2] Build, run all tests, deploy, run the 03-S11 scenarios of quickstart.md, and record the demo steps in `specs/003-budgets-and-limits/demo.md`
 
 **Checkpoint**: Every budget states its percentage, past 100% when over, and opens to its daily chart

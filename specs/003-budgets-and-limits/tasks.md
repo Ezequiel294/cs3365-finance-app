@@ -299,3 +299,10 @@ Task: "api/src/budgets/budget-matcher.ts"   Task: "app/lib/budget-labels.ts"
   `revise(implement)` commit before the code goes beyond it (`process.md` §7)
 - Commit after each task or logical group; the raw output of `/speckit-implement` is
   committed per phase as `speckit(implement): …` (`process.md` §3)
+
+---
+
+## Phase 8: Convergence
+
+- [ ] T071 MEDIUM: State the days left on a weekly budget's card: `periodLine` in `app/lib/budget-labels.ts` returns "Weekly · ends {day}" with no days left, so a weekly card never says how many days remain; show "Weekly · {n} days left" (keep the end day if wanted), update the `budget-labels.test.ts` expectation (T051), and the wording row in research R10 / class diagram 2d per FR-015 and US2/AC4 (partial)
+- [ ] T072 LOW: Remove the unused `TransactionService.save` in `api/src/services/transaction-service.ts`, or route it through `write()`: it puts a transaction with `store.transactWrite` and no rollup or spending-slice delta, so any future caller would break the FR-004 invariant that a budget equals the sum of its transactions; `saveParsed` and `saveBatch` are the live paths and nothing calls `save` per FR-004 (unrequested)

@@ -49,3 +49,21 @@ describe("TransactionService.create (manual, 01-S03)", () => {
     expect(written).toHaveLength(0);
   });
 });
+
+describe("TransactionService.create (money in, 01-S05)", () => {
+  it("saves money in as income", async () => {
+    const t = await service.create(USER, { accountId: "acc-1", direction: "in", amountMinor: 25000, currency: "CRC", localDate: "2026-11-07" });
+    expect(t.kind).toBe("income");
+    expect(t.direction).toBe("in");
+  });
+
+  it("keeps a currency other than the account's as entered (FR-008)", async () => {
+    const t = await service.create(USER, { accountId: "acc-1", direction: "in", amountMinor: 25000, currency: "USD", localDate: "2026-11-07" });
+    expect(t.currency).toBe("USD");
+  });
+
+  it("stores the entered date unchanged (FR-009)", async () => {
+    const t = await service.create(USER, { accountId: "acc-1", direction: "in", amountMinor: 25000, currency: "USD", localDate: "2026-11-07" });
+    expect(t.localDate).toBe("2026-11-07");
+  });
+});

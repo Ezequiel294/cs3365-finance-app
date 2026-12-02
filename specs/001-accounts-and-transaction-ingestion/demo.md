@@ -156,3 +156,29 @@ Still needs a person (SC-001, SC-002): time the open-to-confirmation flow (amoun
 phone — under 10 s — and that the save is confirmed within 1 s. These were not measured here
 because the agent cannot sign in on a phone browser; the deployed POST round-trip in us-east-2
 returned well under 1 s.
+
+## Phase 5: US3 — 01-S05 Record incoming money
+
+What it shows: money in, in the currency it arrived in, on the date it became available.
+
+Tests (write-first then passing): `transaction-service.create.test.ts` extended (money in →
+income; a currency other than the account's kept; the entered date unchanged) and
+`app/lib/transaction-summary.test.ts` (income adds to money in, never to spent, per
+currency; refunds subtract; transfers excluded). `npm test` runs 94 tests; typecheck and
+build clean. US3 touches no API or infrastructure; the save path already mapped money in to
+income.
+
+Deploy: Data and Api unchanged, Web ✅.
+
+Verified on the deployed API (synthetic user):
+
+- `POST /api/transactions` with "Money in", a USD amount on the CRC account BAC colones, and a
+  past date (2026-11-07) returned `201` `kind: "income"`, `currency: "USD"` (no conversion),
+  `localDate: "2026-11-07"` (scenarios 1–3).
+
+Demo steps for a person:
+
+1. "Add transaction" → "Money in", choose an account, an amount, change the currency to USD,
+   a past received date, Save.
+2. Transactions lists it as money in (a positive, positive-tone amount), in USD, on that
+   date, and it is absent from the "Spent" figure of the per-currency summary.

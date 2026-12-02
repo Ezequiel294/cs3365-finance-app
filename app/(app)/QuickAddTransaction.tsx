@@ -1,7 +1,7 @@
 "use client";
 
 import { NewTransaction } from "@shared/schemas/transaction";
-import type { Account, Currency, Direction } from "@shared/types";
+import { CURRENCIES, type Account, type Currency, type Direction } from "@shared/types";
 import { useMemo, useState, useTransition } from "react";
 import { createTransaction } from "@/app/actions/transactions";
 import { AccountDialog } from "@/app/(app)/accounts/AccountDialog";
@@ -34,14 +34,18 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
   const [accountId, setAccountId] = useState<string>(accounts[0]?.id ?? "");
   // Kept so the entry survives adding the first account (FR-005a).
   const [draft, setDraft] = useState<{ amount: string; merchant: string; date: string }>({ amount: "", merchant: "", date: today });
-  const [direction] = useState<Direction>("out");
+  const [direction, setDirection] = useState<Direction>("out");
 
   const account = accts.find((a) => a.id === accountId) ?? accts[0];
-  const currency: Currency = account?.currency ?? "CRC";
+  const accountCurrency: Currency = account?.currency ?? "CRC";
+  const [currencyOverride, setCurrencyOverride] = useState<Currency | undefined>(undefined);
+  const currency: Currency = currencyOverride ?? accountCurrency;
 
   function reset() {
     setErrors({});
     setDraft({ amount: "", merchant: "", date: today });
+    setDirection("out");
+    setCurrencyOverride(undefined);
   }
 
   function submit(form: FormData) {
@@ -112,14 +116,48 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
           }
         >
           <form id="quick-add-form" action={submit} noValidate>
+            <fieldset className="mb-4">
+              <legend className="mb-1 text-sm font-medium">Direction</legend>
+              <div className="inline-flex rounded-[6px] border border-border p-0.5" role="radiogroup" aria-label="Money out or money in">
+                {(["out", "in"] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="radio"
+                    aria-checked={direction === d}
+                    onClick={() => setDirection(d)}
+                    className={`min-h-9 rounded-[4px] px-3 text-sm ${direction === d ? "bg-accent text-white" : "text-text-secondary"}`}
+                  >
+                    {d === "out" ? "Money out" : "Money in"}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
             <FormField id="amount" label="Amount" error={errors.amountMinor}>
               <input {...fieldAria("amount", undefined, errors.amountMinor)} name="amount" inputMode="decimal" defaultValue={draft.amount} className={inputClass} placeholder={currency === "CRC" ? "5000" : "12.34"} autoFocus required />
             </FormField>
             <FormField id="account" label="Account">
-              <select id="account" value={accountId} onChange={(e) => setAccountId(e.target.value)} className={inputClass}>
+              <select
+                id="account"
+                value={accountId}
+                onChange={(e) => {
+                  setAccountId(e.target.value);
+                  setCurrencyOverride(undefined);
+                }}
+                className={inputClass}
+              >
                 {accts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.currency})
+                  </option>
+                ))}
+              </select>
+            </FormField>
+            <FormField id="currency" label="Currency">
+              <select id="currency" value={currency} onChange={(e) => setCurrencyOverride(e.target.value as Currency)} className={inputClass}>
+                {CURRENCIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
                   </option>
                 ))}
               </select>
@@ -130,7 +168,7 @@ export function QuickAddTransaction({ accounts }: { accounts: Account[] }) {
             <FormField id="merchant" label="Merchant or description" error={errors.merchantRaw}>
               <input {...fieldAria("merchant", undefined, errors.merchantRaw)} name="merchant" defaultValue={draft.merchant} className={inputClass} maxLength={80} />
             </FormField>
-            <p className="text-xs text-text-secondary">Saved in {currency}, the account&apos;s currency.</p>
+            <p className="text-xs text-text-secondary">Defaults to {accountCurrency}, the account&apos;s currency; change it if the money arrived in another.</p>
           </form>
         </Dialog>
       )}

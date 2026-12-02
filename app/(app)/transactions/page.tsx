@@ -6,7 +6,7 @@ import { MonthPicker } from "@/app/ui/MonthPicker";
 import { PageHeader } from "@/app/ui/PageHeader";
 import { Section } from "@/app/ui/Section";
 import { TransactionsClient } from "./TransactionsClient";
-import { summarize } from "./summary";
+import { summarize } from "@/app/lib/transaction-summary";
 
 function monthRange(month: string): { from: string; to: string } {
   const [y, m] = month.split("-").map(Number);

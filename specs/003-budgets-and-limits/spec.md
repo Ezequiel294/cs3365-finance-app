@@ -35,9 +35,8 @@ Stories of 1-pager 03 not in this feature: 03-S01 (warnings), 03-S03 and 03-S04
 (safe-to-spend and runway, which depend on account balances), 03-S06 (commitments), 03-S12
 (year-end saving figure), and 03-S05 with its replacements 03-S07 to 03-S09 (shared
 household budgets), all removed in `docs/requirements-changes.md`. 03-S15 (delete a budget)
-is a backlog feature change on 03-S02 and is included. 03-S13 (in-app budget warning, backlog
-rank 12) [NEEDS CLARIFICATION: is 03-S13 part of this feature, or does it stay in the
-backlog as 02-S04 did for feature 002?]
+is a backlog feature change on 03-S02 and is included. 03-S13 (in-app budget warning) is a
+story removed from the design and stays in `docs/backlog.md` (rank 12, release 2).
 
 This feature builds on features 001 and 002: the spending it counts is the transactions 001
 records, filed under the categories and tags of 002, and the Settings page of 002 gains the
@@ -373,5 +372,6 @@ while every transaction, category, tag, and other budget stays as it was.
 - Three items come from neither the 1-pager nor the design and each makes a criterion
   testable: the 40-character name limit (matching feature 002's catalog names), SC-004
   (2 seconds), and SC-005 (under 1 minute).
-- 03-S13 (in-app warning) depends on the answer in Scope; 03-S01's push-delivered warning is
-  removed either way.
+- No budget warning of any kind is built here: 03-S01's push-delivered warning is removed in
+  `docs/requirements-changes.md` ("Prompts and warnings"), and its in-app replacement,
+  03-S13, stays in the backlog, as 02-S04 did for feature 002.

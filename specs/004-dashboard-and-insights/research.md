@@ -212,6 +212,11 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
     (with `ColumnSeries`), in `app/ui/` and `app/ui/charts/`, following §2c. Every other
     component exists (001 to 003). No new client component: the month picker, the tabs,
     and the currency switch are links, and the tails open in `Disclosure` (`<details>`).
+  - **Rendering**: both pages are rendered on every request. They read the session cookie
+    and the user's figures, so they are dynamic, and `AnalyticsLoader`'s calls to the API
+    are made with `cache: "no-store"`; nothing on either page is written to the Next.js
+    cache that the architecture backs with S3 and DynamoDB, so one user's figures are never
+    served to another, and a figure is never older than the page load (spec Assumptions).
   - **States**: each route has `loading.tsx` (the `Skeleton` in the page's shape) and
     `error.tsx` ("Your figures couldn't be loaded." and "Try again").
 - **Wording added to class diagram §2d** (the rest of §2d's Dashboard and Money in and out

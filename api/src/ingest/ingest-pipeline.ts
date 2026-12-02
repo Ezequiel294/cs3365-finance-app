@@ -1,4 +1,8 @@
-import type { Account, ImportJob } from "@shared/types";
+import { isKindAllowed } from "@shared/kinds";
+import type { Account, ImportJob, Rule } from "@shared/types";
+import { Categorizer } from "../categorize/categorizer";
+import { Normalizer } from "../categorize/normalizer";
+import { RuleSet } from "../categorize/rule-set";
 import type { Clock } from "../clock";
 import type { TransactItem } from "../repositories/dynamo-store";
 import { AlreadyClaimedError } from "../services/transaction-service";
@@ -35,6 +39,26 @@ export interface AccountReader {
   listAccounts(userId: string): Promise<Account[]>;
   findAccountByCard?(userId: string, last4: string): Promise<Account | undefined>;
   accountCountItem(userId: string, accountId: string, delta: number): TransactItem;
+  /** The user's rules (research R3): all of them once per import, or one for an alert. */
+  listRules?(userId: string): Promise<Rule[]>;
+  getRule?(userId: string, merchantKey: string): Promise<Rule | undefined>;
+}
+
+/**
+ * Normalizer → Categorizer for a statement row or alert (research R3, FR-020): the user's rule
+ * gives its category, tags, and kind; without one the row stays uncategorized (FR-021).
+ */
+function categorize(p: ParsedTransaction, ruleSet: RuleSet): void {
+  const key = Normalizer.normalize(p.merchantRaw);
+  if (key) p.merchantKey = key;
+  const result = Categorizer.categorize(ruleSet, key);
+  if (result.categorizedBy !== "rule") return;
+  if (result.categoryId) {
+    p.categoryId = result.categoryId;
+    p.categorizedBy = "rule";
+    p.tagIds = result.tagIds;
+  }
+  if (result.kind && isKindAllowed(p.direction, result.kind)) p.kind = result.kind;
 }
 
 export interface RawReader {
@@ -125,6 +149,8 @@ export class IngestPipeline {
     const accounts = await d.reference.listAccounts(userId);
     const ownIbans = accounts.map((a) => a.iban).filter(Boolean) as string[];
 
+    // The user's rules, read once for the whole file (research R3).
+    const ruleSet = RuleSet.from((await d.reference.listRules?.(userId)) ?? []);
     const parsed: ParsedTransaction[] = [];
     const rowErrors: { line: number; reason: string }[] = [];
     for (const row of data.rows) {
@@ -132,6 +158,8 @@ export class IngestPipeline {
         const p = CsvTemplateParser.parseRow(row, template, data.meta, account);
         ParsedRowSchema.parse(p);
         p.kind = KindResolver.resolve(p, template.kindRules, ownIbans, data.meta.holderName ?? "");
+        // Before the duplicate check, so a merge can compare both sides' filing (research R3, R7).
+        categorize(p, ruleSet);
         parsed.push(p);
       } catch (e) {
         const reason = e instanceof ZodError ? rowSchemaReason(e) : (e as Error).message;
@@ -291,6 +319,10 @@ export class IngestPipeline {
 
     parsed.accountId = account.id;
     parsed.sourceRef = messageId;
+    // One GetItem for this alert's merchant, under the connection's user only (FR-025).
+    const key = Normalizer.normalize(parsed.merchantRaw);
+    const rule = key ? await d.reference.getRule?.(userId, key) : undefined;
+    categorize(parsed, RuleSet.from(rule ? [rule] : []));
     const result = await d.transactions.saveParsed(userId, parsed, []);
     if (result.status === "saved") await d.transactions.bumpAccount(userId, account.id, 1);
     // The id of the transaction saved, or of the one it merged into (contracts/gmail-ingest.md).

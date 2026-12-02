@@ -11,3 +11,9 @@ describe("filingLabel (FR-005, FR-009, FR-024; class diagram 2d 'Filed by')", ()
     expect(filingLabel({})).toBe("Needs a category");
   });
 });
+
+describe("filingLabel for a rule (S5.5, FR-024)", () => {
+  it("names the merchant of the rule", () => {
+    expect(filingLabel({ categoryId: "groceries", categorizedBy: "rule", merchantRaw: "AUTOMERCADO ESCAZU 042" })).toBe("Filed by your rule for AUTOMERCADO ESCAZU 042");
+  });
+});

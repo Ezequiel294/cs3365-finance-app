@@ -260,3 +260,51 @@ describe("IngestPipeline.processCsv — BAC debit and credit counts (T167, FR-01
     expect(job.checksum).toMatchObject({ ok: false, expectedOutCount: 60, actualOutCount: 61 });
   });
 });
+
+describe("IngestPipeline.processCsv with the user's rules (02-S03, research R3)", () => {
+  let ctx: ReturnType<typeof setup>;
+  beforeEach(async () => {
+    ctx = setup();
+    await ctx.ref.putRule(USER, { merchantKey: "sinpe movil gasolina", categoryId: "fuel", tagIds: ["car"], updatedAt: "x" });
+    await ctx.ref.putRule(USER, { merchantKey: "dtr inversiones hapi vt", tagIds: [], kind: "transfer", updatedAt: "x" });
+    // Another user's rule for a merchant of the same statement is never applied (FR-025).
+    await ctx.ref.putRule("user-2", { merchantKey: "pago liberty móvil movistar", categoryId: "phone-internet", tagIds: [], updatedAt: "x" });
+    ctx.ref.listRulesCalls = 0;
+  });
+
+  const byRef = async () => new Map([...ctx.txns.items.get(USER)!.values()].map((t) => [t.statementRef, t]));
+
+  it("loads the importing user's rules with one query per import", async () => {
+    await startImport(ctx, "imp-r", BAC_USD, "bac-statement-usd.csv");
+    expect(ctx.ref.listRulesCalls).toBe(1);
+  });
+
+  it("files a covered row with the rule's category, tags, and kind, and it is not waiting (S5.1)", async () => {
+    await startImport(ctx, "imp-r", BAC_USD, "bac-statement-usd.csv");
+    const rows = await byRef();
+    expect(rows.get("958480982")).toMatchObject({ categoryId: "fuel", tagIds: ["car"], categorizedBy: "rule", kind: "sinpe_sent", merchantKey: "sinpe movil gasolina" });
+    expect(rows.get("958480982")!.uncatPK).toBeUndefined();
+    expect(rows.get("666456850")).toMatchObject({ kind: "transfer" });
+    expect(rows.get("666456850")!.categoryId).toBeUndefined();
+    expect(rows.get("666456850")!.uncatPK).toBeUndefined();
+  });
+
+  it("leaves an uncovered row uncategorized and waiting, with no fallback (S5.2)", async () => {
+    await startImport(ctx, "imp-r", BAC_USD, "bac-statement-usd.csv");
+    const liberty = (await byRef()).get("951570525")!;
+    expect(liberty.categoryId).toBeUndefined();
+    expect(liberty.uncatPK).toBe(`USER#${USER}`);
+  });
+
+  it("categorizes in the parse step, so the row given to the save already carries it (before the duplicate check)", async () => {
+    const seen: { merchantRaw: string; categoryId?: string }[] = [];
+    const svc = (ctx.pipeline as unknown as { deps: { transactions: { saveMatched: (...a: unknown[]) => Promise<unknown> } } }).deps.transactions;
+    const original = svc.saveMatched.bind(svc);
+    svc.saveMatched = async (...args: unknown[]) => {
+      seen.push(args[1] as { merchantRaw: string; categoryId?: string });
+      return original(...args);
+    };
+    await startImport(ctx, "imp-r", BAC_USD, "bac-statement-usd.csv");
+    expect(seen.find((p) => p.merchantRaw.startsWith("SINPE MOVIL Gasolina"))?.categoryId).toBe("fuel");
+  });
+});

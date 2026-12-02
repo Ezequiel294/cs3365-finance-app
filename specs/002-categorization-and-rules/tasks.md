@@ -224,21 +224,21 @@ inbox.
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T080 [P] [US5] Write `api/test/unit/categorize/categorizer.test.ts`: a rule for the key gives its category, tags, and kind with `categorizedBy = "rule"`; no rule gives no category and no fallback, including "Other" (S5.2, FR-021); the same input and rules give the same result every time (S5.4, FR-023); there is no global lookup (S5.6); one rule covers the same merchant in a CRC and a USD transaction, each keeping its currency (spec Edge Cases)
-- [ ] T081 [P] [US5] Extend `api/test/unit/transaction-service.create.test.ts`: with "Choose automatically" the user's rule files a manual entry with its category and tags, but the kind stays the form's (S5.1, FR-020); tags set by hand stay when the rule supplies the category; no rule → waiting
-- [ ] T082 [P] [US5] Extend `api/test/unit/ingest/process-csv.test.ts`: the user's rules are loaded with one query per import, keyed by the importing user only, so another user's rule for the same merchant is never applied (FR-025); a covered row gets the rule's category, tags, and kind and is not waiting; an uncovered row is waiting; the categorization happens before the duplicate check (research R3)
-- [ ] T083 [P] [US5] Extend `api/test/unit/ingest/process-email.test.ts`: an alert from a covered merchant is filed by the rule, including its kind; an uncovered one is waiting (S5.1); the rule is read for the connection's user only (FR-025)
-- [ ] T084 [P] [US5] Write `api/test/golden/categorized-reimport.test.ts`: run `bac-statement-usd.csv` and `bn-statement-usd.csv` through the CSV pipeline twice with the same fixed rule set (mocked store) and assert identical categories, tags, and kinds, and that the 58 BAC transfers are never waiting (SC-004, S3.6)
-- [ ] T085 [P] [US5] Write `api/test/acceptance/accuracy.test.ts`: 30 merchants with varying case, padding, and store numbers, one correction each answered "Always", then 3 new transactions per merchant; at least 80% get the expected category (SC-003, research R11); add the `accuracy` filter to the root `test` script if Vitest needs it
-- [ ] T086 [P] [US5] Extend `app/lib/filing-label.test.ts`: "Filed by your rule for {merchant}" for `categorizedBy = "rule"` (S5.5, FR-024)
+- [x] T080 [P] [US5] Write `api/test/unit/categorize/categorizer.test.ts`: a rule for the key gives its category, tags, and kind with `categorizedBy = "rule"`; no rule gives no category and no fallback, including "Other" (S5.2, FR-021); the same input and rules give the same result every time (S5.4, FR-023); there is no global lookup (S5.6); one rule covers the same merchant in a CRC and a USD transaction, each keeping its currency (spec Edge Cases)
+- [x] T081 [P] [US5] Extend `api/test/unit/transaction-service.create.test.ts`: with "Choose automatically" the user's rule files a manual entry with its category and tags, but the kind stays the form's (S5.1, FR-020); tags set by hand stay when the rule supplies the category; no rule → waiting
+- [x] T082 [P] [US5] Extend `api/test/unit/ingest/process-csv.test.ts`: the user's rules are loaded with one query per import, keyed by the importing user only, so another user's rule for the same merchant is never applied (FR-025); a covered row gets the rule's category, tags, and kind and is not waiting; an uncovered row is waiting; the categorization happens before the duplicate check (research R3)
+- [x] T083 [P] [US5] Extend `api/test/unit/ingest/process-email.test.ts`: an alert from a covered merchant is filed by the rule, including its kind; an uncovered one is waiting (S5.1); the rule is read for the connection's user only (FR-025)
+- [x] T084 [P] [US5] Write `api/test/golden/categorized-reimport.test.ts`: run `bac-statement-usd.csv` and `bn-statement-usd.csv` through the CSV pipeline twice with the same fixed rule set (mocked store) and assert identical categories, tags, and kinds, and that the 58 BAC transfers are never waiting (SC-004, S3.6)
+- [x] T085 [P] [US5] Write `api/test/acceptance/accuracy.test.ts`: 30 merchants with varying case, padding, and store numbers, one correction each answered "Always", then 3 new transactions per merchant; at least 80% get the expected category (SC-003, research R11); add the `accuracy` filter to the root `test` script if Vitest needs it
+- [x] T086 [P] [US5] Extend `app/lib/filing-label.test.ts`: "Filed by your rule for {merchant}" for `categorizedBy = "rule"` (S5.5, FR-024)
 
 ### Implementation for User Story 5
 
-- [ ] T087 [P] [US5] Implement `api/src/categorize/rule-set.ts` (the user's rules by key) and `api/src/categorize/categorizer.ts` (`categorize(ruleSet, merchantKey)`, no global rules) per research R3 (`data-model.md Rule.kind` applies to statement rows and alerts only)
-- [ ] T088 [US5] In `api/src/ingest/ingest-pipeline.ts`, run `Normalizer` → `Categorizer` after `KindResolver` and before `DuplicateMatcher` in `processCsv` (rules loaded once per import with `listRules`) and in `processEmail` (one `getRule`), replacing the kind with the rule's when it has one
-- [ ] T089 [US5] In `TransactionService.create` in `api/src/services/transaction-service.ts`, look up the user's rule when no category was chosen, apply its category and tags but not its kind, and keep tags set by hand
-- [ ] T090 [US5] Add the "Filed by your rule for {merchant}" case to `app/lib/filing-label.ts`
-- [ ] T091 [US5] Build, run all tests, deploy, run the 02-S03 scenarios of quickstart.md, and record the demo steps in `specs/002-categorization-and-rules/demo.md`
+- [x] T087 [P] [US5] Implement `api/src/categorize/rule-set.ts` (the user's rules by key) and `api/src/categorize/categorizer.ts` (`categorize(ruleSet, merchantKey)`, no global rules) per research R3 (`data-model.md Rule.kind` applies to statement rows and alerts only)
+- [x] T088 [US5] In `api/src/ingest/ingest-pipeline.ts`, run `Normalizer` → `Categorizer` after `KindResolver` and before `DuplicateMatcher` in `processCsv` (rules loaded once per import with `listRules`) and in `processEmail` (one `getRule`), replacing the kind with the rule's when it has one
+- [x] T089 [US5] In `TransactionService.create` in `api/src/services/transaction-service.ts`, look up the user's rule when no category was chosen, apply its category and tags but not its kind, and keep tags set by hand
+- [x] T090 [US5] Add the "Filed by your rule for {merchant}" case to `app/lib/filing-label.ts`
+- [x] T091 [US5] Build, run all tests, deploy, run the 02-S03 scenarios of quickstart.md, and record the demo steps in `specs/002-categorization-and-rules/demo.md`
 
 **Checkpoint**: All user stories work on the deployed app
 

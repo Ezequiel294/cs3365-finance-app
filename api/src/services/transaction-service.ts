@@ -39,6 +39,8 @@ export interface TransactionServiceDeps {
   catalog?: CatalogLookup;
   transactions: TransactionStore;
   store: TransactionWriteStore;
+  /** The user's rule for a manual entry; defaults to `reference` when it has `getRule`. */
+  rules?: { getRule(userId: string, merchantKey: string): Promise<Rule | undefined> };
   /** Category and tag rollups; without it no rollup items are written (001's tests). */
   aggregates?: AggregateStore;
   clock: Clock;
@@ -107,6 +109,7 @@ export class TransactionService {
   private readonly newId: () => string;
 
   private readonly catalog?: CatalogLookup;
+  private readonly rules?: { getRule(userId: string, merchantKey: string): Promise<Rule | undefined> };
   private readonly aggregates?: AggregateStore;
   private readonly sleep: (ms: number) => Promise<void>;
 
@@ -120,6 +123,8 @@ export class TransactionService {
     const ref = deps.reference as Partial<CatalogLookup>;
     this.catalog = deps.catalog ?? (ref.getCategories && ref.getTags ? (ref as CatalogLookup) : undefined);
     this.aggregates = deps.aggregates;
+    const withRules = deps.reference as Partial<{ getRule(userId: string, merchantKey: string): Promise<Rule | undefined> }>;
+    this.rules = deps.rules ?? (withRules.getRule ? (withRules as { getRule(userId: string, merchantKey: string): Promise<Rule | undefined> }) : undefined);
     this.sleep = deps.sleep ?? ((ms) => new Promise((r) => setTimeout(r, ms)));
   }
 
@@ -193,6 +198,16 @@ export class TransactionService {
       }
     }
     setMerchantKey(txn);
+    // "Choose automatically": the user's rule gives the category and its tags, never its kind;
+    // tags chosen in the form stay (research R3, FR-020).
+    if (!input.categoryId && txn.merchantKey && this.rules) {
+      const rule = await this.rules.getRule(userId, txn.merchantKey);
+      if (rule?.categoryId) {
+        txn.categoryId = rule.categoryId;
+        txn.categorizedBy = "rule";
+        if (!handTags) txn.tagIds = [...rule.tagIds];
+      }
+    }
     setIndexKeys(userId, txn);
     await this.write(userId, undefined, txn, [this.txns.putItem(userId, txn), this.ref.accountCountItem(userId, input.accountId, 1)]);
     return txn;
@@ -240,6 +255,15 @@ export class TransactionService {
       tagIds: existing.tagIds ?? [],
       version: existing.version + 1,
     };
+    // Research R7: a category or tags set by hand stay; otherwise the side with a category (the
+    // existing one if both), and the existing tags then the row's, up to 20.
+    if (!existing.categoryId && parsed.categoryId) {
+      merged.categoryId = parsed.categoryId;
+      merged.categorizedBy = parsed.categorizedBy ?? "rule";
+    }
+    if (!existing.userSetFields.includes("tagIds") && parsed.tagIds?.length) {
+      merged.tagIds = [...new Set([...(existing.tagIds ?? []), ...parsed.tagIds])].slice(0, MAX_TAGS);
+    }
     // R3 merged fields: a merchant set by hand stays; otherwise the alert's, which a BN
     // statement may have cut at 30 characters (FR-027).
     if (!existing.userSetFields.includes("merchantRaw") && parsed.source === "gmail" && parsed.merchantRaw) merged.merchantRaw = parsed.merchantRaw;
@@ -267,7 +291,8 @@ export class TransactionService {
       userSetFields: [],
       createdAt: this.clock.now().toISOString(),
       version: 1,
-      tagIds: [],
+      tagIds: parsed.tagIds ? [...parsed.tagIds] : [],
+      ...(parsed.categoryId ? { categoryId: parsed.categoryId, categorizedBy: parsed.categorizedBy ?? ("rule" as const) } : {}),
     };
   }
 

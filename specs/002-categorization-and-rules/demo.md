@@ -242,3 +242,79 @@ Demo steps for a person (signed in):
 
 Still needs a person: the remember question, the toast action, and the toasts in a browser,
 and SC-007 seen there (row and totals within 1 s).
+
+## Phase 7: US5 (02-S03) Have transactions categorized automatically
+
+What it shows: a new transaction from a merchant the user has a rule for is filed by that
+rule on every route, and names the rule; everything else waits in Review; nothing set by
+hand is changed.
+
+Tests: `categorize/categorizer.test.ts` (a rule gives its category, tags, and kind; no rule
+gives nothing, not even Other; no global rules; same result every time; one rule for both
+currencies), `transaction-service.create.test.ts` ("Choose automatically" takes the rule's
+category and tags but keeps the form's kind; tags chosen by hand stay; a chosen category
+wins; no rule → waiting), `ingest/process-csv.test.ts` (one `listRules` per import, the
+importing user's rules only, covered row filed with the rule's kind, uncovered row waiting,
+categorized before the save and duplicate check), `ingest/process-email.test.ts` (a covered
+alert filed with the rule's kind; another user's rule not applied),
+`transaction-service.merge.test.ts` (a rule-filed statement row merged into an
+uncategorized transaction gives it the category and adds its tags; a category, tags, and
+type set by hand stay, research R7, S5.3), `golden/categorized-reimport.test.ts` (both
+statement samples imported twice with a fixed rule set give identical results; the 58 BAC
+transfers never wait; Review equals the uncategorized counted rows), `acceptance/
+accuracy.test.ts` (SC-003: 30 corrections answered "Always", then 90 new transactions with
+other case, padding, and store numbers: **90/90 = 100%** filed as expected, at least 80%
+required), and `app/lib/filing-label.test.ts` ("Filed by your rule for {merchant}").
+
+The tests and code were written before an interrupted run; this run checked that each test
+catches a bug by breaking the code on purpose and restoring it (`~/tmp/p002/mutate.sh`, 16
+mutations): the categorizer answering "no rule" always (5 failures), the rule set finding
+nothing (4), the CSV categorize call removed (3) or reading another user's rules (3), the
+alert categorize call removed (1) or reading another user's rule (2), the rule's kind never
+applied (2), a manual entry's hand tags replaced (1) or its kind taken from the rule (1), the
+manual-entry lookup removed (3, including the accuracy test), the rule label removed (1), and
+a new row's rule category dropped (2). Two merge mutations (the row's category never taken, its tags
+never added) failed no test, so the two merge tests above were added; those and two more (the row's category taken over
+the kept one, tags set by hand replaced) now each fail one of them.
+`npm run test -- accuracy` runs the SC-003 test alone without an extra script.
+
+`npm run typecheck`: clean. `npx vitest run`: 69 files, 432 tests, all pass. `npx next
+build`: succeeds.
+
+Deploy: `~/tmp/p002/deploy.sh` (no `AWS::SSM::Parameter` in the 3 templates). Data
+unchanged, Api and Web `UPDATE_COMPLETE`. (The interrupted run's attempt had failed at asset
+publishing: "current credentials could not be used to assume
+'…cdk-hnb659fds-file-publishing-role…'", then `s3:PutObject` denied on the CDK assets bucket.
+The retry assumed the role and published normally; nothing was changed.)
+
+Verified on the deployed API, `ApiFn` invoked with the synthetic users `synthetic-p3-002u5`
+(with rules) and `synthetic-p3-002u5b` (none), each with one account "BAC dólares"
+(`~/tmp/p002/verify-us5.sh`; the import was started with `POST /api/imports` and the file
+copied to its `imports/<user>/<importId>.csv` key, as in 001's demo):
+
+| Scenario | Step | Result |
+|---|---|---|
+| Setup | `PUT /api/rules/…` for `automercado escazu` → Groceries, `sinpe movil gasolina` → Fuel + tag Car, `dtr inversiones hapi vt` → type `transfer` | `200` each, `filed: 0` |
+| S5.1 manual | `POST /api/transactions` "AUTOMERCADO ESCAZU 042", no category | `201`, Groceries, `categorizedBy: "rule"`, kind `purchase` (the form's), no `uncatPK` ✅ |
+| S5.2 | `POST /api/transactions` "PANADERIA DESCONOCIDA" | No category, `uncatPK` set, listed under `uncategorized` in `GET /api/review` ✅ |
+| S5.3 (manual) | `POST` "AUTOMERCADO ESCAZU 7" with Eating out | Eating out, `categorizedBy: "user"`; the rule did not replace it ✅ |
+| S5.1 import | `bac-statement-usd.csv` into the account | `DONE`, 65 imported; `SINPE MOVIL Gasolina_______` is Fuel + Car, `categorizedBy: "rule"`, kind `sinpe_sent`; `DTR:inversiones_hapi_VT` arrived as `transfer` (the rule's kind); Review lists 62 = 65 − 3 transfers − 1 filed + the unknown manual entry, none of them filed or transfers ✅ |
+| S5.6, FR-025 | The same file for `synthetic-p3-002u5b` | `DONE`, 65 imported, nothing filed: Gasolina waits, `DTR:inversiones_hapi_VT` stays `payment_sent`; Review lists 63 = 65 − 2 transfers ✅ |
+
+With one account per user only 2 or 3 rows are transfers, against 58 in 001's demo, which
+had the four sample accounts whose IBANs the BAC sample names. The 58-transfer case and S5.4
+(same result every time) are covered by the golden test.
+
+Demo steps for a person (signed in, after Phase 6's steps saved a rule for a merchant):
+
+1. "Add transaction" with that merchant's text (a different store number is fine) and
+   Category "Choose automatically" → Save: it is saved with the rule's category and is not in
+   Review; opening it shows "Filed by your rule for {merchant}".
+2. "Add transaction" with an unknown merchant: "Needs a category", listed in Review.
+3. Import a statement with rows from merchants that have rules: those rows arrive filed and
+   the rest wait in "To categorize".
+
+Still needs a person: the "Filed by your rule for {merchant}" line and "Choose
+automatically" in a browser, and S5.1 and S5.3 by alert email, which needs a real mailbox
+(the redacted sample alerts fail DKIM on the deployed app, as in 001's demo; the unit tests
+cover both).

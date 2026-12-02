@@ -124,3 +124,41 @@ describe("TransactionService.create with a category and tags (S2.6, research R3)
     await expect(svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01", tagIds: ["nope"] })).rejects.toMatchObject({ fields: { tagIds: expect.any(String) } });
   });
 });
+
+describe("TransactionService.create with 'Choose automatically' (S5.1, FR-020, research R3)", () => {
+  async function svcWithRule() {
+    const { globalCategories } = await import("../helpers/fake-reference");
+    ref.seedGlobal(...globalCategories());
+    ref.seedTags(USER, { id: "mine", name: "Mine", scope: "user" });
+    await ref.putRule(USER, { merchantKey: "spotify", categoryId: "subscriptions", tagIds: ["music"], kind: "card_payment", updatedAt: "x" });
+    return new TransactionService({ reference: ref, catalog: ref, transactions: txns, store: { async transactWrite(i: unknown[]) { txns.apply(i); ref.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: (() => { let k = 0; return () => `r-${++k}`; })() });
+  }
+  const entry = { accountId: "acc-1", direction: "out" as const, amountMinor: 1000, currency: "CRC" as const, localDate: "2026-12-01" };
+
+  it("files a manual entry by the user's rule, but keeps the form's kind", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "SPOTIFY" });
+    expect(t).toMatchObject({ categoryId: "subscriptions", tagIds: ["music"], categorizedBy: "rule", kind: "purchase" });
+    expect(t.userSetFields).not.toContain("categoryId");
+    expect(t.uncatPK).toBeUndefined();
+  });
+
+  it("keeps tags set by hand when the rule supplies the category", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "Spotify", tagIds: ["mine"] });
+    expect(t).toMatchObject({ categoryId: "subscriptions", tagIds: ["mine"], categorizedBy: "rule" });
+  });
+
+  it("does not apply the rule when the user chose a category", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "Spotify", categoryId: "entertainment" });
+    expect(t).toMatchObject({ categoryId: "entertainment", categorizedBy: "user" });
+  });
+
+  it("leaves an entry with no rule waiting", async () => {
+    const svc = await svcWithRule();
+    const t = await svc.create(USER, { ...entry, merchantRaw: "Unknown shop" });
+    expect(t.categoryId).toBeUndefined();
+    expect(t.uncatPK).toBe(`USER#${USER}`);
+  });
+});

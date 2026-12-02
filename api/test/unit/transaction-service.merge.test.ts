@@ -133,3 +133,23 @@ describe("TransactionService.merge of categorized sides (research R7, S5.3, FR-0
     expect(adds).toHaveLength(2);
   });
 });
+
+describe("TransactionService exact match of a rule-filed statement row (research R7, S5.3, FR-022)", () => {
+  const row = (existing: { localDate: string; amountMinor: number }) => ({ accountId: "acc-1", localDate: existing.localDate, direction: "out" as const, kind: "transfer" as const, currency: "CRC" as const, amountMinor: existing.amountMinor, merchantRaw: "AUTOMERCADO ESCAZU 042", statementRef: "s-1", source: "csv" as const, sourceRef: "fp-9", merchantKey: "automercado escazu", categoryId: "groceries", tagIds: ["b"], categorizedBy: "rule" as const });
+
+  it("gives an uncategorized transaction the row's rule category and adds its tags after the kept ones", async () => {
+    txns.seed(USER, transaction({ id: "alert", sources: ["gmail"], kind: "purchase", tagIds: ["a"], version: 1, uncatPK: `USER#${USER}`, uncatSK: "x" } as never));
+    const existing = (await txns.get(USER, "alert"))!;
+    await service.saveMatched(USER, row(existing), { type: "exact", existing });
+    const merged = (await txns.get(USER, "alert"))!;
+    expect(merged).toMatchObject({ categoryId: "groceries", categorizedBy: "rule", tagIds: ["a", "b"] });
+    expect(merged.uncatPK).toBeUndefined();
+  });
+
+  it("keeps the category, tags, and type the user set by hand", async () => {
+    txns.seed(USER, transaction({ id: "hand", sources: ["gmail"], kind: "purchase", categoryId: "eating-out", categorizedBy: "user", tagIds: ["mine"], userSetFields: ["categoryId", "tagIds", "kind"], version: 1 }));
+    const existing = (await txns.get(USER, "hand"))!;
+    await service.saveMatched(USER, row(existing), { type: "exact", existing });
+    expect(await txns.get(USER, "hand")).toMatchObject({ categoryId: "eating-out", categorizedBy: "user", tagIds: ["mine"], kind: "purchase" });
+  });
+});

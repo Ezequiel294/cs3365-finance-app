@@ -207,7 +207,7 @@ results of `bank-formats.md` §5.
 - [X] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, later 3,008 MB by research R10; 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
 - [X] T084 [P] [US4] Add `Stepper`, `StatTile`, and `StatusBadge` to `app/ui/`
 - [X] T085 [US4] Implement `app/actions/imports.ts` (`startImport`, `getImport`)
-- [X] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases)
+- [X] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases; superseded by T169, which opens the account form in the wizard)
 - [X] T087 [US4] Add "Import a statement" under More in `app/(app)/layout.tsx`
 - [X] T088 [US4] Build, run all tests, deploy, run the 01-S02 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 

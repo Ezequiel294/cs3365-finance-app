@@ -56,7 +56,7 @@ SC-002, SC-004, and SC-005 are checked on the deployed app ([quickstart.md](quic
 (001's layout).
 
 **Performance Goals**: Each page shows its figures within 1.5 s for a user with 5,000
-transactions (SC-001): the dashboard makes three reads, one `BatchGetItem` of 24 keys plus
+transactions (SC-001): the dashboard makes three reads (four for a month older than the last twelve), one `BatchGetItem` of 24 keys plus
 two single-page queries, then a breakdown query (≤ 50 items) and 003's progress read in
 parallel; none scans transactions.
 
@@ -77,7 +77,7 @@ write path changed to carry the month deltas.
 
 | Principle | Pre-research | Post-design |
 |---|---|---|
-| I. Every requirement traces to a 1-pager story | Pass. 4 stories with their IDs (04-S01a supporting, as 01-S02a and 02-S02a); departures recorded in `requirements-changes.md` (Dashboard month, Dashboard currency, Tag limits on the dashboard, Presentation, Classifying spending) | Pass, with one spec gap found (research R5): FR-028a's currency rule disagrees with US1 scenario 12 for a user whose accounts are in one currency and whose transactions are all in the other. The plan follows scenario 12; FR-028a needs a revision |
+| I. Every requirement traces to a 1-pager story | Pass. 4 stories with their IDs (04-S01a supporting, as 01-S02a and 02-S02a); departures recorded in `requirements-changes.md` (Dashboard month, Dashboard currency, Tag limits on the dashboard, Presentation, Classifying spending) | Pass, with one spec gap found and fixed (research R5): FR-028a's currency rule disagreed with US1 scenario 12 for a user whose accounts are in one currency and whose transactions are all in the other. The plan follows scenario 12, and FR-028a was revised to match |
 | II. Behavior in the spec, structure in the plan | Pass. Items, routes, and components appear only in plan artifacts | Pass |
 | III. The stack and the diagrams are fixed | Pass. No new AWS service, table, or index | Pass, provided the diagram updates below land in this pull request. No client component added: the month picker, tabs, currency switch, and tails are links and `<details>`; pages and charts are server-rendered |
 | IV. Test-first; each story phase leaves the app working | Pass by plan: each story phase starts with failing tests | Pass |

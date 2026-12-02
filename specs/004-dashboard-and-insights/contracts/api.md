@@ -55,5 +55,5 @@ transaction's `TOTAL` and `UNTAGGED` month items (research R1, R2).
 
 | Page | Search parameters | Reads |
 |---|---|---|
-| `/dashboard` **Δ** (replaces the `/` redirect to `/transactions`) | `month`, `currency`, `groupBy` (`category` by default); invalid values ignored, `month` clamped to `firstMonth` … the current month | Spending summary (12 months), the breakdown of `groupBy`, budgets progress |
+| `/dashboard` **Δ** (replaces the `/` redirect to `/transactions`) | `month`, `currency`, `groupBy` (`category` by default); invalid values ignored, `month` clamped to `firstMonth` … the current month | Spending summary for the 12 months ending with the current month (and, for an older `month`, the 6 months ending with it), the breakdown of `groupBy`, budgets progress |
 | `/cashflow` | `currency` | Spending summary (the 12 months ending with the current month) |

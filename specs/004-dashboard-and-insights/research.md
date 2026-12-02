@@ -110,7 +110,11 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
   - **Month**: the `month` in the URL, clamped to `firstMonth` … current month
     (Clarification 2); otherwise the current month if its row in that currency has
     `count > 0`, otherwise the latest month of the twelve that has (FR-002, rule 5 of §2b).
-    The twelve months loaded end with the URL's month, or with the current month.
+    The twelve months loaded always end with the current month, so the currency, the
+    switch, and the opening month are decided over "the last twelve months" of FR-028a
+    whatever month is shown. When the chosen month is older than those twelve, a second
+    totals call reads the six months ending with it, for its tiles, its other-currency
+    notice, and "Last 6 months".
   - **Other-currency notice**: shown when the month's row in the other currency has
     `count > 0`: "You also have {dollar | colones} transactions in {month}." (FR-028b).
   - **Empty**: no row in either currency has `count > 0` and `firstMonth` is absent → the
@@ -119,10 +123,10 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
   bookmarked (US1 scenario 3). Invalid values are ignored.
 - **Spec gap found**: the currency rule of FR-028a ("the currency all the user's accounts
   share, or colones") and US1 scenario 12 ("every transaction of the user is in one
-  currency … every figure is in that currency") disagree for a user whose accounts are in
+  currency … every figure is in that currency") disagreed for a user whose accounts are in
   colones and whose only transactions are in dollars. The decision follows scenario 12
   (the currency with data first), because the other reading opens on an empty page while a
-  full one exists. FR-028a needs the same order in a spec revision.
+  full one exists; FR-028a was revised to the same order.
 - **Rationale**: Spec FR-002, FR-003, FR-007, FR-028 to FR-028b, Clarifications 1 and 2;
   the 04-S01a sequence (one totals call drives the tiles, the six-month chart, and the
   month). `count`, not the amounts, decides "has data", because a month's refunds can net
@@ -175,7 +179,8 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
   `DataTable` newest first. With fewer than three months shown, `ChartFrame` prints "Trends
   appear after three months of data. You have {n} so far." and the table instead of the
   chart (`minPoints = 3`). The dashboard's "Last 6 months" uses the six months ending with
-  its month, from the same twelve rows, with the same rule and the link "See 12 months".
+  its month, from the twelve rows (or the second call of R5 for an older month), with the
+  same rule and the link "See 12 months".
 - **Rationale**: Spec US4, FR-018 to FR-023; the 04-S06 sequence; §2c `ColumnChart`.
 - **Alternatives considered**: Spending as a line over income columns (rejected: §2c, no
   dual series types; columns in fixed slots).
@@ -233,7 +238,8 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
     `firstMonth` from a transfer-only month; the tag limit rule with one, two, a weekly, a
     multi-tag, and an other-currency budget); `breakdown.ts` (six rows and the tail, Other
     and Uncategorized last, below-zero rows, ties, the three headline cases, rows adding up
-    to Spent); `dashboard-view.ts` (each currency case, including R5's gap; opening month;
+    to Spent); `dashboard-view.ts` (each currency case, including a user whose accounts are in colones and whose transactions are all in dollars,
+    and a chosen month older than the last twelve; opening month;
     clamping; the notice); `cashflow.ts` (months shown, zeros after the first month,
     `minPoints`); `scale.ts` (the bar maximum includes a marker, column positions);
     `backfill-month-totals` (idempotent).

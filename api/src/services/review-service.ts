@@ -1,5 +1,6 @@
 import { ConflictError, GoneError, NotFoundError } from "../errors";
 import { isConditionFailure } from "../repositories/dynamo-store";
+import { STUCK_MESSAGE_MS } from "../repositories/ingestion-repository";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -10,14 +11,14 @@ export interface UnparsedEmail {
 }
 
 export interface ReviewMessageStore {
-  getMessage(userId: string, messageId: string): Promise<{ messageId: string; status: string; reason?: string; receivedAt: string } | undefined>;
+  getMessage(userId: string, messageId: string): Promise<{ messageId: string; status: string; reason?: string; receivedAt: string; claimedAt?: string } | undefined>;
   updateMessage(userId: string, message: Record<string, unknown>): Promise<void>;
   deleteUnparsed(userId: string, entry: { messageId: string; receivedAt: string }): Promise<void>;
   listUnparsed(userId: string): Promise<UnparsedEmail[]>;
 }
 
 export interface ReviewPipeline {
-  reprocessFromStore(userId: string, messageId: string): Promise<{ status: string; reason?: string; transactionId?: string }>;
+  reprocessFromStore(userId: string, messageId: string, receivedAt?: string): Promise<{ status: string; reason?: string; transactionId?: string }>;
 }
 
 export interface ReviewTransactions {
@@ -85,17 +86,43 @@ export class ReviewService {
     }
   }
 
-  /** Retries an email that was not understood (01-S08c, research R7). */
+  /**
+   * Retries an email that was not understood (01-S08c, research R7). The `UNPARSED#` entry is
+   * removed only once the retry ends `imported` or `rejected`; a still-`unparsed` outcome has
+   * rewritten it with the new reason. If reprocessing throws, the record goes back to
+   * `unparsed` with its reason and the entry stays, so the email is still listed and can be
+   * retried: the script will not send it again (T179, analyze I6).
+   */
   async retry(userId: string, messageId: string): Promise<{ status: string; reason?: string; transactionId?: string }> {
     const message = await this.deps.ingestion.getMessage(userId, messageId);
     if (!message) throw new NotFoundError("That email no longer exists.");
-    if (message.status !== "unparsed") throw new ConflictError("Nothing to retry.");
+    if (message.status !== "unparsed" && !isStuckRetry(message)) throw new ConflictError("Nothing to retry.");
     if (Date.now() - new Date(message.receivedAt).getTime() > THIRTY_DAYS_MS) {
       await this.deps.ingestion.deleteUnparsed(userId, message);
       throw new GoneError("This email is no longer stored. Add the purchase by hand or import its statement.");
     }
-    await this.deps.ingestion.updateMessage(userId, { messageId, status: "processing", receivedAt: message.receivedAt });
-    await this.deps.ingestion.deleteUnparsed(userId, message);
-    return this.deps.pipeline.reprocessFromStore(userId, messageId);
+    const { reason, receivedAt } = message;
+    await this.deps.ingestion.updateMessage(userId, { messageId, status: "processing", reason, receivedAt, claimedAt: new Date().toISOString() });
+    let result: { status: string; reason?: string; transactionId?: string };
+    try {
+      result = await this.deps.pipeline.reprocessFromStore(userId, messageId, receivedAt);
+    } catch (e) {
+      // If this write fails too, the record stays `processing` with its reason, and
+      // isStuckRetry lets the user retry it after a minute.
+      await this.deps.ingestion.updateMessage(userId, { messageId, status: "unparsed", reason, receivedAt }).catch(() => undefined);
+      throw e;
+    }
+    if (result.status !== "unparsed") await this.deps.ingestion.deleteUnparsed(userId, message);
+    return result;
   }
+}
+
+/**
+ * A retry's `processing` record keeps the email's reason; one older than a minute belongs to a
+ * request that has ended (`ApiFn` stops at 15 s), so it can be retried (T154, T179). The
+ * script's own claim has no reason and is not retryable.
+ */
+function isStuckRetry(message: { status: string; reason?: string; claimedAt?: string }): boolean {
+  if (message.status !== "processing" || !message.reason || !message.claimedAt) return false;
+  return Date.now() - new Date(message.claimedAt).getTime() > STUCK_MESSAGE_MS;
 }

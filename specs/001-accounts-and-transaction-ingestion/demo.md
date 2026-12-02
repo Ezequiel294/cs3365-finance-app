@@ -728,3 +728,22 @@ Tests: `npx vitest run`, 51 files, 291 tests, all pass. `npm run typecheck` and
 into it. On that deployed app a person checks, signed in, that the Accounts page lists the
 accounts, that "Add an account" and "Edit" open the form, and that editing a BN or USD account
 still starts from its own bank and currency.
+
+### T179: a failed retry keeps the email retryable
+
+Added after the final `speckit.analyze` run of 2026-12-02 (finding I6): `ReviewService.retry`
+set the `MSG#` record to `processing` and deleted the `UNPARSED#` entry before reprocessing, so
+a retry that threw (a DKIM `503`, a failed read or write) left the email in no list, a second
+retry answered `404`, and the script never resent it because it had labelled it.
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T179 | `review-service.retry.test.ts`: after a throwing retry the record stayed `processing` and a second retry answered `409`; a retry left `processing` over a minute could not be retried; the pipeline was not given the stored `receivedAt`. `process-email.test.ts` (the real pipeline): `reprocessFromStore` deleted the record it did not claim, and after a failed save or a DKIM `503` the `MSG#` record was gone | `retry` keeps the reason on the `processing` record, reprocesses with the stored `receivedAt`, and deletes the `UNPARSED#` entry only once the retry ends `imported` or `rejected` (a still-`unparsed` outcome rewrites the same entry). When reprocessing throws, the record goes back to `unparsed` with its reason, the entry stays, and the error reaches the user; a second retry then records the alert. `processEmail` no longer releases a claim on a retry (`skipClaim`), and a retry left `processing` for over a minute can be retried again (T154) |
+
+Seven of the ten new tests failed on the old code; the other three guard outcomes that already
+worked (a retry ending `rejected`, a still-unknown card, and the `409` cases). Tests: `npx vitest run`, 51
+files, 301 tests, all pass. `npm run typecheck` and `npx next build` are clean.
+
+**Not deployed from this branch**, for the same reason as T178: T179 reaches AWS with feature
+002's next deploy after 001 is merged into it. On that deployed app a person checks, signed in,
+that a retry of an email under "Emails not understood" still records it once its card is added.

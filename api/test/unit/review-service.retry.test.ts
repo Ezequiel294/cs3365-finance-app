@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ConflictError, GoneError, NotFoundError } from "../../src/errors";
+import { ConflictError, GoneError, NotFoundError, ServiceUnavailableError } from "../../src/errors";
 import { ReviewService } from "../../src/services/review-service";
 
 const USER = "user-1";
@@ -21,15 +21,26 @@ class FakeStore {
 
 let store: FakeStore;
 let reprocessed: string[];
-let pipeline: { reprocessFromStore: (u: string, id: string) => Promise<{ status: string; reason?: string }> };
+let pipeline: { reprocessFromStore: (u: string, id: string, receivedAt?: string) => Promise<{ status: string; reason?: string }> };
 let service: ReviewService;
 let nextResult: { status: string; reason?: string };
+let nextError: Error | undefined;
+let seen: { status: string; receivedAt?: string }[];
 
 beforeEach(() => {
   store = new FakeStore();
   reprocessed = [];
   nextResult = { status: "imported" };
-  pipeline = { reprocessFromStore: async (u, id) => { reprocessed.push(id); return nextResult; } };
+  nextError = undefined;
+  seen = [];
+  pipeline = {
+    reprocessFromStore: async (u, id, receivedAt) => {
+      reprocessed.push(id);
+      seen.push({ status: store.messages.get(id)?.status, receivedAt });
+      if (nextError) throw nextError;
+      return nextResult;
+    },
+  };
   service = new ReviewService({ ingestion: store as never, pipeline: pipeline as never });
 });
 
@@ -72,5 +83,62 @@ describe("ReviewService.retry (01-S08c, research R7)", () => {
     store.unparsed.set("b", { messageId: "b", reason: "NO_TEMPLATE", receivedAt: iso(31 * DAY) });
     const list = await service.list(USER);
     expect(list.unparsed.map((e: { messageId: string }) => e.messageId)).toEqual(["a"]);
+  });
+});
+
+describe("ReviewService.retry when reprocessing fails (T179, analyze 2026-12-02 I6, US7, FR-024, FR-025)", () => {
+  function unparsedEmail(receivedAt = iso(DAY)) {
+    store.messages.set("m1", { messageId: "m1", status: "unparsed", reason: "UNKNOWN_CARD:1111", receivedAt });
+    store.unparsed.set("m1", { messageId: "m1", reason: "UNKNOWN_CARD:1111", receivedAt });
+  }
+
+  it("rethrows, puts the record back to unparsed with its reason, and keeps the UNPARSED# entry", async () => {
+    unparsedEmail();
+    nextError = new ServiceUnavailableError();
+    await expect(service.retry(USER, "m1")).rejects.toBeInstanceOf(ServiceUnavailableError);
+    expect(store.messages.get("m1")).toMatchObject({ status: "unparsed", reason: "UNKNOWN_CARD:1111" });
+    expect(store.unparsed.has("m1")).toBe(true);
+    expect((await service.list(USER)).unparsed.map((e) => e.messageId)).toEqual(["m1"]);
+  });
+
+  it("lets a second retry run after a failed one, and that success removes the entry", async () => {
+    unparsedEmail();
+    nextError = new Error("S3 read failed");
+    await expect(service.retry(USER, "m1")).rejects.toThrow("S3 read failed");
+    nextError = undefined;
+    const result = await service.retry(USER, "m1");
+    expect(result.status).toBe("imported");
+    expect(reprocessed).toEqual(["m1", "m1"]);
+    expect(store.unparsed.has("m1")).toBe(false);
+  });
+
+  it("reprocesses while the record is processing, with its stored receivedAt", async () => {
+    const receivedAt = iso(DAY);
+    unparsedEmail(receivedAt);
+    await service.retry(USER, "m1");
+    expect(seen).toEqual([{ status: "processing", receivedAt }]);
+  });
+
+  it("removes the entry when the retry ends rejected", async () => {
+    unparsedEmail();
+    nextResult = { status: "rejected" };
+    await service.retry(USER, "m1");
+    expect(store.unparsed.has("m1")).toBe(false);
+  });
+
+  it("retries a retry left processing for over a minute (T154 stuck-claim rule)", async () => {
+    store.messages.set("m1", { messageId: "m1", status: "processing", reason: "UNKNOWN_CARD:1111", claimedAt: iso(2 * 60 * 1000), receivedAt: iso(DAY) });
+    store.unparsed.set("m1", { messageId: "m1", reason: "UNKNOWN_CARD:1111", receivedAt: iso(DAY) });
+    const result = await service.retry(USER, "m1");
+    expect(result.status).toBe("imported");
+    expect(store.unparsed.has("m1")).toBe(false);
+  });
+
+  it("returns 409 for a retry still running, or a processing claim that is not a retry's", async () => {
+    store.messages.set("m1", { messageId: "m1", status: "processing", reason: "UNKNOWN_CARD:1111", claimedAt: iso(10 * 1000), receivedAt: iso(DAY) });
+    await expect(service.retry(USER, "m1")).rejects.toBeInstanceOf(ConflictError);
+    store.messages.set("m2", { messageId: "m2", status: "processing", claimedAt: iso(2 * 60 * 1000), receivedAt: iso(DAY) });
+    await expect(service.retry(USER, "m2")).rejects.toBeInstanceOf(ConflictError);
+    expect(reprocessed).toEqual([]);
   });
 });

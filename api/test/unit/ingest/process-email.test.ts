@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IngestPipeline } from "../../../src/ingest/ingest-pipeline";
+import { ServiceUnavailableError } from "../../../src/errors";
+import { ReviewService } from "../../../src/services/review-service";
 import { TransactionService } from "../../../src/services/transaction-service";
 import { account, FakeReference } from "../../helpers/fake-reference";
 import { FakeIngestion } from "../../helpers/fake-ingestion";
@@ -27,12 +29,12 @@ function setup(withCard1111 = true) {
   (ingestion as any).updateMessage = async (u: string, m: any) => messages.set(m.messageId, m);
   (ingestion as any).putUnparsed = async (u: string, e: any) => unparsed.set(e.messageId, e);
   (ingestion as any).deleteUnparsed = async (u: string, e: any) => unparsed.delete(e.messageId);
-  const dkim = { verify: async () => true };
+  const dkim: { verify: (mime: Uint8Array, domain: string) => Promise<boolean> } = { verify: async () => true };
   const failures = { next: 0 };
   const store = { async transactWrite(items: unknown[]) { if (failures.next > 0) { failures.next -= 1; throw new Error("ServiceUnavailable"); } txns.apply(items); ref.apply(items); } };
   const txnService = new TransactionService({ reference: ref, transactions: txns, store, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: (() => { let n = 0; return () => `t-${++n}`; })() });
   const pipeline = new IngestPipeline({ ingestion, reference: ref, raw, transactions: txnService, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, dkim, senders: () => ["notificacionbac@baccredomatic.cr", "bncontacto@bncr.fi.cr"] });
-  return { ref, txns, ingestion, raw, pipeline, messages, unparsed, failures };
+  return { ref, txns, ingestion, raw, pipeline, messages, unparsed, failures, dkim };
 }
 
 function eml(file: string) {
@@ -101,5 +103,63 @@ describe("IngestPipeline.processEmail transaction id (T172, contracts/gmail-inge
     const [saved] = [...ctx.txns.items.get(USER)!.values()];
     expect(result).toMatchObject({ status: "imported", transactionId: saved.id });
     expect(ctx.messages.get("msg-bac")).toMatchObject({ status: "imported", transactionId: saved.id });
+  });
+});
+
+describe("Retrying an email that was not understood when reprocessing throws (T179, analyze 2026-12-02 I6, T154)", () => {
+  const RECEIVED = "2026-11-10T18:18:49.000Z";
+
+  function unparsedCtx() {
+    const ctx = setup();
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    ctx.messages.set("msg-bac", { messageId: "msg-bac", status: "unparsed", reason: "UNKNOWN_CARD:1111", receivedAt: RECEIVED });
+    ctx.unparsed.set("msg-bac", { messageId: "msg-bac", reason: "UNKNOWN_CARD:1111", receivedAt: RECEIVED });
+    const review = new ReviewService({ ingestion: ctx.ingestion as never, pipeline: ctx.pipeline });
+    return { ...ctx, review };
+  }
+
+  it("reprocessFromStore does not release a claim it did not take", async () => {
+    const ctx = unparsedCtx();
+    ctx.messages.set("msg-bac", { messageId: "msg-bac", status: "processing", reason: "UNKNOWN_CARD:1111", receivedAt: RECEIVED });
+    ctx.failures.next = 1;
+    await expect(ctx.pipeline.reprocessFromStore(USER, "msg-bac")).rejects.toThrow("ServiceUnavailable");
+    expect(ctx.messages.get("msg-bac")).toMatchObject({ status: "processing", reason: "UNKNOWN_CARD:1111" });
+  });
+
+  it("a failed save leaves the email unparsed with its reason and listed; the second retry records it", async () => {
+    const ctx = unparsedCtx();
+    ctx.failures.next = 1;
+    await expect(ctx.review.retry(USER, "msg-bac")).rejects.toThrow("ServiceUnavailable");
+    expect(ctx.messages.get("msg-bac")).toMatchObject({ status: "unparsed", reason: "UNKNOWN_CARD:1111", receivedAt: RECEIVED });
+    expect(ctx.unparsed.get("msg-bac")).toMatchObject({ reason: "UNKNOWN_CARD:1111" });
+
+    const again = await ctx.review.retry(USER, "msg-bac");
+    expect(again.status).toBe("imported");
+    expect(ctx.unparsed.has("msg-bac")).toBe(false);
+    expect(ctx.messages.get("msg-bac")).toMatchObject({ status: "imported", transactionId: again.transactionId });
+    expect(ctx.txns.items.get(USER)!.size).toBe(1);
+  });
+
+  it("a DKIM 503 on the retry leaves the email retryable", async () => {
+    const ctx = unparsedCtx();
+    ctx.dkim.verify = async () => { throw new ServiceUnavailableError(); };
+    await expect(ctx.review.retry(USER, "msg-bac")).rejects.toBeInstanceOf(ServiceUnavailableError);
+    expect(ctx.messages.get("msg-bac")).toMatchObject({ status: "unparsed", reason: "UNKNOWN_CARD:1111" });
+    expect(ctx.unparsed.has("msg-bac")).toBe(true);
+
+    ctx.dkim.verify = async () => true;
+    expect((await ctx.review.retry(USER, "msg-bac")).status).toBe("imported");
+    expect(ctx.unparsed.has("msg-bac")).toBe(false);
+  });
+
+  it("a retry that still cannot route the card keeps the entry with its reason", async () => {
+    const ctx = setup(false);
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    ctx.messages.set("msg-bac", { messageId: "msg-bac", status: "unparsed", reason: "UNKNOWN_CARD:1111", receivedAt: RECEIVED });
+    ctx.unparsed.set("msg-bac", { messageId: "msg-bac", reason: "UNKNOWN_CARD:1111", receivedAt: RECEIVED });
+    const review = new ReviewService({ ingestion: ctx.ingestion as never, pipeline: ctx.pipeline });
+    const result = await review.retry(USER, "msg-bac");
+    expect(result).toMatchObject({ status: "unparsed", reason: "UNKNOWN_CARD:1111" });
+    expect(ctx.unparsed.get("msg-bac")).toMatchObject({ reason: "UNKNOWN_CARD:1111", receivedAt: RECEIVED });
   });
 });

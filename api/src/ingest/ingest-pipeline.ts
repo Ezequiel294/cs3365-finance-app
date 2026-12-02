@@ -8,29 +8,53 @@ import { CsvTemplateParser, RowError } from "./csv-template-parser";
 import { KindResolver } from "./kind-resolver";
 import { ParsedRowSchema } from "./parsed-row-schema";
 import { TemplateRegistry } from "./template-registry";
-import type { CsvTemplate, ParsedTransaction, StatementData } from "./types";
+import type { ParsedTransaction } from "./types";
 import { createHash } from "node:crypto";
-import { flow } from "@shared/money";
+import { EmailParseError, EmailTemplateParser } from "./email-template-parser";
+import { DkimVerifier } from "./dkim-verifier";
+import { simpleParser } from "mailparser";
 
 export interface IngestionWriter {
   getImport(userId: string, id: string): Promise<ImportJob | undefined>;
   updateImport(userId: string, job: ImportJob): Promise<void>;
   setFileStatus(userId: string, sha256: string, status: string): Promise<void>;
   rowClaimItem(userId: string, fingerprint: string): TransactItem;
+  claimMessage?(userId: string, messageId: string): Promise<boolean>;
+  getMessage?(userId: string, messageId: string): Promise<unknown>;
+  updateMessage?(userId: string, message: Record<string, unknown>): Promise<void>;
+  putUnparsed?(userId: string, entry: Record<string, unknown>): Promise<void>;
 }
 
 export interface AccountReader {
   getAccount(userId: string, id: string): Promise<Account | undefined>;
   listAccounts(userId: string): Promise<Account[]>;
+  findAccountByCard?(userId: string, last4: string): Promise<Account | undefined>;
   accountCountItem(userId: string, accountId: string, delta: number): TransactItem;
 }
 
 export interface RawReader {
   getObject(key: string): Promise<Uint8Array>;
+  putRawEmail?(userId: string, messageId: string, mime: string | Uint8Array): Promise<string>;
 }
 
 export interface WriteStore {
   transactWrite(items: TransactItem[]): Promise<void>;
+}
+
+export interface EmailVerifier {
+  verify(mime: Uint8Array, dkimDomain: string): Promise<boolean>;
+}
+
+export interface EmailMeta {
+  sender: string;
+  subject: string;
+  receivedAt: string;
+}
+
+export interface IngestResult {
+  status: "imported" | "duplicate" | "rejected" | "unparsed";
+  reason?: string;
+  transactionId?: string;
 }
 
 export interface IngestPipelineDeps {
@@ -39,6 +63,8 @@ export interface IngestPipelineDeps {
   raw: RawReader;
   transactions: TransactionService;
   clock: Clock;
+  dkim?: EmailVerifier;
+  senders?: () => string[];
 }
 
 const MESSAGES = {
@@ -104,7 +130,6 @@ export class IngestPipeline {
         if (e instanceof AlreadyClaimedError) skipped += 1;
         else throw e;
       }
-      void flow;
     }
 
     if (imported > 0) {
@@ -119,6 +144,57 @@ export class IngestPipeline {
     await d.ingestion.updateImport(userId, done);
     await d.ingestion.setFileStatus(userId, job.fileHash, "DONE");
     return done;
+  }
+
+  /** Parses a raw MIME alert, stores it, and processes it (POST /ingest/gmail). */
+  async ingestRawEmail(userId: string, mime: string): Promise<IngestResult> {
+    const mail = await simpleParser(Buffer.from(mime));
+    const messageId = (mail.messageId ?? "").replace(/^<|>$/g, "") || createHash("sha256").update(mime).digest("hex");
+    const sender = mail.from?.value?.[0]?.address ?? "";
+    const subject = mail.subject ?? "";
+    const receivedAt = (mail.date ?? this.deps.clock.now()).toISOString();
+    const rawRef = (await this.deps.raw.putRawEmail?.(userId, messageId, mime)) ?? `raw/${userId}/${messageId}.eml`;
+    return this.processEmail(userId, messageId, rawRef, { sender, subject, receivedAt });
+  }
+
+  /** Reads one alert email into a transaction (01-S08, contracts/gmail-ingest.md order). */
+  async processEmail(userId: string, messageId: string, rawRef: string, meta: EmailMeta): Promise<IngestResult> {
+    const d = this.deps;
+    const claimed = (await d.ingestion.claimMessage?.(userId, messageId)) ?? true;
+    if (!claimed) return { status: "duplicate" };
+
+    const finish = async (status: IngestResult["status"], reason?: string, transactionId?: string): Promise<IngestResult> => {
+      await d.ingestion.updateMessage?.(userId, { messageId, status, reason, transactionId, receivedAt: meta.receivedAt });
+      if (status === "unparsed") {
+        await d.ingestion.putUnparsed?.(userId, { messageId, reason, receivedAt: meta.receivedAt, ttl: Math.floor(new Date(meta.receivedAt).getTime() / 1000) + 30 * 24 * 60 * 60 });
+      }
+      return { status, reason, transactionId };
+    };
+
+    if (!TemplateRegistry.isAllowedSender(meta.sender)) return finish("rejected");
+    const template = TemplateRegistry.match(meta.sender, meta.subject);
+    if (!template) return finish("unparsed", "NO_TEMPLATE");
+
+    const mime = await d.raw.getObject(rawRef);
+    const dkim = this.deps.dkim ?? new DkimVerifier();
+    if (!(await dkim.verify(mime, template.dkimDomain))) return finish("rejected");
+
+    let parsed: ParsedTransaction;
+    try {
+      parsed = await EmailTemplateParser.parse(mime, template);
+    } catch (e) {
+      if (e instanceof EmailParseError) return finish("unparsed", e.reason);
+      throw e;
+    }
+
+    const account = await d.reference.findAccountByCard?.(userId, parsed.cardLast4 ?? "");
+    if (!account) return finish("unparsed", `UNKNOWN_CARD:${parsed.cardLast4 ?? ""}`);
+
+    parsed.accountId = account.id;
+    parsed.sourceRef = messageId;
+    const txn = await d.transactions.save(userId, parsed, []);
+    await d.transactions.bumpAccount(userId, account.id, 1);
+    return finish("imported", undefined, txn.id);
   }
 
   private async fail(userId: string, job: ImportJob, reason: string): Promise<ImportJob> {

@@ -1,4 +1,4 @@
-import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { createPresignedPost, type PresignedPost } from "@aws-sdk/s3-presigned-post";
 
 /** The private `raw-ingest` bucket (class diagram 3c). */
@@ -15,6 +15,13 @@ export class RawObjectStore {
       Fields: { key },
       Expires: 300,
     });
+  }
+
+  /** Stores a raw email under raw/<userId>/<messageId>.eml and returns the key. */
+  async putRawEmail(userId: string, messageId: string, mime: string | Uint8Array): Promise<string> {
+    const key = `raw/${userId}/${messageId}.eml`;
+    await this.client.send(new PutObjectCommand({ Bucket: this.bucket, Key: key, Body: typeof mime === "string" ? mime : Buffer.from(mime) }));
+    return key;
   }
 
   async getObject(key: string): Promise<Uint8Array> {

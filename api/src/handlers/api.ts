@@ -6,6 +6,8 @@ import { logger as defaultLogger, type AppLogger } from '../logger';
 import { accountsRouter } from '../routers/accounts';
 import { transactionsRouter } from '../routers/transactions';
 import { importsRouter } from '../routers/imports';
+import { connectionsRouter } from '../routers/connections';
+import { ingestRouter } from '../routers/ingest';
 
 /** `ApiFn`: one Powertools router with a feature router per route prefix (class diagram 3a). */
 export function createApp(factory: ServiceFactory = new ServiceFactory(), logger: AppLogger = defaultLogger): Router {
@@ -14,6 +16,8 @@ export function createApp(factory: ServiceFactory = new ServiceFactory(), logger
   app.includeRouter(accountsRouter(factory));
   app.includeRouter(transactionsRouter(factory));
   app.includeRouter(importsRouter(factory));
+  app.includeRouter(connectionsRouter(factory));
+  app.includeRouter(ingestRouter(factory));
   return app;
 }
 

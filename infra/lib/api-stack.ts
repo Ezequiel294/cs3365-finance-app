@@ -53,6 +53,7 @@ export class ApiStack extends Stack {
       REFERENCE_TABLE: props.referenceTable.tableName,
       TRANSACTIONS_TABLE: props.transactionsTable.tableName,
       INGESTION_TABLE: props.ingestionTable.tableName,
+      API_BASE_URL: '',
     });
     props.referenceTable.grantReadWriteData(this.apiFn);
     props.transactionsTable.grantReadWriteData(this.apiFn);
@@ -88,14 +89,13 @@ export class ApiStack extends Stack {
     const authorizer = new HttpUserPoolAuthorizer('Cognito', this.userPool, {
       userPoolClients: [this.userPoolClient],
     });
-    this.httpApi.addRoutes({
-      path: '/api/{proxy+}',
-      methods: [HttpMethod.ANY],
-      integration: new HttpLambdaIntegration('ApiFnIntegration', this.apiFn),
-      authorizer,
-    });
+    const integration = new HttpLambdaIntegration('ApiFnIntegration', this.apiFn);
+    this.httpApi.addRoutes({ path: '/api/{proxy+}', methods: [HttpMethod.ANY], integration, authorizer });
+    // The Gmail ingest routes authenticate their own bearer key, so they have no JWT authorizer.
+    this.httpApi.addRoutes({ path: '/ingest/{proxy+}', methods: [HttpMethod.ANY], integration });
 
     this.apiUrl = this.httpApi.apiEndpoint;
+    this.apiFn.addEnvironment('API_BASE_URL', this.apiUrl);
     new CfnOutput(this, 'ApiUrl', { value: this.apiUrl });
     new CfnOutput(this, 'UserPoolId', { value: this.userPool.userPoolId });
     new CfnOutput(this, 'UserPoolClientId', { value: this.userPoolClient.userPoolClientId });

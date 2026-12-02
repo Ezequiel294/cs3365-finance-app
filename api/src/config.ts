@@ -25,4 +25,8 @@ export class Config {
   get rawBucket(): string {
     return Config.getRequired('RAW_BUCKET');
   }
+
+  get apiBaseUrl(): string {
+    return Config.getOptional('API_BASE_URL') ?? '';
+  }
 }

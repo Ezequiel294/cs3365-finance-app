@@ -257,3 +257,47 @@ Demo steps for a person:
 2. Confirm; the row disappears without a page reload.
 3. Re-import a statement that contained a deleted row (or re-import the same file): the row
    does not come back and is counted as already imported.
+
+## Phase 8: US6 — 01-S08 Connect Gmail
+
+What it shows: one Gmail connection through a script, card alerts recorded on the account
+holding the card, and revocation at any time.
+
+Tests (write-first then passing): `connection-service`, `html-text`, `email-template-parser`,
+`dkim-verifier` (stubbed resolver), `process-email`, `connections-router`, `ingest-router`,
+`gmail-script` (loaded into a `node:vm`), and `golden/alerts.test.ts`. `npm test` runs 191
+tests; typecheck and build clean. The golden alert tests assert `bank-formats.md` §6c exactly:
+BAC ₡2,000.00 purchase at `FM ESC AVENIDA ESCAZU`, card 1111, 2026-11-10T12:18:00-06:00; BN
+₡113.00 purchase at `TRANSPORTES JACO CENTRAL CR`, card 2222, 2026-08-31T10:42:00-06:00.
+
+Deploy: all three stacks ✅. The `/ingest/{proxy+}` routes were added to the HTTP API with no
+JWT authorizer (they authenticate the bearer ingest key). The Gmail script source was moved
+into a bundled TS string after a first deploy showed the ESM bundle has no `__dirname` and
+does not carry a loose `.gs` file.
+
+Verified on the deployed app (synthetic user):
+
+- `POST /api/connections/gmail` returns the key once and the script with this deployment's API
+  base URL filled in; the connection is created `pending`.
+- `GET /ingest/gmail/config` with the key → `200` with the two bank senders and the label;
+  with a wrong key → `401`; `POST /ingest/gmail/heartbeat` → `204`. After the first
+  authenticated call the connection shows `active`.
+- Delivering the redacted `bac-card-alert.eml` to `POST /ingest/gmail` → `200 {"status":
+  "rejected"}`. This is the correct outcome: redaction changed the body, so the sample's DKIM
+  signature no longer verifies (`docs/samples/README.md`, quickstart). It verifies the
+  DKIM-rejection path (FR-022, scenario 8) on the deployed app.
+
+Demo steps for a person (needs a real mailbox whose BAC/BN card sends alerts):
+
+1. Connections → "Connect Gmail"; copy the key (shown once) and the script into
+   script.google.com, add `INGEST_TOKEN` in Script properties, run `setup`.
+2. The connection shows "Working" after the script's first contact; make a small card
+   purchase (or wait for the next real alert); within 15 minutes it appears on the account
+   holding that card.
+3. "Disconnect" → confirm; the script's next call gets `401` and removes its trigger.
+
+Still needs a person (SC-006): a real alert with a valid bank DKIM signature recorded within
+15 minutes, and the phone timing. The two sample alerts are covered by the golden tests
+(their signatures were invalidated by redaction, so they cannot be checked end to end over
+the wire). Scenario 9 (an unreadable alert listed under "Emails not understood") is shown in
+US7, where the review inbox exists.

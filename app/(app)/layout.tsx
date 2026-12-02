@@ -12,6 +12,7 @@ const PRIMARY: NavItem[] = [
 const MORE: NavItem[] = [
   { label: "Accounts", href: "/accounts" },
   { label: "Import a statement", href: "/import" },
+  { label: "Connections", href: "/connections" },
 ];
 
 /** AppShell: one layout for every signed-in route (class diagram 2b). */

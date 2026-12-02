@@ -7,6 +7,10 @@ import { IngestionRepository } from './repositories/ingestion-repository';
 import { RawObjectStore } from './repositories/raw-object-store';
 import { ImportService } from './services/import-service';
 import { IngestPipeline } from './ingest/ingest-pipeline';
+import { ConnectionService } from './services/connection-service';
+import { DkimVerifier } from './ingest/dkim-verifier';
+import { TemplateRegistry } from './ingest/template-registry';
+import { GMAIL_SCRIPT } from './gmail-script/code';
 import { AccountService } from './services/account-service';
 import { TransactionService } from './services/transaction-service';
 import { TransactionQueryService } from './services/transaction-query-service';
@@ -78,6 +82,24 @@ export class ServiceFactory {
       raw: this.rawObjectStore(),
       transactions: this.transactionService(),
       clock: this.clock,
+      dkim: new DkimVerifier(),
+      senders: () => TemplateRegistry.senderAllowlist(),
     }));
   }
+
+  connectionService(): ConnectionService {
+    return this.once('connectionService', () => new ConnectionService({
+      ingestion: this.ingestionRepository(),
+      senders: () => TemplateRegistry.senderAllowlist(),
+      clock: this.clock,
+      apiBase: this.config.apiBaseUrl,
+      script: (apiBase) => this.gmailScript(apiBase),
+    }));
+  }
+
+
+  private gmailScript(apiBase: string): string {
+    return GMAIL_SCRIPT.replace('__API_BASE__', apiBase);
+  }
 }
+

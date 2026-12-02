@@ -8,4 +8,10 @@ export const Keys = {
   importJob: (id: string) => `IMPORT#${id}`,
   file: (sha256: string) => `FILE#${sha256}`,
   rowFingerprint: (hash: string) => `ROWFP#${hash}`,
+  message: (messageId: string) => `MSG#${messageId}`,
+  unparsed: (receivedAt: string, messageId: string) => `UNPARSED#${receivedAt}#${messageId}`,
+  unparsedPrefix: 'UNPARSED#',
+  connection: (id: string) => `CONN#gmail#${id}`,
+  connectionPrefix: 'CONN#gmail#',
+  token: (hash: string) => `TOKEN#${hash}`,
 };

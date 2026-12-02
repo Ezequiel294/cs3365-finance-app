@@ -2,7 +2,7 @@ import type { NewTransaction } from "@shared/schemas/transaction";
 import type { Transaction } from "@shared/types";
 import { ulid } from "ulid";
 import type { Clock } from "../clock";
-import { NotFoundError } from "../errors";
+import { ConflictError, NotFoundError } from "../errors";
 import { failedConditionIndexes, isConditionFailure } from "../repositories/dynamo-store";
 import type { TransactItem } from "../repositories/dynamo-store";
 import type { TransactionStore } from "../repositories/transaction-repository";
@@ -77,6 +77,36 @@ export class TransactionService {
       this.ref.accountCountItem(userId, input.accountId, 1),
     ]);
     return txn;
+  }
+
+  /**
+   * Deletes a transaction (01-S10, research R5): one write that removes the TXN# item with its
+   * version, decrements the account counter, and clears possibleDuplicateOf on its partner.
+   * The ROWFP#/MSG# claims are kept, so a re-import or re-sent email does not bring it back.
+   */
+  async delete(userId: string, id: string, version: number): Promise<void> {
+    const txn = await this.txns.get(userId, id);
+    if (!txn) throw new NotFoundError("That transaction no longer exists.");
+    const items: TransactItem[] = [
+      this.txns.deleteItem(userId, { ...txn, version }),
+      this.ref.accountCountItem(userId, txn.accountId, -1),
+    ];
+    if (txn.possibleDuplicateOf) {
+      const partner = await this.txns.get(userId, txn.possibleDuplicateOf);
+      if (partner && partner.possibleDuplicateOf === id) {
+        const cleared = { ...partner, version: partner.version + 1 };
+        delete cleared.possibleDuplicateOf;
+        delete cleared.reviewPK;
+        delete cleared.reviewSK;
+        items.push(this.txns.updateItem(userId, cleared, partner.version));
+      }
+    }
+    try {
+      await this.store.transactWrite(items);
+    } catch (e) {
+      if (isConditionFailure(e)) throw new ConflictError("This transaction changed since you opened it. Reload and try again.");
+      throw e;
+    }
   }
 
   /** Adds `delta` to an account's transactionCount in one write (research R6, import end). */

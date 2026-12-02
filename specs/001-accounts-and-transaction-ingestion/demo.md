@@ -225,3 +225,35 @@ Demo steps for a person:
 Still needs a person: the browser upload path itself (the presigned POST sent from the
 `ImportWizard` with `crypto.subtle`), which a signed-in session exercises; here the same S3
 object and event were produced through the API and `aws s3 cp`.
+
+## Phase 7: US5 — 01-S10 Delete a transaction
+
+What it shows: a transaction deleted after a confirmation, gone from every list, and not
+brought back by a re-import.
+
+Tests (write-first then passing): `transaction-service.delete.test.ts` (one write deletes the
+TXN# with its version, decrements the counter, clears the partner's possibleDuplicateOf; stale
+→ 409; unknown → 404; the ROWFP#/MSG# claims stay), `process-csv.test.ts` extended (a deleted
+row is skipped on re-import and counted as already imported), and `transactions-router.test.ts`
+extended for `DELETE /api/transactions/{id}?version=n` (204/400/404/409). `npm test` runs 155
+tests; typecheck and build clean.
+
+Deploy: all three stacks ✅. A second Api deploy fixed two DynamoDB bugs the in-memory fakes
+did not catch: a `get()` filter referencing a value it did not supply, and `version` (a
+reserved word) used without a `#v` name alias in the conditional delete and update.
+
+Verified on the deployed API (synthetic user):
+
+- `DELETE /api/transactions/{id}?version=99` on a current transaction → `409` (FR-037).
+- `DELETE …?version=1` → `204`; the transaction then disappears from the list; a second
+  `DELETE` → `404` (FR-035).
+- `process-csv` golden path proves a deleted statement row does not reappear: its `ROWFP#`
+  claim stays, so a re-import counts all 65 rows as already imported (FR-036).
+
+Demo steps for a person:
+
+1. Open a transaction (a row on Transactions), "Delete"; the confirmation names its amount,
+   its merchant or description, and its date.
+2. Confirm; the row disappears without a page reload.
+3. Re-import a statement that contained a deleted row (or re-import the same file): the row
+   does not come back and is counted as already imported.

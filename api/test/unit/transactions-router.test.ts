@@ -58,3 +58,37 @@ describe("Transactions routes (contracts/api.md)", () => {
     expect(body.latestMonthWithData).toBe("2026-12");
   });
 });
+
+describe("DELETE /api/transactions/{id}", () => {
+  function appWith(deleteImpl: (userId: string, id: string, version: number) => Promise<void>) {
+    const service = { delete: deleteImpl } as unknown;
+    return createApp(new TestFactory({ transactionService: service }), silent);
+  }
+  async function del(deleteImpl: (userId: string, id: string, version: number) => Promise<void>, query: Record<string, string>) {
+    const result = await appWith(deleteImpl).resolve(httpEvent({ method: "DELETE", path: "/api/transactions/a", query }), lambdaContext);
+    return { status: result.statusCode, body: parseBody(result) as any };
+  }
+
+  it("returns 204 on success", async () => {
+    const { status } = await del(async () => {}, { version: "1" });
+    expect(status).toBe(204);
+  });
+
+  it("returns 400 without a version", async () => {
+    const { status } = await del(async () => {}, {});
+    expect(status).toBe(400);
+  });
+
+  it("maps NotFoundError to 404", async () => {
+    const { NotFoundError } = await import("../../src/errors");
+    const { status } = await del(async () => { throw new NotFoundError(); }, { version: "1" });
+    expect(status).toBe(404);
+  });
+
+  it("maps ConflictError to 409 with its message", async () => {
+    const { ConflictError } = await import("../../src/errors");
+    const { status, body } = await del(async () => { throw new ConflictError("This transaction changed since you opened it. Reload and try again."); }, { version: "1" });
+    expect(status).toBe(409);
+    expect(body.message).toMatch(/changed since you opened it/);
+  });
+});

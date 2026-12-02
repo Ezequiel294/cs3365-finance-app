@@ -37,8 +37,6 @@ export class TransactionRepository implements TransactionStore {
   async get(userId: string, id: string): Promise<Transaction | undefined> {
     const items = await this.store.query(this.table, "PK = :pk AND begins_with(SK, :sk)", {
       values: { ":pk": Keys.user(userId), ":sk": Keys.txnPrefix },
-      filter: "id = :id",
-      names: undefined,
       all: true,
     });
     const match = items.find((i) => i.id === id);
@@ -77,7 +75,8 @@ export class TransactionRepository implements TransactionStore {
       Put: {
         TableName: this.table,
         Item: { ...this.key(userId, txn), ...txn },
-        ConditionExpression: "attribute_exists(SK) AND version = :expected",
+        ConditionExpression: "attribute_exists(SK) AND #v = :expected",
+        ExpressionAttributeNames: { "#v": "version" },
         ExpressionAttributeValues: { ":expected": expectedVersion },
       },
     };
@@ -88,7 +87,8 @@ export class TransactionRepository implements TransactionStore {
       Delete: {
         TableName: this.table,
         Key: this.key(userId, txn),
-        ConditionExpression: "version = :expected",
+        ConditionExpression: "#v = :expected",
+        ExpressionAttributeNames: { "#v": "version" },
         ExpressionAttributeValues: { ":expected": txn.version },
       },
     };

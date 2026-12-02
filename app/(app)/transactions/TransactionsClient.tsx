@@ -2,44 +2,31 @@
 
 import type { Account, Transaction } from "@shared/types";
 import { useState } from "react";
-import { Dialog } from "@/app/ui/Dialog";
-import { Money } from "@/app/ui/Money";
-import { KIND_LABEL } from "./kind-labels";
+import { TransactionDetailDialog } from "./TransactionDetailDialog";
 import { TransactionTable } from "./TransactionTable";
 
-/**
- * Holds the table and the transaction a row opens. The read-only detail here grows a Delete
- * button in US5 (TransactionDetailDialog).
- */
+/** Holds the table and the transaction a row opens for its read-only detail with Delete. */
 export function TransactionsClient({ transactions, accounts }: { transactions: Transaction[]; accounts: Account[] }) {
   const [selected, setSelected] = useState<Transaction | undefined>(undefined);
+  // Hide a row the moment it is deleted, before the page revalidates (FR-035).
+  const [removed, setRemoved] = useState<Set<string>>(new Set());
+  const visible = transactions.filter((t) => !removed.has(t.id));
   const account = accounts.find((a) => a.id === selected?.accountId);
 
   return (
     <>
-      <TransactionTable transactions={transactions} accounts={accounts} onOpen={setSelected} />
-      <Dialog open={Boolean(selected)} onClose={() => setSelected(undefined)} title="Transaction">
-        {selected ? (
-          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-            <dt className="text-text-secondary">Date</dt>
-            <dd>{selected.localDate}</dd>
-            <dt className="text-text-secondary">Account</dt>
-            <dd>{account?.name ?? selected.accountId}</dd>
-            <dt className="text-text-secondary">Amount</dt>
-            <dd>
-              <Money cents={selected.direction === "in" ? selected.amountMinor : -selected.amountMinor} currency={selected.currency} />
-            </dd>
-            <dt className="text-text-secondary">Money</dt>
-            <dd>{selected.direction === "in" ? "In" : "Out"}</dd>
-            <dt className="text-text-secondary">Type</dt>
-            <dd>{KIND_LABEL[selected.kind]}</dd>
-            <dt className="text-text-secondary">Merchant or description</dt>
-            <dd>{selected.merchantRaw || "—"}</dd>
-            <dt className="text-text-secondary">Sources</dt>
-            <dd>{selected.sources.join(", ")}</dd>
-          </dl>
-        ) : null}
-      </Dialog>
+      <TransactionTable transactions={visible} accounts={accounts} onOpen={setSelected} />
+      {selected ? (
+        <TransactionDetailDialog
+          transaction={selected}
+          account={account}
+          onClose={() => setSelected(undefined)}
+          onDeleted={(id) => {
+            setRemoved((s) => new Set(s).add(id));
+            setSelected(undefined);
+          }}
+        />
+      ) : null}
     </>
   );
 }

@@ -224,17 +224,17 @@ without reloading.
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T089 [P] [US5] Write `api/test/unit/transaction-service.delete.test.ts`: one write deletes `TXN#` with its `version`, decrements `transactionCount`, and clears `possibleDuplicateOf` on a partner; stale version → `ConflictError`; `ROWFP#` and `MSG#` claims untouched
-- [ ] T090 [P] [US5] Extend `api/test/unit/ingest/process-csv.test.ts`: a deleted row is skipped on re-import and counted as already imported
-- [ ] T091 [P] [US5] Extend `api/test/unit/transactions-router.test.ts` for `DELETE /api/transactions/{id}?version=n` (204, 404, 409 with its message)
+- [X] T089 [P] [US5] Write `api/test/unit/transaction-service.delete.test.ts`: one write deletes `TXN#` with its `version`, decrements `transactionCount`, and clears `possibleDuplicateOf` on a partner; stale version → `ConflictError`; `ROWFP#` and `MSG#` claims untouched
+- [X] T090 [P] [US5] Extend `api/test/unit/ingest/process-csv.test.ts`: a deleted row is skipped on re-import and counted as already imported
+- [X] T091 [P] [US5] Extend `api/test/unit/transactions-router.test.ts` for `DELETE /api/transactions/{id}?version=n` (204, 404, 409 with its message)
 
 ### Implementation for User Story 5
 
-- [ ] T092 [US5] Implement `delete` in `api/src/services/transaction-service.ts` (research R5; `data-model.md Transaction.version`, `Transaction.possibleDuplicateOf`) and the `DELETE` route in `api/src/routers/transactions.ts`
-- [ ] T093 [US5] Add `deleteTransaction` to `app/actions/transactions.ts`, revalidating the transactions page
-- [ ] T094 [P] [US5] Add `ConfirmDialog` to `app/ui/`
-- [ ] T095 [US5] Build `app/(app)/transactions/TransactionDetailDialog.tsx` (client): read-only date, account, amount, currency, merchant or description, money in or out, type, and sources; "Delete" opens a `ConfirmDialog` naming the amount, merchant or description, and date; the row disappears without reload (FR-034, FR-034a)
-- [ ] T096 [US5] Build, run all tests, deploy, run the 01-S10 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T092 [US5] Implement `delete` in `api/src/services/transaction-service.ts` (research R5; `data-model.md Transaction.version`, `Transaction.possibleDuplicateOf`) and the `DELETE` route in `api/src/routers/transactions.ts`
+- [X] T093 [US5] Add `deleteTransaction` to `app/actions/transactions.ts`, revalidating the transactions page
+- [X] T094 [P] [US5] Add `ConfirmDialog` to `app/ui/`
+- [X] T095 [US5] Build `app/(app)/transactions/TransactionDetailDialog.tsx` (client): read-only date, account, amount, currency, merchant or description, money in or out, type, and sources; "Delete" opens a `ConfirmDialog` naming the amount, merchant or description, and date; the row disappears without reload (FR-034, FR-034a)
+- [X] T096 [US5] Build, run all tests, deploy, run the 01-S10 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: Transactions can be removed safely
 

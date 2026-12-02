@@ -106,3 +106,16 @@ describe("IngestPipeline.processCsv (01-S02)", () => {
     expect(job.failureReason).toMatch(/USD.*CRC/);
   });
 });
+
+describe("IngestPipeline.processCsv — deleted rows (01-S10, FR-036)", () => {
+  it("does not re-import a row whose transaction was deleted (its claim stays)", async () => {
+    const ctx = setup();
+    await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    // Delete every saved transaction, but keep the ROWFP claims (what delete does).
+    ctx.txns.items.get(USER)!.clear();
+    const again = await startImport(ctx, "imp-2", BAC_USD, "bac-statement-usd.csv");
+    expect(again.imported).toBe(0);
+    expect(again.skipped).toBe(65);
+    expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
+  });
+});

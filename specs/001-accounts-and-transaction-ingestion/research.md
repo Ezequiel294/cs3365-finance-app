@@ -172,7 +172,11 @@ and the design disagree. Format: decision, rationale, alternatives considered.
   re-run is safe (`requirements-changes.md`, Import durability). Sequential writes at
   ~20 ms each would take ~100 s for 5,000 rows. At 1,024 MB a 5,000-row import took
   10.6 s of worker time (`demo.md`, T142), over SC-004. At 1,769 MB (one full vCPU) it took
-  9.9 s cold and 10.5 s warm (`demo.md`, Phase 13), so 3,008 MB is tried next.
+  9.9 s cold and 10.5 s warm, and at 3,008 MB 10.1 s cold and 9.8 s warm (`demo.md`,
+  Phase 13). Memory barely changes it: the time goes to waiting on 5,000 conditional
+  `TransactWriteItems` 16 at a time, not to CPU. 3,008 MB is kept as the best measured
+  setting, and SC-004 is still not met (about 11.5 s from upload to `DONE`). Meeting it needs
+  another decision (more writes in flight, or a different target), which is open.
 - **Alternatives considered**: Batch writes of 25 items (rejected: `BatchWriteItem` has no
   conditions, so the row claim and the transaction could not be atomic).
 

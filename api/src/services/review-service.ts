@@ -76,6 +76,7 @@ export class ReviewService {
 
   async dismiss(userId: string, id: string, version: number): Promise<void> {
     if (!this.deps.transactions) return;
+    if (this.deps.transactions.get && !(await this.deps.transactions.get(userId, id))) throw new NotFoundError("That transaction no longer exists.");
     try {
       await this.deps.transactions.dismissDuplicate(userId, id, version);
     } catch (e) {

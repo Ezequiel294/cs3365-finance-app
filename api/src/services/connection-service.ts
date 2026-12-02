@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
 import type { Clock } from "../clock";
-import { ConflictError, UnauthorizedError } from "../errors";
+import { ConflictError, NotFoundError, UnauthorizedError } from "../errors";
 
 export interface Connection {
   id: string;
@@ -19,7 +19,15 @@ export interface ConnectionStore {
   listConnections(userId: string): Promise<Connection[]>;
   getToken(hash: string): Promise<{ userId: string; connectionId: string } | undefined>;
   writeConnection(connection: Connection, putToken?: { hash: string; userId: string; connectionId: string }, deleteTokenHash?: string): Promise<void>;
+  /** Several connection writes in one TransactWriteItems (research R8). */
+  writeConnections(userId: string, writes: ConnectionWrite[]): Promise<void>;
   touchConnection(userId: string, connectionId: string, at: string): Promise<void>;
+}
+
+export interface ConnectionWrite {
+  connection: Connection;
+  putToken?: { hash: string; userId: string; connectionId: string };
+  deleteTokenHash?: string;
 }
 
 export interface GmailSetup {
@@ -71,9 +79,8 @@ export class ConnectionService {
   /** Creates a connection, revoking any that is not already revoked first (Clarification 4). */
   async createGmail(userId: string): Promise<GmailSetup> {
     const existing = (await this.deps.ingestion.listConnections(userId)).filter((c) => c.status !== "revoked");
-    for (const c of existing) {
-      await this.deps.ingestion.writeConnection({ ...c, status: "revoked", revokedAt: this.deps.clock.now().toISOString() }, undefined, c.tokenHash);
-    }
+    const revokedAt = this.deps.clock.now().toISOString();
+    const writes: ConnectionWrite[] = existing.map((c) => ({ connection: { ...c, status: "revoked", revokedAt }, deleteTokenHash: c.tokenHash }));
     const token = (this.deps.newToken ?? defaultToken)();
     const id = (this.deps.newId ?? (() => randomBytes(8).toString("hex")))();
     const connection: Connection = {
@@ -84,7 +91,9 @@ export class ConnectionService {
       tokenHash: this.hash(token),
       createdAt: this.deps.clock.now().toISOString(),
     };
-    await this.deps.ingestion.writeConnection(connection, { hash: this.hash(token), userId, connectionId: id });
+    writes.push({ connection, putToken: { hash: this.hash(token), userId, connectionId: id } });
+    // The old connections are revoked and the new one created in one write (research R8, FR-019a).
+    await this.deps.ingestion.writeConnections(userId, writes);
     return { connectionId: id, token, script: this.script(token) };
   }
 
@@ -111,7 +120,7 @@ export class ConnectionService {
 
   async rotate(userId: string, connectionId: string): Promise<GmailSetup> {
     const connection = (await this.deps.ingestion.listConnections(userId)).find((c) => c.id === connectionId);
-    if (!connection) throw new ConflictError("That connection no longer exists.");
+    if (!connection) throw new NotFoundError("That connection no longer exists.");
     if (connection.status === "revoked") throw new ConflictError("That connection is disconnected.");
     const token = (this.deps.newToken ?? defaultToken)();
     await this.deps.ingestion.writeConnection(
@@ -124,7 +133,7 @@ export class ConnectionService {
 
   async revoke(userId: string, connectionId: string): Promise<void> {
     const connection = (await this.deps.ingestion.listConnections(userId)).find((c) => c.id === connectionId);
-    if (!connection) return;
+    if (!connection) throw new NotFoundError("That connection no longer exists.");
     await this.deps.ingestion.writeConnection({ ...connection, status: "revoked", revokedAt: this.deps.clock.now().toISOString() }, undefined, connection.tokenHash);
   }
 }

@@ -68,3 +68,12 @@ describe("POST /api/imports/{id}/upload-failed (T150)", () => {
     expect(status).toBe(409);
   });
 });
+
+describe("POST /api/imports passes the file name (T168)", () => {
+  it("hands fileName to the service", async () => {
+    let seen: unknown[] = [];
+    const service = { createImport: async (...args: unknown[]) => { seen = args; return { importId: "imp-1", upload: { url: "u", fields: {} } }; } };
+    await call(service, { method: "POST", path: "/api/imports", body: { accountId: "acc-1", fileName: "bn.csv", sha256: "a".repeat(64), size: 1000 } });
+    expect(seen[4]).toBe("bn.csv");
+  });
+});

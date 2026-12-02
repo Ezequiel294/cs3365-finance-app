@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ConflictError } from "../../src/errors";
+import { ConflictError, NotFoundError } from "../../src/errors";
 import { ReviewService } from "../../src/services/review-service";
 import { FakeTransactions, transaction } from "../helpers/fake-transactions";
 
@@ -67,5 +67,16 @@ describe("ReviewService.dismiss — a stale version (T157, contracts/api.md)", (
       transactions: { listReview: async () => [], dismissDuplicate: async () => { throw Object.assign(new Error("cancelled"), { name: "TransactionCanceledException", CancellationReasons: [{ Code: "ConditionalCheckFailed" }] }); }, merge: async () => undefined } as never,
     });
     await expect(s.dismiss(USER, "a", 1)).rejects.toBeInstanceOf(ConflictError);
+  });
+});
+
+describe("ReviewService.dismiss unknown transaction (T173, contracts/api.md)", () => {
+  it("answers 404 when the transaction does not exist", async () => {
+    const s = new ReviewService({
+      ingestion: store as never,
+      pipeline: { reprocessFromStore: async () => ({ status: "imported" }) } as never,
+      transactions: { listReview: async () => [], dismissDuplicate: async () => undefined, merge: async () => undefined, get: async () => undefined } as never,
+    });
+    await expect(s.dismiss(USER, "nope", 1)).rejects.toBeInstanceOf(NotFoundError);
   });
 });

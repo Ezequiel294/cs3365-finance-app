@@ -39,6 +39,9 @@ export interface StatementMeta {
 export interface Checksum {
   expectedOutMinor: number;
   expectedInMinor: number;
+  /** BAC's Total line also prints how many debits and credits there are (bank-formats.md §3). */
+  expectedOutCount?: number;
+  expectedInCount?: number;
 }
 
 export interface StatementData {

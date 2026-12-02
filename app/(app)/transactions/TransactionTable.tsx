@@ -2,6 +2,7 @@ import { flow } from "@shared/money";
 import type { Account, Transaction } from "@shared/types";
 import { Badge } from "@/app/ui/Badge";
 import { Money } from "@/app/ui/Money";
+import { rowAmount } from "@/app/lib/transaction-row";
 import { KIND_LABEL } from "./kind-labels";
 import { TransactionRow } from "./TransactionRow";
 
@@ -44,13 +45,8 @@ export function TransactionTable({ transactions, accounts }: { transactions: Tra
                       </span>
                     </span>
                     <span className="shrink-0 pt-0.5">
-                      {f === "income" || f === "refund" ? (
-                        <Money cents={t.amountMinor} currency={t.currency} signed tone="positive" />
-                      ) : excluded ? (
-                        <Money cents={t.amountMinor} currency={t.currency} tone="muted" />
-                      ) : (
-                        <Money cents={-t.amountMinor} currency={t.currency} />
-                      )}
+                      {/* A transfer is muted but signed, so it still says money in or out (FR-040). */}
+                      <Money {...rowAmount(t)} currency={t.currency} />
                     </span>
                 </TransactionRow>
               );

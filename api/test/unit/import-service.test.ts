@@ -117,3 +117,10 @@ describe("ImportService upload failures and stuck jobs (T150, FR-017)", () => {
     expect(await s.getImport(USER, "ok")).toMatchObject({ status: "PROCESSING" });
   });
 });
+
+describe("ImportService.createImport file name (T168, data-model.md ImportJob.fileName)", () => {
+  it("stores the uploaded file's name", async () => {
+    await service.createImport(USER, "acc-1", "sha-name", 1000, "Transacciones del mes.csv");
+    expect((store.imports.get("imp-1") as { fileName: string }).fileName).toBe("Transacciones del mes.csv");
+  });
+});

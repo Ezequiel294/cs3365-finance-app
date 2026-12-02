@@ -3,6 +3,8 @@
 import { BANK_NAMES, type Account, type ImportJob } from "@shared/types";
 import { useRef, useState } from "react";
 import { getImport, reportUploadFailed, startImport } from "@/app/actions/imports";
+import { AccountDialog } from "@/app/(app)/accounts/AccountDialog";
+import { pickerAccounts } from "@/app/lib/quick-add";
 import { Button, ButtonLink } from "@/app/ui/Button";
 import { DataTable } from "@/app/ui/DataTable";
 import { EmptyState } from "@/app/ui/EmptyState";
@@ -22,9 +24,14 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
 }
 
 /** The import wizard (class diagram 2d "Import a statement"). */
-export function ImportWizard({ accounts }: { accounts: Account[] }) {
+export function ImportWizard({ accounts: fromPage }: { accounts: Account[] }) {
   const [step, setStep] = useState(0);
-  const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
+  // An account added from here (Edge Cases: no account) joins the list at once, selected.
+  const [addedHere, setAddedHere] = useState<Account[]>([]);
+  const [addingAccount, setAddingAccount] = useState(false);
+  const accounts = pickerAccounts(fromPage, addedHere);
+  const [chosenId, setAccountId] = useState("");
+  const accountId = accounts.some((a) => a.id === chosenId) ? chosenId : (accounts[0]?.id ?? "");
   const [error, setError] = useState<string | undefined>();
   const [conflict, setConflict] = useState<string | undefined>();
   const [busy, setBusy] = useState<string | undefined>();
@@ -34,11 +41,23 @@ export function ImportWizard({ accounts }: { accounts: Account[] }) {
 
   if (accounts.length === 0) {
     return (
-      <EmptyState
-        title="Add an account first"
-        body="A statement imports into one of your accounts."
-        actions={<ButtonLink href="/accounts" variant="primary">Add an account</ButtonLink>}
-      />
+      <>
+        <EmptyState
+          title="Add an account first"
+          body="A statement imports into one of your accounts. Add it here, then choose the file."
+          actions={<Button variant="primary" onClick={() => setAddingAccount(true)}>Add an account</Button>}
+        />
+        <AccountDialog
+          open={addingAccount}
+          onClose={() => setAddingAccount(false)}
+          onSaved={(created) => {
+            setAddingAccount(false);
+            setAddedHere((list) => [...list, created]);
+            setAccountId(created.id);
+            setStep(0);
+          }}
+        />
+      </>
     );
   }
 

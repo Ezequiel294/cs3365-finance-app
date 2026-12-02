@@ -20,13 +20,16 @@ describe("generate-statement (T142, SC-004)", () => {
     expect(data.rows).toHaveLength(5000);
     let out = 0;
     let inn = 0;
+    let outCount = 0;
     for (const row of data.rows) {
       const parsed = CsvTemplateParser.parseRow(row, template!, data.meta, BAC_USD);
       ParsedRowSchema.parse(parsed);
-      if (parsed.direction === "out") out += parsed.amountMinor;
-      else inn += parsed.amountMinor;
+      if (parsed.direction === "out") {
+        out += parsed.amountMinor;
+        outCount += 1;
+      } else inn += parsed.amountMinor;
     }
-    expect(data.checksum).toEqual({ expectedOutMinor: out, expectedInMinor: inn });
+    expect(data.checksum).toEqual({ expectedOutMinor: out, expectedInMinor: inn, expectedOutCount: outCount, expectedInCount: 5000 - outCount });
     expect(data.meta.iban).toBe("CR00010200001234567890");
   });
 

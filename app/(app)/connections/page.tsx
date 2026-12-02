@@ -3,6 +3,7 @@ import { EmptyState } from "@/app/ui/EmptyState";
 import { PageHeader } from "@/app/ui/PageHeader";
 import { Section } from "@/app/ui/Section";
 import { StatusBadge } from "@/app/ui/StatusBadge";
+import { lastContactLabel } from "@/app/lib/transaction-row";
 import { GmailActions } from "./GmailActions";
 
 function statusLabel(status: string, stale: boolean): { label: string; tone: "good" | "neutral" | "critical" } {
@@ -10,11 +11,6 @@ function statusLabel(status: string, stale: boolean): { label: string; tone: "go
   if (status === "active") return { label: "Working", tone: "good" };
   if (status === "pending") return { label: "Waiting for the first email", tone: "neutral" };
   return { label: "Disconnected", tone: "neutral" };
-}
-
-function dateTime(iso?: string): string {
-  if (!iso) return "No email received yet";
-  return `Last email received ${new Date(iso).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/Costa_Rica" })}`;
 }
 
 /**
@@ -35,7 +31,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
         {active && s ? (
           <Section title="Gmail connection">
             <StatusBadge label={s.label} tone={s.tone} />
-            <p className="mt-2 text-sm text-text-secondary">{dateTime(active.connection.lastSeenAt)}</p>
+            <p className="mt-2 text-sm text-text-secondary">{lastContactLabel(active.connection.lastSeenAt)}</p>
             <p className="mt-1 text-sm text-text-secondary">Reads only the BAC and Banco Nacional alert emails your script forwards.</p>
           </Section>
         ) : (

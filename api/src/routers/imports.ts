@@ -13,7 +13,7 @@ export function importsRouter(factory: ServiceFactory): Router {
   r.post("/api/imports", async ({ event, req }) => {
     const { userId } = AuthContext.fromEvent(event);
     const input = parse(NewImport, await readJson(req));
-    const result = await factory.importService().createImport(userId, input.accountId, input.sha256, input.size);
+    const result = await factory.importService().createImport(userId, input.accountId, input.sha256, input.size, input.fileName);
     return json(201, result);
   });
 

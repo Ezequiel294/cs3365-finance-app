@@ -36,7 +36,7 @@ export class ImportService {
     this.clock = deps.clock ?? new SystemClock();
   }
 
-  async createImport(userId: string, accountId: string, sha256: string, size: number): Promise<ImportStart> {
+  async createImport(userId: string, accountId: string, sha256: string, size: number, fileName = "statement.csv"): Promise<ImportStart> {
     if (!(await this.deps.reference.getAccount(userId, accountId))) throw new NotFoundError("That account no longer exists.");
     if (size < 1 || size > MIB) throw new ValidationError("Check the file.", { size: size < 1 ? "The file is empty." : "The file is larger than 1 MB." });
 
@@ -49,7 +49,7 @@ export class ImportService {
       id: importId,
       accountId,
       fileHash: sha256,
-      fileName: "statement.csv",
+      fileName,
       status: "UPLOADING",
       imported: 0,
       transfers: 0,

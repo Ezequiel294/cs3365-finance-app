@@ -618,3 +618,67 @@ The new test in `gmail-script.test.ts` pins the script's side: the query keeps t
 `-label:` term, and both messages of a returned thread are sent. Whether Gmail ever gives a
 new message its thread's user label is Gmail's behavior, which no test here can check; a
 person with a mailbox can confirm it by replying in a labelled alert thread.
+
+### T167–T177
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T167 | `process-csv.test.ts`: a `Total` line with 60 debits for 61 rows matched | The BAC `Total` line's debit and credit counts are kept and compared with the rows' (data-model.md revised first); a difference is a totals warning |
+| T168 | `import-service.test.ts`, `imports-router.test.ts`: every job was named "statement.csv" | The job keeps the uploaded file's name |
+| T169 | — (wiring; `pickerAccounts` is tested) | With no account, the import wizard opens the account form itself and continues with the new account selected |
+| T170 | `app/lib/transaction-row.test.ts`: `rowAmount` | A transfer row stays muted ("Not counted") but is signed by its direction (+ in, − out) |
+| T171 | — | Needs a person with a phone (below); not checked |
+| T172 | `process-email.test.ts`: the response and the `MSG#` claim had no `transactionId` | `saveParsed` and `saveMatched` return the id saved or merged into; `POST /ingest/gmail` returns it and the claim keeps it |
+| T173 | `connection-service.test.ts`, `review-service.duplicates.test.ts` | Rotate and revoke of an unknown connection, and dismiss of an unknown transaction, answer `404` |
+| T174 | `connection-service.test.ts` (two writes), `ingestion-repository.test.ts` | `createGmail` revokes the old connections and creates the new one in one `TransactWriteItems` |
+| T175 | `app/lib/duplicate-pair.test.ts`: `mergeArgs` | Code fix: each pair asks which transaction to keep ("The first (date)" / "The second (date)"); the merge keeps that one and its date |
+| T176 | `transaction-service.merge.test.ts`: an alert merging into a statement row kept the row's "FM ESC" | The alert's merchant is taken, unless the merchant was set by hand |
+| T177 | `app/lib/transaction-row.test.ts`: `lastContactLabel` | Connections reads "Last contact from your script …" (or "Your script has not made contact yet") |
+
+### Phase 13 on the deployed app
+
+Tests: `npx vitest run`, 50 files, 288 tests, all pass (Phase 12 ended at 42 files and 225
+tests). `npm run typecheck` and `npx next build` are clean. `cdk synth` showed no
+`AWS::SSM::Parameter` before each of the three deploys. Deploy: all three stacks ✅
+(`UPDATE_COMPLETE`): Data with the Ingestion table's TTL, Api with the new code and
+`ImportWorkerFn` at 3,008 MB, Web with the new pages. App
+`https://d1e1bv50ijakn8.cloudfront.net`, API `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+
+Run through `ApiFn` for the synthetic user `synthetic-p3-p13` (accounts "BN dólares" and "BAC
+dólares"), and through the public ingest routes:
+
+| Fix | Scenario | Result |
+|---|---|---|
+| T146 | BN dólares with 1 transaction: PATCH with BAC/CRC (what the old dialog sent) | `400` "The bank and currency can't change once the account has transactions." |
+| T146 | Same account, PATCH with its own BN/USD and card 3333 (what the dialog sends now) | `200`, cards `["3333"]` ✅ |
+| T165 | Manual entry dated 2026-02-30 | `400`, `fields.localDate` "Enter a date." ✅ |
+| T150 | `POST /api/imports` (BN sample), then `upload-failed` | `200`, `FAILED`, "The file could not be uploaded. Try again."; again → `409`; the same file → `201` at once ✅ |
+| T168, T164 | BN sample into BN dólares, then the same rows in a copy with one more blank line | `DONE`, 5 imported, `fileName` "bn-statement-usd.csv", totals match; the copy: 0 imported, 5 already imported, totals **match** (before T164 a re-run showed a mismatch) ✅ |
+| T167 | BAC sample into BAC dólares | `DONE`, 65 imported, totals match with counts out 61/61, in 4/4 ✅ (2 transfers, not 58: this user registered only the two dólares accounts, so the colones IBAN is not their own) |
+| T152 | BAC sample with "Balance de Transacción" renamed | `FAILED` "The statement's columns are not the expected ones for BAC." ✅ |
+| T155 | A manual $15.49 on 2026-09-29 next to the statement's $15.49 row of 2026-10-01 | One pair in the review list; deleting the manual entry → `204`, then 0 pairs and no flag left on the row ✅ |
+| T157 | Dismiss and merge of that pair with stale versions | `409` "One of these transactions changed since you opened it. Reload and try again." ✅ |
+| T173 | Dismiss an unknown id; rotate and revoke an unknown connection | `404`, `404`, `404` ✅ |
+| T174, T158 | Connect Gmail twice | The first key `401` at once, the second `200`; `GET /api/connections` fields are `createdAt, id, status, tokenPrefix` (plus `lastSeenAt`, `revokedAt` when set), no `tokenHash` or `userId` ✅ |
+| T156 | `bac-card-alert.eml` (its redacted signature no longer verifies) to `POST /ingest/gmail` | `200 {"status":"rejected"}`, a definite failure is still rejected; sent again → `duplicate` ✅ |
+| T160 | `describe-time-to-live` on the Ingestion table | `ENABLED`, attribute `ttl` ✅ |
+| T151 | `get-function-configuration` of `ImportWorkerFn` | `MemorySize` 3008 |
+
+Without a session the app's `/transactions`, `/review`, `/connections`, and `/import` redirect
+to `/sign-in` (`307`), and `/sign-in` serves `200`.
+
+**Still needs a person** (the agent cannot create a Cognito user or receive a real alert):
+
+- **T171 (SC-001, SC-002), not checked**: on a phone, on the deployed app, time from opening
+  "Add transaction" to the confirmation with only an amount typed (target under 10 s), and
+  from Save to the confirmation (target 1 s), and record both here.
+- The UI fixes in a browser: editing a BN or USD account (T146), a refused save keeping what was
+  typed (T147), a new account appearing in the quick-add picker (T148), "-50" refused (T149),
+  the import wizard adding the first account (T169), signed transfer amounts (T170), the
+  pair's account and keep choice (T159, T175), "Last contact from your script" (T177), and the
+  server-rendered lists with their dialogs (T163), including that the Gmail key stays shown
+  after Connect.
+- With a real bank alert: an alert merged into a statement row keeps the alert's merchant
+  (T176), `POST /ingest/gmail` returns its `transactionId` (T172), and a reply in a labelled
+  alert thread is still sent by the script (T162).
+- SC-004 (T151) is still open: about 10 s of worker time for 5,000 rows at any memory size.

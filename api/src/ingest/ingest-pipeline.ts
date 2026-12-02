@@ -161,6 +161,8 @@ export class IngestPipeline {
     let merged = 0;
     let actualOut = 0;
     let actualIn = 0;
+    let outCount = 0;
+    let inCount = 0;
     let nextRow = 0;
     // The first error stops every writer; the rows saved before it are still counted (T166).
     let failure: { error: unknown } | undefined;
@@ -181,8 +183,13 @@ export class IngestPipeline {
         }
         // Every row of the file counts towards the totals check, including rows already
         // imported, which the bank's printed totals include too (FR-018, US4/AC11).
-        if (p.direction === "out") actualOut += p.amountMinor;
-        else actualIn += p.amountMinor;
+        if (p.direction === "out") {
+          actualOut += p.amountMinor;
+          outCount += 1;
+        } else {
+          actualIn += p.amountMinor;
+          inCount += 1;
+        }
       }
     };
     await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, parsed.length) }, writeRows));
@@ -193,8 +200,17 @@ export class IngestPipeline {
     }
     if (failure) throw failure.error;
 
+    // BAC's Total line also has the number of debits and credits; both must match (FR-012).
+    const counted = data.checksum?.expectedOutCount !== undefined;
+    const countsOk = !counted || (data.checksum!.expectedOutCount === outCount && data.checksum!.expectedInCount === inCount);
     const checksum = data.checksum
-      ? { ...data.checksum, actualOutMinor: actualOut, actualInMinor: actualIn, ok: data.checksum.expectedOutMinor === actualOut && data.checksum.expectedInMinor === actualIn }
+      ? {
+          ...data.checksum,
+          actualOutMinor: actualOut,
+          actualInMinor: actualIn,
+          ...(counted ? { actualOutCount: outCount, actualInCount: inCount } : {}),
+          ok: data.checksum.expectedOutMinor === actualOut && data.checksum.expectedInMinor === actualIn && countsOk,
+        }
       : undefined;
 
     const done: ImportJob = { ...job, status: "DONE", updatedAt: d.clock.now().toISOString(), imported, transfers, merged, skipped, rowErrors, ...(checksum ? { checksum } : {}), ...(data.meta.iban ? { statementIban: data.meta.iban } : {}), ...(data.meta.statementDate ? { statementDate: data.meta.statementDate } : {}) } as ImportJob;
@@ -277,7 +293,8 @@ export class IngestPipeline {
     parsed.sourceRef = messageId;
     const result = await d.transactions.saveParsed(userId, parsed, []);
     if (result.status === "saved") await d.transactions.bumpAccount(userId, account.id, 1);
-    return finish("imported", undefined);
+    // The id of the transaction saved, or of the one it merged into (contracts/gmail-ingest.md).
+    return finish("imported", undefined, result.transactionId);
   }
 
   private async fail(userId: string, job: ImportJob, reason: string): Promise<ImportJob> {

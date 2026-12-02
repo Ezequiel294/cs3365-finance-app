@@ -1,5 +1,5 @@
 import type { ImportJob } from "@shared/types";
-import type { Connection } from "../services/connection-service";
+import type { Connection, ConnectionWrite } from "../services/connection-service";
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from "./dynamo-store";
 import { Keys } from "./keys";
 
@@ -154,12 +154,21 @@ export class IngestionRepository {
   async writeConnection(connection: Connection, putToken?: { hash: string; userId: string; connectionId: string }, deleteTokenHash?: string): Promise<void> {
     const userId = putToken?.userId ?? (connection as { userId?: string }).userId;
     if (!userId) throw new Error("writeConnection needs a userId");
+    await this.store.transactWrite(this.connectionItems(userId, { connection, putToken, deleteTokenHash }));
+  }
+
+  /** Several connections and their tokens in one TransactWriteItems (createGmail, research R8). */
+  async writeConnections(userId: string, writes: ConnectionWrite[]): Promise<void> {
+    await this.store.transactWrite(writes.flatMap((w) => this.connectionItems(userId, w)));
+  }
+
+  private connectionItems(userId: string, { connection, putToken, deleteTokenHash }: ConnectionWrite): TransactItem[] {
     const items: TransactItem[] = [
-      { Put: { TableName: this.table, Item: { PK: this.pk(userId), SK: Keys.connection(connection.id), userId, ...connection } } },
+      { Put: { TableName: this.table, Item: { PK: this.pk(userId), SK: Keys.connection(connection.id), ...connection, userId } } },
     ];
     if (deleteTokenHash) items.push({ Delete: { TableName: this.table, Key: { PK: Keys.token(deleteTokenHash), SK: "TOKEN" } } });
     if (putToken) items.push({ Put: { TableName: this.table, Item: { PK: Keys.token(putToken.hash), SK: "TOKEN", userId: putToken.userId, connectionId: putToken.connectionId } } });
-    await this.store.transactWrite(items);
+    return items;
   }
 
   async touchConnection(userId: string, connectionId: string, at: string): Promise<void> {

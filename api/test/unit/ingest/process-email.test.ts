@@ -92,3 +92,14 @@ describe("IngestPipeline.processEmail — a failure does not lose the alert (T15
     expect(ctx.txns.items.get(USER)!.size).toBe(1);
   });
 });
+
+describe("IngestPipeline.processEmail transaction id (T172, contracts/gmail-ingest.md, data-model.md MessageClaim)", () => {
+  it("returns the saved transaction's id and keeps it on the MSG# claim", async () => {
+    const ctx = setup();
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    const result = await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    const [saved] = [...ctx.txns.items.get(USER)!.values()];
+    expect(result).toMatchObject({ status: "imported", transactionId: saved.id });
+    expect(ctx.messages.get("msg-bac")).toMatchObject({ status: "imported", transactionId: saved.id });
+  });
+});

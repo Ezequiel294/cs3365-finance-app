@@ -243,3 +243,20 @@ describe("IngestPipeline.processCsv — counter after an error (T166, FR-004)", 
     expect((await ctx.ref.getAccount(USER, BAC_USD))!.transactionCount).toBe(saved);
   });
 });
+
+describe("IngestPipeline.processCsv — BAC debit and credit counts (T167, FR-012)", () => {
+  it("compares the Total line's counts as well as its sums", async () => {
+    const ctx = setup();
+    const ok = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(ok.checksum).toMatchObject({ ok: true, expectedOutCount: 61, actualOutCount: 61, expectedInCount: 4, actualInCount: 4 });
+
+    const other = setup();
+    const text = Buffer.from(sampleBytes("bac-statement-usd.csv")).toString("latin1").replace("Total, 61, 2032.43, 4, 1913.67", "Total, 60, 2032.43, 4, 1913.67");
+    expect(text).toContain("Total, 60,");
+    other.raw.put(`imports/${USER}/imp-n.csv`, new Uint8Array(Buffer.from(text, "latin1")));
+    await other.ingestion.putImport(USER, { id: "imp-n", accountId: BAC_USD, fileHash: "n", fileName: "n.csv", status: "UPLOADING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+    const job = await other.pipeline.processCsv(USER, "imp-n");
+    expect(job.status).toBe("DONE");
+    expect(job.checksum).toMatchObject({ ok: false, expectedOutCount: 60, actualOutCount: 61 });
+  });
+});

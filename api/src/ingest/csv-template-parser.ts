@@ -137,7 +137,12 @@ function extractSectioned(lines: string[], template: CsvTemplate): StatementData
   for (; i < lines.length; i += 1) {
     const values = CsvReader.split(lines[i], template.delimiter);
     if (CsvReader.normalize(values[0] ?? "") === "total") {
-      checksum = { expectedOutMinor: AmountParser.parse(values[2] ?? ""), expectedInMinor: AmountParser.parse(values[4] ?? "") };
+      checksum = {
+        expectedOutCount: Number((values[1] ?? "").trim()),
+        expectedOutMinor: AmountParser.parse(values[2] ?? ""),
+        expectedInCount: Number((values[3] ?? "").trim()),
+        expectedInMinor: AmountParser.parse(values[4] ?? ""),
+      };
       break;
     }
   }

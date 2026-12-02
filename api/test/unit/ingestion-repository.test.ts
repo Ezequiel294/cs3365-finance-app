@@ -94,3 +94,15 @@ describe("IngestionRepository message claim (T154, FR-021, FR-026, US6/AC10)", (
     expect(store.calls[0].args[1]).toEqual({ PK: "USER#u1", SK: "MSG#m1" });
   });
 });
+
+describe("IngestionRepository.writeConnections (T174, research R8)", () => {
+  it("puts and deletes every connection and token in one TransactWriteItems", async () => {
+    const { store, repo: r } = repo();
+    await r.writeConnections("u1", [
+      { connection: { id: "old", type: "gmail", status: "revoked", tokenPrefix: "abcdef", createdAt: "x" }, deleteTokenHash: "h-old" },
+      { connection: { id: "new", type: "gmail", status: "pending", tokenPrefix: "ghijkl", createdAt: "y" }, putToken: { hash: "h-new", userId: "u1", connectionId: "new" } },
+    ]);
+    expect(store.calls.map((c) => c.op)).toEqual(["transactWrite"]);
+    expect((store.calls[0].args[0] as unknown[]).length).toBe(4);
+  });
+});

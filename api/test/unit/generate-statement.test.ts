@@ -1,0 +1,39 @@
+import { describe, expect, it } from "vitest";
+import { generateStatement } from "../../scripts/generate-statement";
+import { CsvReader } from "../../src/ingest/csv-reader";
+import { CsvTemplateParser } from "../../src/ingest/csv-template-parser";
+import { ParsedRowSchema } from "../../src/ingest/parsed-row-schema";
+import { TemplateRegistry } from "../../src/ingest/template-registry";
+import type { Account } from "@shared/types";
+
+const BAC_USD: Account = { id: "bac-usd", name: "BAC dólares", bank: "BAC", currency: "USD", iban: "CR00010200001234567890", cardLast4s: [], transactionCount: 0, version: 1 };
+
+/** T142: the SC-004 load file is a BAC export the real parser reads without a row error. */
+describe("generate-statement (T142, SC-004)", () => {
+  it("writes 5,000 BAC rows under 1 MiB whose totals line matches the rows", () => {
+    const bytes = generateStatement({ rows: 5000 });
+    expect(bytes.length).toBeLessThan(1024 * 1024);
+    const lines = CsvReader.decode(new Uint8Array(bytes));
+    const template = TemplateRegistry.detect(lines);
+    expect(template?.bank).toBe("BAC");
+    const data = CsvTemplateParser.extract(lines, template!);
+    expect(data.rows).toHaveLength(5000);
+    let out = 0;
+    let inn = 0;
+    for (const row of data.rows) {
+      const parsed = CsvTemplateParser.parseRow(row, template!, data.meta, BAC_USD);
+      ParsedRowSchema.parse(parsed);
+      if (parsed.direction === "out") out += parsed.amountMinor;
+      else inn += parsed.amountMinor;
+    }
+    expect(data.checksum).toEqual({ expectedOutMinor: out, expectedInMinor: inn });
+    expect(data.meta.iban).toBe("CR00010200001234567890");
+  });
+
+  it("gives every row its own reference, so no row is taken for an earlier import", () => {
+    const lines = CsvReader.decode(new Uint8Array(generateStatement({ rows: 5000 })));
+    const template = TemplateRegistry.detect(lines)!;
+    const refs = CsvTemplateParser.extract(lines, template).rows.map((r) => r.fields[(template.columns as Record<string, string>).ref]);
+    expect(new Set(refs).size).toBe(5000);
+  });
+});

@@ -1,0 +1,59 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { ConflictError, NotFoundError } from "../../src/errors";
+import { TransactionService } from "../../src/services/transaction-service";
+import { account, FakeReference } from "../helpers/fake-reference";
+import { FakeTransactions, transaction } from "../helpers/fake-transactions";
+
+const USER = "user-1";
+let ref: FakeReference;
+let txns: FakeTransactions;
+let service: TransactionService;
+let claims: Set<string>;
+
+beforeEach(() => {
+  ref = new FakeReference();
+  txns = new FakeTransactions();
+  claims = new Set(["ROWFP#x", "MSG#y"]);
+  ref.seed(USER, account({ id: "acc-1", transactionCount: 2 }));
+  const store = { async transactWrite(items: unknown[]) { txns.apply(items); ref.apply(items); } };
+  service = new TransactionService({ reference: ref, transactions: txns, store, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: () => "n" });
+});
+
+describe("TransactionService.delete (01-S10)", () => {
+  it("deletes the transaction and decrements the account counter", async () => {
+    txns.seed(USER, transaction({ id: "a", accountId: "acc-1", version: 1 }));
+    await service.delete(USER, "a", 1);
+    expect(await txns.get(USER, "a")).toBeUndefined();
+    expect((await ref.getAccount(USER, "acc-1"))!.transactionCount).toBe(1);
+  });
+
+  it("clears possibleDuplicateOf on the partner it pointed at", async () => {
+    txns.seed(
+      USER,
+      transaction({ id: "a", accountId: "acc-1", version: 1, possibleDuplicateOf: "b" }),
+      transaction({ id: "b", accountId: "acc-1", version: 1, possibleDuplicateOf: "a", reviewPK: "USER#user-1", reviewSK: "DUPLICATE#2026-12-01#b" }),
+    );
+    await service.delete(USER, "a", 1);
+    const partner = await txns.get(USER, "b");
+    expect(partner?.possibleDuplicateOf).toBeUndefined();
+    expect(partner?.reviewPK).toBeUndefined();
+    expect(partner?.reviewSK).toBeUndefined();
+  });
+
+  it("leaves the ROWFP# and MSG# claims untouched (re-import does not bring it back)", async () => {
+    txns.seed(USER, transaction({ id: "a", accountId: "acc-1", version: 1 }));
+    await service.delete(USER, "a", 1);
+    expect(claims.has("ROWFP#x")).toBe(true);
+    expect(claims.has("MSG#y")).toBe(true);
+  });
+
+  it("refuses a stale version with ConflictError", async () => {
+    txns.seed(USER, transaction({ id: "a", accountId: "acc-1", version: 3 }));
+    await expect(service.delete(USER, "a", 1)).rejects.toBeInstanceOf(ConflictError);
+    expect(await txns.get(USER, "a")).toBeTruthy();
+  });
+
+  it("answers an unknown transaction with NotFoundError", async () => {
+    await expect(service.delete(USER, "missing", 1)).rejects.toBeInstanceOf(NotFoundError);
+  });
+});

@@ -1,0 +1,253 @@
+import type { Account, ImportJob } from "@shared/types";
+import type { Clock } from "../clock";
+import type { TransactItem } from "../repositories/dynamo-store";
+import { AlreadyClaimedError } from "../services/transaction-service";
+import type { TransactionService } from "../services/transaction-service";
+import { CsvReader } from "./csv-reader";
+import { CsvTemplateParser, RowError } from "./csv-template-parser";
+import { DuplicateMatcher, shiftDate, WINDOW_DAYS } from "./duplicate-matcher";
+import { KindResolver } from "./kind-resolver";
+import { ParsedRowSchema } from "./parsed-row-schema";
+import { TemplateRegistry } from "./template-registry";
+import type { ParsedTransaction } from "./types";
+import { createHash } from "node:crypto";
+import { EmailParseError, EmailTemplateParser } from "./email-template-parser";
+import { DkimVerifier } from "./dkim-verifier";
+import { simpleParser } from "mailparser";
+
+export interface IngestionWriter {
+  getImport(userId: string, id: string): Promise<ImportJob | undefined>;
+  updateImport(userId: string, job: ImportJob): Promise<void>;
+  setFileStatus(userId: string, sha256: string, status: string): Promise<void>;
+  rowClaimItem(userId: string, fingerprint: string): TransactItem;
+  claimMessage?(userId: string, messageId: string): Promise<boolean>;
+  getMessage?(userId: string, messageId: string): Promise<unknown>;
+  updateMessage?(userId: string, message: Record<string, unknown>): Promise<void>;
+  putUnparsed?(userId: string, entry: Record<string, unknown>): Promise<void>;
+}
+
+export interface AccountReader {
+  getAccount(userId: string, id: string): Promise<Account | undefined>;
+  listAccounts(userId: string): Promise<Account[]>;
+  findAccountByCard?(userId: string, last4: string): Promise<Account | undefined>;
+  accountCountItem(userId: string, accountId: string, delta: number): TransactItem;
+}
+
+export interface RawReader {
+  getObject(key: string): Promise<Uint8Array>;
+  putRawEmail?(userId: string, messageId: string, mime: string | Uint8Array): Promise<string>;
+}
+
+export interface WriteStore {
+  transactWrite(items: TransactItem[]): Promise<void>;
+}
+
+export interface EmailVerifier {
+  verify(mime: Uint8Array, dkimDomain: string): Promise<boolean>;
+}
+
+export interface EmailMeta {
+  sender: string;
+  subject: string;
+  receivedAt: string;
+}
+
+export interface IngestResult {
+  status: "imported" | "duplicate" | "rejected" | "unparsed";
+  reason?: string;
+  transactionId?: string;
+}
+
+export interface IngestPipelineDeps {
+  ingestion: IngestionWriter;
+  reference: AccountReader;
+  raw: RawReader;
+  transactions: TransactionService;
+  clock: Clock;
+  dkim?: EmailVerifier;
+  senders?: () => string[];
+}
+
+const MESSAGES = {
+  noTemplate: "This file is not a BAC or Banco Nacional statement export.",
+  bank: (b: string, account: string, bankName: string) => `This is a ${b} statement, but the account ${account} is at ${bankName}.`,
+  currency: (fileCur: string, account: string, accountCur: string) => `This statement is in ${fileCur}, but the account ${account} is in ${accountCur}.`,
+  columns: (b: string) => `The statement's columns are not the expected ones for ${b}.`,
+};
+/** Row writes in flight during an import (research R10). */
+const IMPORT_CONCURRENCY = 16;
+const BANK_NAME: Record<string, string> = { BAC: "BAC", BN: "Banco Nacional" };
+
+/** Reads CSV statements (and, from US6, alert emails) into transactions (class diagram 5a). */
+export class IngestPipeline {
+  constructor(private readonly deps: IngestPipelineDeps) {}
+
+  async processCsv(userId: string, importId: string): Promise<ImportJob> {
+    const d = this.deps;
+    const job = (await d.ingestion.getImport(userId, importId))!;
+    const account = await d.reference.getAccount(userId, job.accountId);
+    if (!account) return this.fail(userId, job, "That account no longer exists.");
+
+    const bytes = await d.raw.getObject(`imports/${userId}/${importId}.csv`);
+    const lines = CsvReader.decode(bytes);
+    const template = TemplateRegistry.detect(lines);
+    if (!template) return this.fail(userId, job, MESSAGES.noTemplate);
+    if (template.bank !== account.bank) return this.fail(userId, job, MESSAGES.bank(BANK_NAME[template.bank], account.name, BANK_NAME[account.bank]));
+
+    const data = CsvTemplateParser.extract(lines, template);
+    if (template.currencySource === "preamble" && data.meta.currency && data.meta.currency !== account.currency) {
+      return this.fail(userId, job, MESSAGES.currency(data.meta.currency, account.name, account.currency));
+    }
+    if (data.rows.length === 0 && !data.checksum) return this.fail(userId, job, MESSAGES.columns(template.bank));
+
+    const accounts = await d.reference.listAccounts(userId);
+    const ownIbans = accounts.map((a) => a.iban).filter(Boolean) as string[];
+
+    const parsed: ParsedTransaction[] = [];
+    const rowErrors: { line: number; reason: string }[] = [];
+    for (const row of data.rows) {
+      try {
+        const p = CsvTemplateParser.parseRow(row, template, data.meta, account);
+        ParsedRowSchema.parse(p);
+        p.kind = KindResolver.resolve(p, template.kindRules, ownIbans, data.meta.holderName ?? "");
+        parsed.push(p);
+      } catch (e) {
+        rowErrors.push({ line: (e as RowError).line ?? row.line ?? 0, reason: (e as Error).message });
+      }
+    }
+
+    // Research R10: load the account's transactions around the statement once, match every row
+    // in memory (each existing transaction to at most one row, R3), then write with a
+    // concurrency of 16. No two row writes touch the same item; the counter is updated once.
+    const matches = new Map<ParsedTransaction, Awaited<ReturnType<DuplicateMatcher["findMatch"]>>>();
+    if (parsed.length) {
+      const dates = parsed.map((p) => p.localDate).sort();
+      const nearby = await d.transactions.nearby(userId, account.id, shiftDate(dates[0], -WINDOW_DAYS), shiftDate(dates[dates.length - 1], WINDOW_DAYS));
+      const classifier = new DuplicateMatcher({ findNear: async () => nearby });
+      const used = new Set<string>();
+      for (const p of parsed) {
+        const match = classifier.classify(p, nearby.filter((t) => !used.has(t.id)));
+        if (match.existing) used.add(match.existing.id);
+        matches.set(p, match);
+      }
+    }
+
+    let imported = 0;
+    let transfers = 0;
+    let skipped = 0;
+    let merged = 0;
+    let actualOut = 0;
+    let actualIn = 0;
+    let nextRow = 0;
+    const writeRows = async () => {
+      while (nextRow < parsed.length) {
+        const p = parsed[nextRow++];
+        try {
+          const result = await d.transactions.saveMatched(userId, p, matches.get(p) ?? { type: "none" }, [d.ingestion.rowClaimItem(userId, fingerprintOf(p))]);
+          imported += 1;
+          if (result.status === "merged") merged += 1;
+          if (p.kind === "transfer") transfers += 1;
+          if (p.direction === "out") actualOut += p.amountMinor;
+          else actualIn += p.amountMinor;
+        } catch (e) {
+          if (e instanceof AlreadyClaimedError) skipped += 1;
+          else throw e;
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, parsed.length) }, writeRows));
+
+    // The account counter grows by the rows saved as new (a merged row joined an existing one).
+    if (imported - merged > 0) {
+      await d.transactions.bumpAccount(userId, account.id, imported - merged);
+    }
+
+    const checksum = data.checksum
+      ? { ...data.checksum, actualOutMinor: actualOut, actualInMinor: actualIn, ok: data.checksum.expectedOutMinor === actualOut && data.checksum.expectedInMinor === actualIn }
+      : undefined;
+
+    const done: ImportJob = { ...job, status: "DONE", imported, transfers, merged, skipped, rowErrors, ...(checksum ? { checksum } : {}), ...(data.meta.iban ? { statementIban: data.meta.iban } : {}), ...(data.meta.statementDate ? { statementDate: data.meta.statementDate } : {}) } as ImportJob;
+    await d.ingestion.updateImport(userId, done);
+    await d.ingestion.setFileStatus(userId, job.fileHash, "DONE");
+    return done;
+  }
+
+  /** Parses a raw MIME alert, stores it, and processes it (POST /ingest/gmail). */
+  async ingestRawEmail(userId: string, mime: string): Promise<IngestResult> {
+    const mail = await simpleParser(Buffer.from(mime));
+    const messageId = (mail.messageId ?? "").replace(/^<|>$/g, "") || createHash("sha256").update(mime).digest("hex");
+    const sender = mail.from?.value?.[0]?.address ?? "";
+    const subject = mail.subject ?? "";
+    const receivedAt = (mail.date ?? this.deps.clock.now()).toISOString();
+    const rawRef = (await this.deps.raw.putRawEmail?.(userId, messageId, mime)) ?? `raw/${userId}/${messageId}.eml`;
+    return this.processEmail(userId, messageId, rawRef, { sender, subject, receivedAt });
+  }
+
+  /** Reads one alert email into a transaction (01-S08, contracts/gmail-ingest.md order). */
+  /** Re-runs a stored email for a retry, skipping the claim (01-S08c). */
+  async reprocessFromStore(userId: string, messageId: string): Promise<IngestResult> {
+    const rawRef = `raw/${userId}/${messageId}.eml`;
+    const mime = await this.deps.raw.getObject(rawRef);
+    const mail = await simpleParser(Buffer.from(mime));
+    const meta: EmailMeta = {
+      sender: mail.from?.value?.[0]?.address ?? "",
+      subject: mail.subject ?? "",
+      receivedAt: (mail.date ?? this.deps.clock.now()).toISOString(),
+    };
+    return this.processEmail(userId, messageId, rawRef, meta, { skipClaim: true });
+  }
+
+  async processEmail(userId: string, messageId: string, rawRef: string, meta: EmailMeta, options: { skipClaim?: boolean } = {}): Promise<IngestResult> {
+    const d = this.deps;
+    if (!options.skipClaim) {
+      const claimed = (await d.ingestion.claimMessage?.(userId, messageId)) ?? true;
+      if (!claimed) return { status: "duplicate" };
+    }
+
+    const finish = async (status: IngestResult["status"], reason?: string, transactionId?: string): Promise<IngestResult> => {
+      await d.ingestion.updateMessage?.(userId, { messageId, status, reason, transactionId, receivedAt: meta.receivedAt });
+      if (status === "unparsed") {
+        await d.ingestion.putUnparsed?.(userId, { messageId, reason, receivedAt: meta.receivedAt, ttl: Math.floor(new Date(meta.receivedAt).getTime() / 1000) + 30 * 24 * 60 * 60 });
+      }
+      return { status, reason, transactionId };
+    };
+
+    if (!TemplateRegistry.isAllowedSender(meta.sender)) return finish("rejected");
+    const template = TemplateRegistry.match(meta.sender, meta.subject);
+    if (!template) return finish("unparsed", "NO_TEMPLATE");
+
+    const mime = await d.raw.getObject(rawRef);
+    const dkim = this.deps.dkim ?? new DkimVerifier();
+    if (!(await dkim.verify(mime, template.dkimDomain))) return finish("rejected");
+
+    let parsed: ParsedTransaction;
+    try {
+      parsed = await EmailTemplateParser.parse(mime, template);
+    } catch (e) {
+      if (e instanceof EmailParseError) return finish("unparsed", e.reason);
+      throw e;
+    }
+
+    const account = await d.reference.findAccountByCard?.(userId, parsed.cardLast4 ?? "");
+    if (!account) return finish("unparsed", `UNKNOWN_CARD:${parsed.cardLast4 ?? ""}`);
+
+    parsed.accountId = account.id;
+    parsed.sourceRef = messageId;
+    const result = await d.transactions.saveParsed(userId, parsed, []);
+    if (result.status === "saved") await d.transactions.bumpAccount(userId, account.id, 1);
+    return finish("imported", undefined);
+  }
+
+  private async fail(userId: string, job: ImportJob, reason: string): Promise<ImportJob> {
+    const failed: ImportJob = { ...job, status: "FAILED", failureReason: reason } as ImportJob;
+    await this.deps.ingestion.updateImport(userId, failed);
+    await this.deps.ingestion.setFileStatus(userId, job.fileHash, "FAILED");
+    return failed;
+  }
+}
+
+/** SHA-256 of the stable fields, so an overlapping statement skips rows already imported. */
+export function fingerprintOf(p: ParsedTransaction): string {
+  const key = [p.accountId, "csv", p.localDate, p.statementRef ?? "", p.amountMinor, p.direction].join("|");
+  return createHash("sha256").update(key).digest("hex");
+}

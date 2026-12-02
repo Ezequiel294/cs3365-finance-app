@@ -18,22 +18,24 @@ flowchart LR
         end
 
         subgraph region["Region us-east-2"]
-            subgraph web["FinanceAppWeb stack (cdk-nextjs)"]
+            subgraph web["FinanceAppP3Web stack (cdk-nextjs)"]
                 nx["Lambda (Function URL)<br/>Next.js server (front end)<br/>pages (RSC) · Server Actions<br/>app shell + UI kit (Tailwind CSS v4)<br/>SVG chart components"]
                 s3static[("S3<br/>static assets")]
                 s3cache[("S3<br/>Next.js cache")]
                 ddbcache[("DynamoDB<br/>cache tags")]
+                cors["Custom resource<br/>sets the raw-ingest CORS rule<br/>(CloudFront origin, localhost:3000)"]
             end
 
-            subgraph api["FinanceAppApi stack"]
+            subgraph api["FinanceAppP3Api stack"]
                 apigw["API Gateway (HTTP API)<br/>Cognito JWT authorizer<br/>/api/* · /ingest/gmail"]
                 apifn["Lambda: ApiFn<br/>router → services → repositories<br/>+ IngestPipeline (email)"]
-                s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, lifecycle expiry<br/>CORS: POST from app origin")]
+                s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, expire after 30 days<br/>CORS: POST from app origin")]
                 worker["Lambda: ImportWorkerFn<br/>CSV statements<br/>(same code bundle)"]
                 ssm["SSM Parameter Store<br/>BCCR token, optional<br/>Twelve Data key (SecureString)"]
+                cognito["Cognito<br/>user pool + app client"]
             end
 
-            subgraph data["FinanceAppData stack (DynamoDB on-demand, PITR, RETAIN)"]
+            subgraph data["FinanceAppP3Data stack (DynamoDB on-demand, PITR, RETAIN)"]
                 tTx[("Transactions")]
                 tInv[("InvestmentTransactions")]
                 tAgg[("Aggregates<br/>rollups · holdings · budgets · FX")]
@@ -42,7 +44,6 @@ flowchart LR
                 seed["Deploy-time seed<br/>(custom resource)<br/>GlobalCatalogSeed"]
             end
 
-            cognito["Cognito<br/>user pool"]
             cw["CloudWatch<br/>logs · metrics"]
         end
     end
@@ -61,6 +62,7 @@ flowchart LR
     gmail -->|"POST /ingest/gmail<br/>(ingest token, raw MIME)"| apigw
     browser -.->|"CSV statement upload<br/>(presigned POST, max 1 MiB)"| s3raw
     s3raw -->|"S3 event<br/>imports/*.csv"| worker
+    cors -.->|"PutBucketCors<br/>(on deploy)"| s3raw
 
     %% API internals
     apigw --> apifn
@@ -70,17 +72,17 @@ flowchart LR
     seed -.->|"global categories<br/>(on deploy)"| tRef
     worker -->|"write imported<br/>transactions"| data
     apifn -.->|reads token| ssm
-    worker -.->|reads token| ssm
-    apifn -->|"CRC → USD rates<br/>(FxService, cached)"| bccr
+    apifn -->|"CRC/USD reference rates<br/>(FxService, cached, feature 05)"| bccr
     apifn -->|"quotes + FX pairs<br/>(PriceClient, cached 15 min)"| prices
-    worker -->|"CRC → USD rates"| bccr
     apifn -.-> cw
     worker -.-> cw
     nx -.-> cw
 ```
 
 **Legend:** solid arrow = request or data flow; dashed arrow = auth check, direct upload, config read, logging, or a deploy-time write.
-All stack, table, function, and role names start with `FinanceApp`.
+All stack, table, function, and role names start with `FinanceApp`; Part 3 uses the
+prefix `FinanceAppP3`. Feature 001 deploys the `Transactions`, `Reference`, and `Ingestion`
+tables; the other two arrive with the features that use them.
 
 ## Layers
 
@@ -117,9 +119,13 @@ components from the same specification instead of each choosing its own.
 - **Statement uploads.** The presigned POST limits the object key to
   `imports/<userId>/<importId>.csv` and the size to 1 byte to 1 MiB, and expires after 5
   minutes. The `raw-ingest` bucket has a CORS rule that allows `POST` from the CloudFront
-  domain and from `http://localhost:3000`, and an event notification for `ObjectCreated` with
+  domain and from `http://localhost:3000`. The Api stack creates the bucket without a CORS
+  configuration, and a custom resource in the Web stack, which knows the CloudFront domain,
+  sets the rule with `PutBucketCors` once the distribution exists, so the two stacks do not
+  depend on each other. The bucket has an event notification for `ObjectCreated` with
   prefix `imports/` and suffix `.csv` that invokes `ImportWorkerFn`. Raw emails are stored
-  under `raw/` and never start the worker.
+  under `raw/` and never start the worker. Objects under `raw/` and `imports/` expire after
+  30 days. `ImportWorkerFn` reads no exchange rate: statement amounts keep their currency.
 - **Supported banks.** The ingestion paths read BAC Credomatic and Banco Nacional statements
   and alert emails only; their formats are in [Bank Formats](bank-formats.md).
 - **Global catalog seed.** The Data stack contains a CloudFormation custom resource

@@ -1,0 +1,78 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { beforeEach, describe, expect, it } from "vitest";
+import { IngestPipeline } from "../../../src/ingest/ingest-pipeline";
+import { TransactionService } from "../../../src/services/transaction-service";
+import { account, FakeReference } from "../../helpers/fake-reference";
+import { FakeIngestion } from "../../helpers/fake-ingestion";
+import { FakeRawStore } from "../../helpers/fake-raw-store";
+import { FakeTransactions } from "../../helpers/fake-transactions";
+
+const SAMPLES = join(__dirname, "..", "..", "..", "..", "docs", "samples");
+const USER = "user-1";
+
+function setup(withCard1111 = true) {
+  const ref = new FakeReference();
+  const seeds = [account({ id: "bn-crc", name: "BN colones", bank: "BN", currency: "CRC", iban: undefined, cardLast4s: ["2222"] })];
+  if (withCard1111) seeds.unshift(account({ id: "bac-crc", name: "BAC colones", bank: "BAC", currency: "CRC", cardLast4s: ["1111"] }));
+  ref.seed(USER, ...seeds);
+  const txns = new FakeTransactions();
+  const ingestion = new FakeIngestion();
+  const raw = new FakeRawStore();
+  const messages = new Map<string, any>();
+  const unparsed = new Map<string, any>();
+  (ingestion as any).claimMessage = async (u: string, id: string) => { if (messages.has(id)) return false; messages.set(id, { status: "processing", receivedAt: "2026-11-10T18:18:49.000Z" }); return true; };
+  (ingestion as any).getMessage = async (u: string, id: string) => messages.get(id);
+  (ingestion as any).updateMessage = async (u: string, m: any) => messages.set(m.messageId, m);
+  (ingestion as any).putUnparsed = async (u: string, e: any) => unparsed.set(e.messageId, e);
+  (ingestion as any).deleteUnparsed = async (u: string, e: any) => unparsed.delete(e.messageId);
+  const dkim = { verify: async () => true };
+  const store = { async transactWrite(items: unknown[]) { txns.apply(items); ref.apply(items); } };
+  const txnService = new TransactionService({ reference: ref, transactions: txns, store, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, newId: (() => { let n = 0; return () => `t-${++n}`; })() });
+  const pipeline = new IngestPipeline({ ingestion, reference: ref, raw, transactions: txnService, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" }, dkim, senders: () => ["notificacionbac@baccredomatic.cr", "bncontacto@bncr.fi.cr"] });
+  return { ref, txns, ingestion, raw, pipeline, messages, unparsed };
+}
+
+function eml(file: string) {
+  return new Uint8Array(readFileSync(join(SAMPLES, file)));
+}
+
+describe("IngestPipeline.processEmail (01-S08)", () => {
+  let ctx: ReturnType<typeof setup>;
+  beforeEach(() => {
+    ctx = setup();
+    ctx.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    ctx.raw.put("raw/user-1/msg-bn.eml", eml("bn-voucher-digital.eml"));
+  });
+
+  it("records the BAC alert on the account holding card 1111", async () => {
+    const result = await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    expect(result.status).toBe("imported");
+    const saved = [...ctx.txns.items.get(USER)!.values()];
+    expect(saved).toHaveLength(1);
+    expect(saved[0]).toMatchObject({ accountId: "bac-crc", amountMinor: 200000, kind: "purchase", sources: ["gmail"] });
+  });
+
+  it("does not record the same Message-ID twice, even after its transaction was deleted (FR-036)", async () => {
+    await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    ctx.txns.items.get(USER)!.clear();
+    const again = await ctx.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    expect(again.status).toBe("duplicate");
+    expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
+  });
+
+  it("rejects a sender that is not an allowlisted bank", async () => {
+    const result = await ctx.pipeline.processEmail(USER, "msg-x", "raw/user-1/msg-bac.eml", { sender: "phish@example.com", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    expect(result.status).toBe("rejected");
+    expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
+  });
+
+  it("stores an alert whose card is on no account as unparsed with an UNPARSED# entry", async () => {
+    const noCard = setup(false);
+    noCard.raw.put("raw/user-1/msg-bac.eml", eml("bac-card-alert.eml"));
+    const result = await noCard.pipeline.processEmail(USER, "msg-bac", "raw/user-1/msg-bac.eml", { sender: "NotificacionBAC@baccredomatic.cr", subject: "Notificación de transacción x", receivedAt: "2026-11-10T18:18:49.000Z" });
+    expect(result.status).toBe("unparsed");
+    expect(result.reason).toBe("UNKNOWN_CARD:1111");
+    expect(noCard.unparsed.has("msg-bac")).toBe(true);
+  });
+});

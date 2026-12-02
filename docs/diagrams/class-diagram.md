@@ -95,10 +95,10 @@ classDiagram
         BAC
         BN
     }
-    class TransactionStatus {
+    class Direction {
         <<enumeration>>
-        confirmed
-        pending_review
+        out
+        in
     }
     class TransactionSource {
         <<enumeration>>
@@ -120,22 +120,24 @@ classDiagram
         +string accountId
         +string localDate
         +string occurredAt
+        +Direction direction
         +TransactionKind kind
-        +TransactionStatus status
         +Currency currency
         +number amountMinor
-        +number amountUsdCents
-        +number fxRate
-        +string fxDate
         +string categoryId
         +string[] tagIds
         +string categorizedBy
         +string merchantRaw
         +string merchantKey
         +TransactionSource[] sources
+        +SourceRefs sourceRefs
         +string statementRef
         +string possibleDuplicateOf
-        +string reviewReason
+        +string reviewPK
+        +string reviewSK
+        +string[] declinedDuplicateIds
+        +string[] userSetFields
+        +string createdAt
         +number version
         +flow() Flow
         +countsAsSpending() boolean
@@ -148,7 +150,12 @@ classDiagram
         +Currency currency
         +string iban
         +string[] cardLast4s
+        +number transactionCount
         +number version
+    }
+    class SourceRefs {
+        +string csv
+        +string gmail
     }
     class UserSettings {
         +string userId
@@ -212,18 +219,12 @@ classDiagram
         +string rateDate
         +string source
     }
-    class UsdConversion {
-        +number amountUsdCents
-        +number fxRate
-        +string fxDate
-    }
     Transaction "*" --> "1" Account : on
     Transaction "*" --> "0..1" Category : filed as
     Transaction "*" --> "*" Tag : tagged
     Transaction ..> TransactionKind
     TransactionKind ..> Flow : decides
-    Transaction ..> UsdConversion : stores
-    UsdConversion ..> FxRate : from
+    Transaction *-- SourceRefs
     Account ..> Bank
     Rule "*" --> "1" Category : sets
     Rule "*" --> "*" Tag : sets
@@ -247,6 +248,18 @@ from the kind through `Transaction.flow()`:
 | `sinpe_received` | SINPE from someone else | `income` | Same as `income` |
 | `transfer` | Between the user's own accounts, or to their broker | `excluded` | None |
 | `card_payment` | Paying the user's own credit card | `excluded` | None |
+
+`direction` (`out` or `in`) is stored with every transaction; for the kinds above it is
+implied by the kind, and it says which side a `transfer` was on. Amounts are never converted
+when money is received or spent: a transaction has no USD amount or rate of its own
+(feature 001, research R1), and totals are kept per currency. `sourceRefs` names the claims
+behind each source (`csv`: the row fingerprint, `gmail`: the Message-ID), so a merge and a
+delete know them. `reviewPK` and `reviewSK` (`DUPLICATE#<localDate>#<id>`) are set only while
+the transaction waits in the review inbox as a possible duplicate, which replaces the earlier
+`status` and `reviewReason` fields. `declinedDuplicateIds` lists the transactions the user
+said are different purchases (01-S04), and `userSetFields` the fields typed by hand, which a
+merge keeps. `Account.transactionCount` counts the account's transactions so its bank and
+currency are locked once it has any (section 5c).
 
 `countsAsSpending()` is true for the `expense` and `refund` flows. `SpendingRollup` covers the
 `DAY#`, `MONTH#`, `CAT#`, and `TAG#` items; `dimension` is `TOTAL`, `CAT`, or `TAG`.
@@ -384,6 +397,11 @@ classDiagram
         +string transactionId
         +string rawRef
         +string receivedAt
+    }
+    class UnparsedEntry {
+        +string messageId
+        +string reason
+        +string receivedAt
         +number ttl
     }
     class FileClaim {
@@ -447,14 +465,15 @@ classDiagram
     InvestmentMonthRollup ..> InvestmentTransaction : sums
     IngestToken "1" --> "1" Connection : authenticates
     IngestMessage ..> ParsedTransaction : parsed into
+    IngestMessage "1" --> "0..1" UnparsedEntry : listed while not understood
     FileClaim "1" --> "1" ImportJob : latest import
     ImportJob "1" *-- "*" RowError
     ImportJob "1" *-- "0..1" ChecksumResult
     ImportJob ..> ParsedTransaction : rows parsed into
 ```
 
-`ParsedTransaction` is what a template produces, before currency conversion, duplicate
-matching, and categorization turn it into a `Transaction`. A statement row carries the
+`ParsedTransaction` is what a template produces, before duplicate matching (and, from
+feature 02, categorization) turns it into a `Transaction`. A statement row carries the
 `accountId` chosen for the import and its `line` number; a card alert carries `cardLast4`
 instead, which is resolved to an account. `direction` is `out` or `in`.
 
@@ -477,6 +496,13 @@ USD. `isFresh(now)` is true when `retrievedAt` is under 15 minutes old; an older
 shown as stale with its age. `lastError` is `NOT_FOUND`, `UNAVAILABLE`, or
 `UNSUPPORTED_CURRENCY` from the latest failed attempt, so the UI can say why a price is
 missing.
+
+**Email records.** `IngestMessage` is the `MSG#<Message-ID>` item. It has no TTL and holds
+no email content, so it stays as the permanent record that an email was processed and a
+re-sent email is never recorded twice, even after the raw email expired from S3 (30 days).
+`UnparsedEntry` is the `UNPARSED#<receivedAt>#<Message-ID>` item listed under "Emails not
+understood", with a DynamoDB TTL of `receivedAt` + 30 days; an entry older than 30 days is
+treated as gone even before the TTL removes it.
 
 **Import records.** `FileClaim` is the `FILE#<sha256>` item: it points at the latest import
 of that file and copies its status, so a file whose import `FAILED` can be uploaded again.
@@ -533,11 +559,19 @@ classDiagram
         +put(path, body, token) Response
         +delete(path, token) Response
     }
+    class AuthActions {
+        <<Server Actions>>
+        +signUp(email, password) void
+        +confirmSignUp(email, code) void
+        +signIn(email, password) void
+        +signOut() void
+    }
     class TransactionActions {
         <<Server Actions>>
         +createTransaction(input) Transaction
         +updateTransaction(id, changes) Transaction
-        +listTransactions(from, to) Transaction[]
+        +listTransactions(from, to) TransactionList
+        +deleteTransaction(id, version) void
     }
     class AccountActions {
         <<Server Actions>>
@@ -553,8 +587,8 @@ classDiagram
     class ReviewActions {
         <<Server Actions>>
         +listReview() ReviewList
-        +mergeDuplicate(keepId, dropId) void
-        +dismissDuplicate(id) void
+        +mergeDuplicate(keepId, dropId, keepVersion, dropVersion) void
+        +dismissDuplicate(id, version) void
         +retryMessage(messageId) IngestResult
         +saveRule(merchantKey, categoryId, tagIds, kind) Rule
     }
@@ -603,6 +637,7 @@ classDiagram
         +monthlyTotals(from, to) MonthTotal[]
     }
     SessionService --> Session
+    AuthActions --> SessionService
     TransactionActions --> SessionService
     TransactionActions --> ApiClient
     AccountActions --> ApiClient
@@ -622,6 +657,13 @@ edges is drawn to keep the diagram readable. `SessionService` keeps the Cognito 
 `HttpOnly`, `SameSite=Strict` cookies and gives `ApiClient` the ID token to send as a bearer
 token, so browser JavaScript never sees it. The CSV upload itself goes from the browser
 straight to S3 using the presigned form returned by `startImport`.
+
+`AuthActions` are the only actions that do not call `ApiClient`: the sign-up, confirm, and
+sign-in pages (`/sign-up`, `/sign-up/confirm`, `/sign-in`) call Cognito directly
+(`SignUp`, `ConfirmSignUp`, `InitiateAuth` with `USER_PASSWORD_AUTH`), because there is no
+user token yet and they touch no user data. `signIn` hands the tokens to `SessionService`;
+`signOut` clears its cookies. `proxy.ts` sends a request without a session cookie to
+`/sign-in`. `deleteTransaction` (01-S10) sends the version the detail view was opened with.
 
 A Server Action never throws to the page. It returns `{ok: true, data}` or
 `{ok: false, code, message, fields}`, where `fields` maps a field name to its message for a
@@ -1078,6 +1120,20 @@ classDiagram
     class SettingsPage {
         <<page /settings>>
     }
+    class SignInPage {
+        <<page /sign-in>>
+    }
+    class SignUpPage {
+        <<page /sign-up>>
+    }
+    class ConfirmSignUpPage {
+        <<page /sign-up/confirm>>
+    }
+    class TransactionDetailDialog {
+        <<client component>>
+        +Transaction transaction
+        +delete() void
+    }
     class SpendingBreakdown {
         +CategoryShare[] byCategory
         +TagTotal[] byTag
@@ -1182,12 +1238,17 @@ classDiagram
     DashboardPage *-- SpendingBreakdown
     DashboardPage *-- BudgetStrip
     CashflowPage --> AnalyticsLoader
-    TransactionsPage --> TransactionActions
+    TransactionsPage --> TransactionActions : list with latestMonthWithData
+    TransactionsPage --> AccountActions
     TransactionsPage --> CatalogActions
-    TransactionsPage --> AnalyticsLoader : months with data
     TransactionsPage *-- TransactionTable
-    TransactionsPage *-- TransactionDialog
+    TransactionsPage *-- TransactionDetailDialog
+    TransactionDetailDialog --> TransactionActions : deleteTransaction
+    TransactionDetailDialog ..> TransactionDialog : becomes in feature 02
     TransactionDialog --> ReviewActions : saveRule
+    SignInPage --> AuthActions
+    SignUpPage --> AuthActions
+    ConfirmSignUpPage --> AuthActions
     ReviewPage --> ReviewActions
     ReviewPage --> CatalogActions
     ReviewPage *-- ReviewInbox
@@ -1294,23 +1355,24 @@ one with data to the current one, so months before the user had any data are not
 #### Transactions `/transactions`
 
 **Question:** what exactly did I spend and receive this month?
-**Data:** `listTransactions(from, to)` for the month, `listCatalog()`, `listAccounts()`, and
-`monthlyTotals` for the `MonthPicker` default.
+**Data:** `listTransactions(from, to)` for the month, which also returns
+`latestMonthWithData` for the `MonthPicker` default, and `listAccounts()`. `listCatalog()`
+joins with feature 02.
 
 ```mermaid
 block-beta
     columns 4
     hdr["PageHeader: Transactions · MonthPicker · primary: Add transaction"]:4
-    sum["Summary line: 42 transactions · $3,314.91 spent · $2,018.67 in"]:4
-    tbl["Section: TransactionTable, grouped by day, newest first<br/>Merchant · Category and tags · Account · Amount<br/>a row opens TransactionDialog"]:4
+    sum["Summary line, per currency: 42 transactions · Spent ₡52,300 · $3,314.91 · In $2,018.67"]:4
+    tbl["Section: TransactionTable, grouped by day, newest first<br/>Merchant · Account · Type · Amount<br/>a row opens TransactionDetailDialog"]:4
 ```
 
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader`, `MonthPicker` | Primary "Add transaction" opens the same `QuickAddTransaction` dialog as the shell's button. No form on the page |
-| 2 | Summary | One line of text | Count, spent, and money in for the month |
-| 3 | List | `TransactionTable` (`DataTable`) | Day sub-headers ("Wed, Oct 14"). Columns: merchant; category `Badge` and tag `Badge`s (an uncategorized row shows a warning-tone "Needs a category" badge); account; amount. A CRC amount shows "₡14,000" with "$27.40 at 510.95" under it (05-S01, 05-S02). Money in is `signed` with positive tone. Transfers and card payments are in secondary text with a "Not counted" badge |
-| 4 | Edit | `TransactionDialog` | Category (select), tags (`ChipSelect`), type. After a category or type change it asks whether to remember it (02-S05) |
+| 2 | Summary | One line of text | Count, then spent and money in **per currency** for the month; currencies are never added together |
+| 3 | List | `TransactionTable` (`DataTable`) | Day sub-headers ("Wed, Oct 14"). Columns: merchant or description; account; type `Badge`; amount in its own currency ("₡14,000", "$27.40"), with no converted amount under it. Money in is `signed` with positive tone; a refund reduces spent. Transfers and card payments are in secondary text with a "Not counted" badge. Feature 02 adds the category and tag `Badge`s (an uncategorized row then shows a warning-tone "Needs a category" badge) |
+| 4 | Detail | `TransactionDetailDialog` | Read-only: date, account, amount, currency, merchant or description, money in or out, type, and sources. "Delete" (`destructive`) opens a `ConfirmDialog` naming the amount, the merchant or description, and the date (01-S10). Feature 02 turns it into `TransactionDialog`: category (select), tags (`ChipSelect`), type, and, after a category or type change, whether to remember it (02-S05) |
 | 5 | Add | `QuickAddTransaction` (owned by the shell) | Money out / Money in, amount, currency (defaults to the account's), account, date (today), merchant or description, category ("Choose automatically" by default). Type sits under a `Disclosure` "More options" |
 
 | Where | Text |
@@ -1321,7 +1383,12 @@ block-beta
 | Category default | "Choose automatically" |
 | Remember prompt | "Always file {merchant} as {category}?" · buttons "Always", "Only this one" |
 | Saved | Toast "Transaction saved" |
-| Rate unavailable (503) | "The exchange rate for {date} is not available yet. Nothing was saved. Try again in a moment." |
+| Save failed | "The transaction was not saved. Check your connection and try again." |
+| No account yet | "Add an account first" · "Every transaction belongs to an account." · button "Add an account" (opens `AccountDialog`; the entry continues with the new account) |
+| Detail title | "Transaction" |
+| Delete confirm | Title "Delete this transaction?" · "{amount} · {merchant or description} · {date}. It is removed from every list and total." · button "Delete" |
+| Deleted | Toast "Transaction deleted" |
+| Changed since opened (409) | "This transaction changed since you opened it. Reload and try again." |
 | Empty month | "No transactions in {month}" · "Your latest transactions are in {latest month}." · button "Go to {latest month}" |
 | No transactions at all | Same `EmptyState` as the dashboard |
 
@@ -1538,7 +1605,18 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 | Name taken (409) | "You already have a category called {name}." / "… a tag called {name}." |
 | No tags | "No tags yet. Tags group purchases across categories, for example University or Trip to Panama." |
 
-Pages outside the shell (sign-in) use the same `Theme`, `FormField`, and `Button`.
+#### Sign in `/sign-in`, `/sign-up`, `/sign-up/confirm`
+
+Pages outside the shell use the same `Theme`, `FormField`, and `Button`, centred in one
+`Section` at most 400 px wide. They load no data, so they have a loading and an error state
+but no empty state.
+
+| Where | Text |
+|---|---|
+| Sign in | Title "Sign in" · fields "Email", "Password" · button "Sign in" · link "Create an account" |
+| Sign up | Title "Create an account" · fields "Email", "Password" (hint "At least 8 characters, with a number, an upper-case and a lower-case letter.") · button "Create account" · link "I already have an account" |
+| Confirm | Title "Check your email" · "We sent a code to {email}." · field "Code" · button "Confirm" |
+| Errors | Cognito's reason in plain words under the field or in the form, for example "Email or password is wrong." |
 
 ---
 ## 3. API shell and data access
@@ -1581,6 +1659,7 @@ classDiagram
     class UnauthorizedError
     class NotFoundError
     class ConflictError
+    class GoneError
     class FxUnavailableError
     class PriceUnavailableError
     class RequestSchemas {
@@ -1618,6 +1697,7 @@ classDiagram
     AppError <|-- UnauthorizedError
     AppError <|-- NotFoundError
     AppError <|-- ConflictError
+    AppError <|-- GoneError
     AppError <|-- FxUnavailableError
     AppError <|-- PriceUnavailableError
     ApiHandler --> ErrorHandler
@@ -1644,14 +1724,14 @@ Every router uses `AuthContext` and `RequestSchemas` the way `TransactionsRouter
 that pair of edges is drawn. `IngestRouter` is the exception: it has no Cognito claims and
 authenticates the Gmail ingest token through `ConnectionService` instead.
 `ErrorHandler` maps `ValidationError` to 400, `UnauthorizedError` to 401, `NotFoundError` to
-404, `ConflictError` to 409, `FxUnavailableError` and `PriceUnavailableError` to 503, and
+404, `ConflictError` to 409, `GoneError` to 410 (an email no longer stored, 01-S08c), `FxUnavailableError` and `PriceUnavailableError` to 503, and
 anything else to 500, always as `{code, message}`.
 
 **Routes per router.** Each route calls the service method named in its sequence diagram.
 
 | Router | Routes | Service |
 |---|---|---|
-| `TransactionsRouter` | `POST /api/transactions`, `GET /api/transactions`, `PATCH /api/transactions/{id}` | `TransactionService`, `TransactionQueryService` |
+| `TransactionsRouter` | `POST /api/transactions`, `GET /api/transactions`, `DELETE /api/transactions/{id}?version=n`, `PATCH /api/transactions/{id}` (feature 02) | `TransactionService`, `TransactionQueryService` |
 | `AccountsRouter` | `GET /api/accounts`, `POST /api/accounts`, `PATCH /api/accounts/{id}` | `AccountService` |
 | `ImportsRouter` | `POST /api/imports`, `GET /api/imports/{id}` | `ImportService` |
 | `ReviewRouter` | `GET /api/review`, `POST /api/review/duplicates/merge`, `POST /api/review/duplicates/dismiss`, `POST /api/review/messages/{messageId}/retry` | `ReviewService`, `TransactionService` |
@@ -1776,12 +1856,16 @@ classDiagram
         +file(sha256)$ string
         +rowFingerprint(hash)$ string
         +message(messageId)$ string
+        +unparsed(receivedAt, messageId)$ string
+        +connection(id)$ string
+        +importJob(id)$ string
     }
     class TransactionRepository {
         +get(userId, id) Transaction
         +listByDate(userId, from, to) Transaction[]
+        +latest(userId) Transaction
         +findNear(userId, accountId, from, to) Transaction[]
-        +listReview(userId, reason) Transaction[]
+        +listReview(userId, prefix) Transaction[]
         +putItem(txn) TransactItem
         +updateItem(txn, expectedVersion) TransactItem
         +deleteItem(txn) TransactItem
@@ -1842,7 +1926,9 @@ classDiagram
         +getImport(userId, id) ImportJob
         +getMessage(userId, messageId) IngestMessage
         +updateMessage(userId, message) void
-        +listUnparsed(userId) IngestMessage[]
+        +putUnparsed(userId, entry) void
+        +deleteUnparsed(userId, entry) void
+        +listUnparsed(userId) UnparsedEntry[]
         +messageStats(userId, since) DeliveryStats
         +getToken(hash) IngestToken
         +listConnections(userId) Connection[]
@@ -1886,71 +1972,69 @@ returning items, so services never see key strings.
 ---
 ## 4. Transactions core
 
-Manual entry, Gmail alerts, and CSV rows all end in `TransactionService`. It converts to USD,
-categorizes, matches budgets, and asks `RollupPlanner` for every rollup change, then writes
-the transaction and all rollups in one `TransactWriteItems`. Updates and merges subtract the
-old contribution and add the new one in the same call, guarded by `version`.
+Manual entry, Gmail alerts, and CSV rows all end in `TransactionService`. In feature 001 it
+checks the account, asks `DuplicateMatcher` whether the transaction matches one already
+recorded, and writes the transaction, its source claims, and the account's
+`transactionCount` in one `TransactWriteItems`. Merges and deletes are guarded by `version`.
+Amounts are saved in their own currency; nothing is converted (research R1).
 
 ```mermaid
 classDiagram
     direction LR
     class TransactionService {
         +create(userId, input) Transaction
-        +save(userId, parsed, categorization, extraItems) Transaction
+        +save(userId, parsed, extraItems) Transaction
+        +merge(userId, keepId, dropId, versions, extraItems) Transaction
+        +delete(userId, id, version) void
         +update(userId, id, changes, actor) Transaction
-        +merge(userId, keepId, dropId, extraItems) Transaction
-        -write(oldTxn, newTxn, extraItems) void
+        -write(items) void
     }
     class TransactionQueryService {
-        +list(userId, from, to, filter) Transaction[]
+        +list(userId, from, to) TransactionList
     }
-    class RollupPlanner {
-        +plan(oldTxn, newTxn, oldBudgets, newBudgets) RollupDelta[]
-        -spendingDeltas(txn, sign) RollupDelta[]
-        -budgetDeltas(matches, txn, sign) RollupDelta[]
+    class TransactionList {
+        +Transaction[] transactions
+        +string latestMonthWithData
     }
-    class RollupDelta {
-        +string key
-        +number expenseCents
-        +number incomeCents
-        +number count
-        +number limitCents
-    }
-    class FxService
-    class Categorizer
-    class Normalizer
-    class BudgetMatcher
+    class AlreadyClaimedError
+    class DuplicateMatcher
     class ReferenceRepository
     class TransactionRepository
-    class AggregateRepository
     class DynamoStore
-    TransactionService --> FxService : toUsd
-    TransactionService --> Normalizer : merchantKey
-    TransactionService --> Categorizer : manual entries
-    TransactionService --> BudgetMatcher : matching
-    TransactionService --> RollupPlanner : plan
-    TransactionService --> ReferenceRepository : budgets, categories, tags
+    TransactionService --> DuplicateMatcher : findMatch
+    TransactionService --> ReferenceRepository : account, transactionCount item
     TransactionService --> TransactionRepository : txn items
-    TransactionService --> AggregateRepository : rollup items
     TransactionService --> DynamoStore : transactWrite
-    RollupPlanner ..> RollupDelta : creates
+    TransactionService ..> AlreadyClaimedError : throws
     TransactionQueryService --> TransactionRepository
+    TransactionQueryService ..> TransactionList : returns
 ```
 
-`save` is called by `IngestPipeline` with a categorization it has already done; `create` is
-the manual-entry path and categorizes itself. `RollupPlanner` follows `Transaction.flow()`
-(section 1a): `expense` adds to `expenseCents` and matching budgets, `refund` subtracts from
-them, `income` adds to `incomeCents` only, and `excluded` touches no rollup. When the
-`version` condition fails, `TransactionService` re-reads and retries once, then throws
-`ConflictError`. A missing rate makes `FxService` throw `FxUnavailableError` and nothing is
-written.
+`create` is the manual-entry path: `purchase` for money out and `income` for money in, with
+`sources = [manual]` and `userSetFields = [merchantRaw]` when a description was typed. A
+manual entry is never merged automatically; a near match is saved with
+`possibleDuplicateOf` set. `save` is called by `IngestPipeline` for a statement row or an
+alert. `merge` keeps one transaction with the union of both sources and the richer value of
+each field (research R3) and deletes the other in the same write, decrementing its
+account's counter. `delete` (01-S10) removes the `TXN#` item with its `version`, decrements
+the counter, and clears `possibleDuplicateOf` on its partner; the `ROWFP#` and `MSG#`
+claims stay, so a re-import or a re-sent email does not bring it back. A failed `version`
+condition throws `ConflictError` (409). `update` arrives with feature 02 (category and tags).
 
 `extraItems` are conditional writes to other tables that must succeed or fail together with
 the transaction; the CSV pipeline passes the row's `ROWFP#` claim. If the transaction is
 cancelled because one of those conditions failed, `save` throws `AlreadyClaimedError` (not an
 HTTP error), and the pipeline counts the row as already imported. Because the claim and the
-transaction are one write, a row that failed for another reason, such as a missing exchange
-rate, is not claimed and imports when the file is uploaded again.
+transaction are one write, a row whose write failed for another reason is not claimed and
+imports when the file is imported again. A statement import does not write the account item
+per row: it adds its saved rows to `transactionCount` in one update at the end (research R6).
+
+Features 02 to 05 add back the parts of the save path that 001 does not need:
+`Normalizer` and `Categorizer` (02), `BudgetMatcher`, `RollupPlanner`, and `RollupDelta`
+with the rollup items of `AggregateRepository` (03 and 04), and `FxService` for transfers
+between accounts in different currencies (05). `RollupPlanner` follows `Transaction.flow()`
+(section 1a): `expense` adds to `expenseCents` and matching budgets, `refund` subtracts from
+them, `income` adds to `incomeCents` only, and `excluded` touches no rollup.
 
 ---
 ## 5. Module 01: Accounts and Ingestion
@@ -2057,17 +2141,15 @@ classDiagram
         +validate(parsed) ParsedTransaction
     }
     class DuplicateMatcher {
-        +findMatch(userId, parsed) DuplicateMatch
-        -windowFor(source) number
+        +findMatch(userId, candidate) DuplicateMatch
+        +matchAll(candidates, existing) DuplicateMatch[]
+        -classify(candidate, existing) string
     }
     class DuplicateMatch {
         +string type
         +Transaction existing
     }
     class TransactionService
-    class Categorizer
-    class Normalizer
-    class FxService
     class IngestionRepository
     class ReferenceRepository
     class RawObjectStore
@@ -2085,9 +2167,6 @@ classDiagram
     IngestPipeline --> EmailTemplateParser
     IngestPipeline --> KindResolver
     IngestPipeline --> ParsedRowSchema
-    IngestPipeline --> Normalizer
-    IngestPipeline --> Categorizer
-    IngestPipeline --> FxService
     IngestPipeline --> DuplicateMatcher
     IngestPipeline --> TransactionService : save or merge
     IngestPipeline --> IngestionRepository : claims, import status
@@ -2119,12 +2198,17 @@ classDiagram
    the account's bank, the file's currency is not the account's currency, or the detail
    header is not the expected one. The import is then `FAILED` with that reason, and
    `FILE#` is set to `FAILED` so the file can be uploaded again.
-4. For each row: `parseRow` → `ParsedRowSchema.validate` (a failure becomes a `RowError` with
-   the line number and reason) → `KindResolver.resolve` (with the IBANs of all the user's
-   accounts and the preamble's holder name) → `Normalizer` → `Categorizer` (a user rule may
-   replace the kind) → `FxService.toUsd` → `DuplicateMatcher` → `TransactionService.save` or
-   `merge`, passing `rowClaimItem` as an extra item. `AlreadyClaimedError` counts the row as
-   skipped. Rows whose kind is `transfer` are counted in `transfers` as well as `imported`.
+4. Every row first goes through `parseRow` → `ParsedRowSchema.validate` (a failure becomes a
+   `RowError` with the line number and reason) → `KindResolver.resolve` (with the IBANs of
+   all the user's accounts and the preamble's holder name). Then the account's transactions
+   from the first row's date − 3 days to the last row's date + 3 days are loaded in one
+   paginated query, `DuplicateMatcher.matchAll` matches the rows in file order in memory
+   (each existing transaction to at most one row), and the rows are written 16 at a time
+   with `TransactionService.save` or `merge`, passing `rowClaimItem` as an extra item.
+   `AlreadyClaimedError` counts the row as already imported (`skipped`). Rows whose kind is
+   `transfer` are counted in `transfers` as well as `imported`. The saved rows are added to
+   the account's `transactionCount` in one update. Feature 02 adds `Normalizer` and
+   `Categorizer` (a user rule may replace the kind) before the match.
 5. Compare the imported out and in totals with the printed totals into `ChecksumResult`,
    then write `IMPORT#` (`DONE`, counts, row errors, checksum) and set `FILE#` to `DONE`.
 
@@ -2140,8 +2224,12 @@ card leaves the message `unparsed` with a reason (`FIELD_MISSING:<field>`,
 `UNKNOWN_TYPE:<type>`, `UNKNOWN_CARD:<last4>`).
 
 `DuplicateMatch.type` is `exact` (merge into the existing transaction), `near` (save with
-`possibleDuplicateOf` set), or `none`. The match key is the original amount, the account, and
-a date window of the same day when a statement gives the transaction date. Templates live in
+`possibleDuplicateOf` set), or `none`. **Exact**: one side is a statement row and the other an
+alert email, with the same account, currency, amount, and `localDate`, and the existing
+transaction does not already carry the candidate's source. **Near**: same account, currency,
+and amount, dates up to 3 days apart, the two share no source, and neither lists the other in
+`declinedDuplicateIds`. Two rows of the same statement never match (they share the `csv`
+source), and a manual entry is only ever a near match. Templates live in
 code under `api/src/ingest/templates/`. The golden tests read the redacted samples in
 `docs/samples/` and assert the results listed in [Bank Formats](bank-formats.md).
 
@@ -2182,13 +2270,13 @@ classDiagram
     class ReviewService {
         +list(userId) ReviewList
         +listDuplicates(userId) DuplicatePair[]
-        +dismiss(userId, transactionId) void
+        +dismiss(userId, transactionId, version) void
         +retry(userId, messageId) IngestResult
     }
     class ReviewList {
         +Transaction[] uncategorized
         +DuplicatePair[] duplicates
-        +IngestMessage[] unparsed
+        +UnparsedEntry[] unparsed
         +number count
     }
     class IngestPipeline
@@ -2202,11 +2290,15 @@ classDiagram
     ConnectionView *-- DeliveryStats
     IngestPipeline --> DkimVerifier
     ReviewService --> TransactionRepository : review GSI
-    ReviewService --> IngestionRepository : unparsed MSG#
+    ReviewService --> IngestionRepository : MSG#, UNPARSED#
     ReviewService --> IngestPipeline : retry processEmail
     ReviewService ..> ReviewList : returns
 ```
 
+`ConnectionService.createGmail` first revokes every connection of the user that is not
+`revoked` (deletes its `TOKEN#` item and sets `status = revoked`) and creates the new
+`pending` one in the same `TransactWriteItems`, so a user has at most one working key
+(Clarification 4). `rotate` swaps the token on the same connection and sets it `pending`.
 `ConnectionService.authenticate` hashes the bearer token and looks up `TOKEN#<sha256>`. A
 revoked token has no item, so the lookup fails and `IngestRouter` returns `401`. The token is
 returned only once, from `createGmail` or `rotate`, and is never stored or logged.
@@ -2219,8 +2311,11 @@ problem with a template or with DKIM is visible instead of silent.
 is a subdomain of it; other signatures on the same email are ignored. `ReviewList.unparsed`
 shows each message's reason in words ("Card ending 1111 isn't linked to an account").
 `ReviewService.retry` reads the `MSG#` item and calls `processEmail` again with its stored
-`rawRef`, after the `MSG#` status is reset, so an email can be processed once its card has
-been added to an account or a template has been fixed.
+`rawRef`, after the `MSG#` status is reset and the `UNPARSED#` entry removed, so an email can
+be processed once its card has been added to an account or a template has been fixed. An
+email received more than 30 days ago is gone: retry throws `GoneError` (410) and removes the
+entry, and `list` does not show it (FR-025a). `ReviewList.uncategorized` arrives with
+feature 02. `dismiss` adds each transaction's id to the other's `declinedDuplicateIds`.
 
 ### 5c. Accounts
 

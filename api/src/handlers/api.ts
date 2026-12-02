@@ -1,0 +1,31 @@
+import { Router } from '@aws-lambda-powertools/event-handler/http';
+import type { Context } from 'aws-lambda';
+import { registerErrorHandler } from '../error-handler';
+import { ServiceFactory } from '../factory';
+import { logger as defaultLogger, type AppLogger } from '../logger';
+import { accountsRouter } from '../routers/accounts';
+import { transactionsRouter } from '../routers/transactions';
+import { importsRouter } from '../routers/imports';
+import { connectionsRouter } from '../routers/connections';
+import { ingestRouter } from '../routers/ingest';
+import { reviewRouter } from '../routers/review';
+
+/** `ApiFn`: one Powertools router with a feature router per route prefix (class diagram 3a). */
+export function createApp(factory: ServiceFactory = new ServiceFactory(), logger: AppLogger = defaultLogger): Router {
+  const app = new Router();
+  registerErrorHandler(app, logger);
+  app.includeRouter(accountsRouter(factory));
+  app.includeRouter(transactionsRouter(factory));
+  app.includeRouter(importsRouter(factory));
+  app.includeRouter(connectionsRouter(factory));
+  app.includeRouter(ingestRouter(factory));
+  app.includeRouter(reviewRouter(factory));
+  return app;
+}
+
+let app: Router | undefined;
+
+export async function handler(event: unknown, context: Context) {
+  app ??= createApp();
+  return app.resolve(event, context);
+}

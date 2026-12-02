@@ -66,10 +66,11 @@ on tag Hobby, and see each on the Budgets page with only its own spending counte
    monthly, $80, **Then** each budget keeps its own limit and period, a purchase tagged
    University counts only in "University", and a purchase tagged Hobby counts only in
    "Hobby".
-2. **Given** a tag or category that no budget targets, **When** purchases are filed under
-   it, **Then** they still add to that tag's or category's total for the month, per
-   currency (as feature 002 keeps them), and no budget card or limit appears for it.
-   *(Shown on the dashboard, 04-S01 and 04-S03.)*
+2. **Given** the tag Hobby, which no budget targets, **When** a ₡8,000 purchase tagged
+   Hobby is recorded, **Then** the product's colones total for Hobby this month grows by
+   ₡8,000, the same total feature 002 keeps (002 Story 2, scenario 5), and the Budgets page
+   shows no card and no limit for Hobby. *(The total is shown on the dashboard, 04-S01 and
+   04-S03.)*
 3. **Given** a user with several budgets, **When** they open Budgets, **Then** every budget
    appears on that one page with its progress, budgets over their limit come first, and
    the page header counts how many are on track and how many are over.

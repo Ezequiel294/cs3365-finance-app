@@ -19,6 +19,10 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   writes one `TAG` item. Every write of a transaction (create, save, update, merge, delete,
   filing by a new rule) sends the old contribution with a negative sign and the new one with
   a positive sign, as `ADD` updates in the same `TransactWriteItems` as the `TXN#` item.
+  `RollupPlanner` sums the deltas per key and drops every key whose net is zero, so each
+  rollup item appears at most once in a write: DynamoDB refuses a `TransactWriteItems` that
+  touches the same item twice, which a tag change with the category unchanged, or a merge
+  of two transactions of one month and category, would otherwise do.
   The `DAY#…#TOTAL` and `MONTH#…#TOTAL` items and the budget items are not written; feature
   03 and 04 add them, with the rebuild their first deployment needs.
 - **Rationale**: Spec FR-010, FR-011, FR-026, and scenario 2.5; the 02-S02 sequence writes
@@ -133,9 +137,12 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   keeps the transactions whose `merchantKey` equals the rule's (computing it from
   `merchantRaw` for transactions saved before 002), and files each one: the rule's category,
   its tags unless the user set tags by hand, and its kind unless the transaction has a
-  `manual` source or the user set its kind, with `categorizedBy = "rule"`. The transactions are written in chunks of
-  up to 25 per `TransactWriteItems`, each chunk with the summed rollup deltas of its
-  transactions and a version condition on each `TXN#` item; a chunk whose condition fails is
+  `manual` source or the user set its kind, with `categorizedBy = "rule"`. The transactions are written in chunks,
+  each one `TransactWriteItems` holding its transactions' `TXN#` items, with a version
+  condition on each, and the netted rollup deltas of those transactions (R1). A chunk is
+  filled one transaction at a time until the next one would take it past 100 items (its
+  `TXN#` item plus the rollup keys the chunk does not hold yet), since a rule with 20 tags
+  across several months and both currencies adds many keys; a chunk whose condition fails is
   retried once from a fresh read of its transactions. The response is `{rule, filed}`, the
   number of transactions filed, which the toast shows (Story 4 scenario 9). Filed
   transactions that already have a category are never read.
@@ -249,7 +256,8 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
 
 - **Decision**: Vitest, as 001-R16. Unit tests for `Normalizer` (R4 examples), `Categorizer`,
   `RollupPlanner` (each flow, tag lists, category change, kind change into and out of
-  `excluded`), `TransactionService.update`/`fileWaiting`/merge/delete deltas and index
+  `excluded`, netting: a tag change with the category unchanged and a merge of two sides with
+  the same keys each produce one delta per key), chunk filling at the 100-item limit, `TransactionService.update`/`fileWaiting`/merge/delete deltas and index
   attributes, `RuleService`, `CatalogService`, the routers, and the seed's item list (the
   sixteen ids and names of class diagram §6). Golden tests re-import the two statement
   samples with a fixed rule set twice and assert identical categorizations (SC-004). SC-003

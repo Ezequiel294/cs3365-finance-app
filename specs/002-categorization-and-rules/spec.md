@@ -222,12 +222,10 @@ review inbox.
 4. **Given** the same transaction and the same rules, **When** it is categorized any number
    of times, **Then** the result is the same every time.
 5. **Given** a filed transaction, **When** the user opens it, **Then** it says how it was
-   filed: by the user, by the user's rule for that merchant, or by a built-in rule.
-6. **Given** built-in rules ship with the product, **When** a user's rule and a built-in rule
-   cover the same merchant, **Then** the user's rule wins. [NEEDS CLARIFICATION: Does the
-   product ship built-in merchant rules (for example Automercado → Groceries, Spotify →
-   Subscriptions), so a new user like Daniela gets transactions filed before she has made
-   any correction, or are all rules the user's own?]
+   filed: by the user, or by the user's rule for that merchant, naming the merchant.
+6. **Given** a new user who has saved no rule, **When** their first transactions arrive,
+   **Then** every one is left uncategorized and waits in the review inbox: the product ships
+   no merchant rules of its own, so every rule is one the user saved.
 
 ---
 
@@ -318,15 +316,16 @@ review inbox.
 **Automatic categorization (02-S03)**
 
 - **FR-020**: Every transaction recorded by any route MUST be filed by the rule that covers
-  its merchant, the user's rule first, unless the user chose its category by hand.
+  its merchant, unless the user chose its category by hand. Every rule is the user's own;
+  the product ships none.
 - **FR-021**: A transaction no rule covers MUST be left uncategorized; no automatic process
   MAY assign a fallback category.
 - **FR-022**: No automatic process (a rule, a new or changed rule, a merge of two sources)
   MAY change a category, tags, or type the user set by hand.
 - **FR-023**: Categorization MUST be deterministic: the same transaction and the same rules
   MUST always give the same result.
-- **FR-024**: A transaction MUST show how it was filed: by the user, by the user's rule, or by
-  a built-in rule.
+- **FR-024**: A transaction MUST show how it was filed: by the user, or by the user's rule
+  for its merchant.
 
 **Across the feature**
 
@@ -342,9 +341,9 @@ review inbox.
 - **Tag**: A name for an area of spending that cuts across categories (for example
   University). Always the user's own. A transaction has any number.
 - **Rule**: What the user decided for one merchant: a category, tags, and optionally a type.
-  At most one per merchant per user. Built-in rules, if any, are shared and read-only.
+  At most one per merchant per user, and always the user's own.
 - **Transaction (extended)**: Gains a category, tags, how it was filed (by the user, by the
-  user's rule, by a built-in rule, or not yet), and whether it waits for review. Its type
+  user's rule, or not yet), and whether it waits for review. Its type
   can now be changed by the user.
 - **Merchant**: The normalized form of a transaction's merchant text that rules are keyed by,
   so spelling and padding differences of one merchant match the same rule.
@@ -373,6 +372,11 @@ review inbox.
 
 ## Assumptions
 
+- No merchant rules ship with the product. The design looks up a global rule after the
+  user's (02-S03 sequence, class diagram §6) but seeds only categories, so nothing would
+  ever match; the plan removes that lookup from both diagrams. Daniela's purchases file
+  themselves once she has answered "Always" for each merchant, which 02-S03 permits: a
+  category is assigned only "where one can be determined with confidence".
 - "Confident" categorization (02-S03) means a rule covers the merchant. The product makes no
   other guess, as the design states; anything else waits for the user.
 - "Similar ones" in 02-S05 means transactions from the same merchant, as normalized by

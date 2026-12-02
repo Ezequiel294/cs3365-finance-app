@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,9 +31,12 @@
 
 ## Notes
 
-- Iteration 1: three [NEEDS CLARIFICATION] markers remain, each a place where 1-pager 02 and
-  the design disagree and `docs/requirements-changes.md` does not settle it:
-  - Q1: where totals by category, tag, and both are shown in this feature (02-S02, FR-011)
-  - Q2: whether a correction can be applied to past transactions (02-S05, FR-018)
-  - Q3: whether built-in merchant rules ship (02-S03, scenario 6)
-- Items marked incomplete require spec updates before `/speckit-clarify` or `/speckit-plan`
+- Iteration 1: three [NEEDS CLARIFICATION] markers remained, each a place where 1-pager 02 and
+  the design disagree and `docs/requirements-changes.md` did not settle it.
+- Iteration 2: all three resolved by following the design, and recorded in
+  `docs/requirements-changes.md`:
+  - totals by category and tag are kept here and shown by 04; the combination is a 03-S02
+    budget (02-S02, FR-011)
+  - a remembered correction applies from then on; past transactions keep their category
+    (02-S05, FR-018)
+  - no merchant rules ship with the product (02-S03, FR-020, FR-024)

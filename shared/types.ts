@@ -105,3 +105,26 @@ export interface ImportJob {
   /** Time of the last status change (data-model.md). */
   updatedAt?: string;
 }
+
+/** Built-in (seeded at deploy, read-only) or the user's own (data-model.md Category.scope). */
+export type CatalogScope = 'global' | 'user';
+
+/** A name a transaction is filed under (data-model.md Category). */
+export interface Category {
+  id: string;
+  name: string;
+  scope: CatalogScope;
+}
+
+/** A name for an area of spending across categories; always the user's own (data-model.md Tag). */
+export interface Tag {
+  id: string;
+  name: string;
+  scope: 'user';
+}
+
+/** What every category and tag picker offers (contracts/api.md, FR-004). */
+export interface Catalog {
+  categories: Category[];
+  tags: Tag[];
+}

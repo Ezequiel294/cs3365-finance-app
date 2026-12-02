@@ -16,6 +16,7 @@ import { AccountService } from './services/account-service';
 import { TransactionService } from './services/transaction-service';
 import { DuplicateMatcher } from './ingest/duplicate-matcher';
 import { TransactionQueryService } from './services/transaction-query-service';
+import { CatalogService } from './services/catalog-service';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -42,6 +43,10 @@ export class ServiceFactory {
 
   accountService(): AccountService {
     return this.once('accountService', () => new AccountService(this.referenceRepository()));
+  }
+
+  catalogService(): CatalogService {
+    return this.once('catalogService', () => new CatalogService(this.referenceRepository()));
   }
 
   transactionRepository(): TransactionRepository {

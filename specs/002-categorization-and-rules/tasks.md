@@ -77,25 +77,25 @@ catalog for the pickers.
 
 > Write these first and make sure they fail.
 
-- [ ] T009 [P] [US1] Write `shared/schemas/catalog.test.ts` for `NewCatalogEntry`: trimmed, 1–40 characters, empty or 41 characters refused (S1.5; `data-model.md Category.name`, `Tag.name`)
-- [ ] T010 [P] [US1] Write `api/test/unit/catalog-service.test.ts`: `list` returns global categories then the user's own, each sorted by name, and the user's tags (FR-004); a category named like a built-in or own category, ignoring case and surrounding spaces, is refused with `ConflictError` naming it (S1.4); a tag named like an own tag is refused the same way (S1.3); new entries get a ULID and `scope: "user"`; a second user's categories and tags are never listed (S1.6, FR-025)
-- [ ] T011 [P] [US1] Write `api/test/unit/catalog-router.test.ts` against contracts/api.md "Catalog": `GET /api/catalog`, `POST /api/categories`, `POST /api/tags`, status codes, `fields.name` errors and the exact 409 messages
-- [ ] T012 [P] [US1] Extend `infra/test/synth.test.ts`: the Data stack has a custom resource whose `BatchWriteItem` call writes exactly the sixteen `PK = GLOBAL`, `SK = CAT#<id>` items of class diagram §6 with `scope: "global"` (FR-001), and its role and function have no physical names
+- [X] T009 [P] [US1] Write `shared/schemas/catalog.test.ts` for `NewCatalogEntry`: trimmed, 1–40 characters, empty or 41 characters refused (S1.5; `data-model.md Category.name`, `Tag.name`)
+- [X] T010 [P] [US1] Write `api/test/unit/catalog-service.test.ts`: `list` returns global categories then the user's own, each sorted by name, and the user's tags (FR-004); a category named like a built-in or own category, ignoring case and surrounding spaces, is refused with `ConflictError` naming it (S1.4); a tag named like an own tag is refused the same way (S1.3); new entries get a ULID and `scope: "user"`; a second user's categories and tags are never listed (S1.6, FR-025)
+- [X] T011 [P] [US1] Write `api/test/unit/catalog-router.test.ts` against contracts/api.md "Catalog": `GET /api/catalog`, `POST /api/categories`, `POST /api/tags`, status codes, `fields.name` errors and the exact 409 messages
+- [X] T012 [P] [US1] Extend `infra/test/synth.test.ts`: the Data stack has a custom resource whose `BatchWriteItem` call writes exactly the sixteen `PK = GLOBAL`, `SK = CAT#<id>` items of class diagram §6 with `scope: "global"` (FR-001), and its role and function have no physical names
 
 ### Implementation for User Story 1
 
-- [ ] T013 [P] [US1] Add `Category`, `Tag`, `Catalog`, and `CatalogScope` to `shared/types.ts` (`data-model.md Category.id`, `Category.name`, `Category.scope`, `Tag.id`, `Tag.name`, `Tag.scope`)
-- [ ] T014 [P] [US1] Implement `NewCatalogEntry` in `shared/schemas/catalog.ts` (`data-model.md Category.name`, `Tag.name`)
-- [ ] T015 [P] [US1] Create `infra/lib/global-categories.ts` with the sixteen ids and names of class diagram §6, the one list the seed and the synth test read (`data-model.md Category.id` global ids)
-- [ ] T016 [US1] Add the `GlobalCatalogSeed` `AwsCustomResource` to `infra/lib/data-stack.ts`: `BatchWriteItem` of the items of `global-categories.ts` to `Reference` on create and update, with the items as its parameters so a changed list runs it again (research R9)
-- [ ] T017 [US1] Add `category()`, `tag()`, and `global()` to `api/src/repositories/keys.ts`, and to `api/src/repositories/reference-repository.ts` add `listCategories` (GLOBAL then the user's), `listTags`, `getCategories(userId, ids)` (each id resolved under `GLOBAL` or the user's partition, so built-in ids are valid; research R5), `getTags(userId, ids)` (the user's partition only), `putCategory`, `putTag`
-- [ ] T018 [US1] Implement `api/src/services/catalog-service.ts` (`list`, `createCategory`, `createTag`, `assertNameFree` comparing trimmed names lower-cased with the `es` locale and sorting with `localeCompare(…, "es")`) per research R9, and register it in `api/src/factory.ts`
-- [ ] T019 [US1] Implement `api/src/routers/catalog.ts` and mount it in `api/src/handlers/api.ts`
-- [ ] T020 [P] [US1] Add `Badge` (tones neutral and warning) to `app/ui/` if 001 did not build it (class diagram 2b)
-- [ ] T021 [US1] Implement `app/actions/catalog.ts` (`listCatalog`, `createCategory`, `createTag`)
-- [ ] T022 [US1] Build `app/(app)/settings/page.tsx`, `loading.tsx`, `error.tsx`, and `app/(app)/settings/CatalogEditor.tsx` (client) per class diagram 2d "Settings" without the Preferences section (research R10): built-in categories with a "Built-in" badge then own categories, an inline "New category" field; own tags with an inline "New tag" field and the "No tags yet…" text; 409 shown under the field with the typed name kept (S1.1–S1.5)
-- [ ] T023 [US1] Add Settings under More in `app/(app)/ReviewNavSlot.tsx`, where 001 builds the shell's More menu for `app/(app)/layout.tsx`
-- [ ] T024 [US1] Build, run all tests, deploy, run the 02-S02a scenarios of quickstart.md, and record the demo steps in `specs/002-categorization-and-rules/demo.md`
+- [X] T013 [P] [US1] Add `Category`, `Tag`, `Catalog`, and `CatalogScope` to `shared/types.ts` (`data-model.md Category.id`, `Category.name`, `Category.scope`, `Tag.id`, `Tag.name`, `Tag.scope`)
+- [X] T014 [P] [US1] Implement `NewCatalogEntry` in `shared/schemas/catalog.ts` (`data-model.md Category.name`, `Tag.name`)
+- [X] T015 [P] [US1] Create `infra/lib/global-categories.ts` with the sixteen ids and names of class diagram §6, the one list the seed and the synth test read (`data-model.md Category.id` global ids)
+- [X] T016 [US1] Add the `GlobalCatalogSeed` `AwsCustomResource` to `infra/lib/data-stack.ts`: `BatchWriteItem` of the items of `global-categories.ts` to `Reference` on create and update, with the items as its parameters so a changed list runs it again (research R9)
+- [X] T017 [US1] Add `category()`, `tag()`, and `global()` to `api/src/repositories/keys.ts`, and to `api/src/repositories/reference-repository.ts` add `listCategories` (GLOBAL then the user's), `listTags`, `getCategories(userId, ids)` (each id resolved under `GLOBAL` or the user's partition, so built-in ids are valid; research R5), `getTags(userId, ids)` (the user's partition only), `putCategory`, `putTag`
+- [X] T018 [US1] Implement `api/src/services/catalog-service.ts` (`list`, `createCategory`, `createTag`, `assertNameFree` comparing trimmed names lower-cased with the `es` locale and sorting with `localeCompare(…, "es")`) per research R9, and register it in `api/src/factory.ts`
+- [X] T019 [US1] Implement `api/src/routers/catalog.ts` and mount it in `api/src/handlers/api.ts`
+- [X] T020 [P] [US1] Add `Badge` (tones neutral and warning) to `app/ui/` if 001 did not build it (class diagram 2b)
+- [X] T021 [US1] Implement `app/actions/catalog.ts` (`listCatalog`, `createCategory`, `createTag`)
+- [X] T022 [US1] Build `app/(app)/settings/page.tsx`, `loading.tsx`, `error.tsx`, and `app/(app)/settings/CatalogEditor.tsx` (client) per class diagram 2d "Settings" without the Preferences section (research R10): built-in categories with a "Built-in" badge then own categories, an inline "New category" field; own tags with an inline "New tag" field and the "No tags yet…" text; 409 shown under the field with the typed name kept (S1.1–S1.5)
+- [X] T023 [US1] Add Settings under More in `app/(app)/ReviewNavSlot.tsx`, where 001 builds the shell's More menu for `app/(app)/layout.tsx`
+- [X] T024 [US1] Build, run all tests, deploy, run the 02-S02a scenarios of quickstart.md, and record the demo steps in `specs/002-categorization-and-rules/demo.md`
 
 **Checkpoint**: The catalog exists on the deployed app
 

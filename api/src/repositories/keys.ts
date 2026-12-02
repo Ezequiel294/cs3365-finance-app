@@ -14,4 +14,10 @@ export const Keys = {
   connection: (id: string) => `CONN#gmail#${id}`,
   connectionPrefix: 'CONN#gmail#',
   token: (hash: string) => `TOKEN#${hash}`,
+  /** The partition of the built-in catalog, read by every user (constitution VII). */
+  global: () => 'GLOBAL',
+  category: (id: string) => `CAT#${id}`,
+  categoryPrefix: 'CAT#',
+  tag: (id: string) => `TAG#${id}`,
+  tagPrefix: 'TAG#',
 };

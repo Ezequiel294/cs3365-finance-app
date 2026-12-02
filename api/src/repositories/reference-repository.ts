@@ -1,4 +1,4 @@
-import type { Account } from '@shared/types';
+import type { Account, Category, Tag } from '@shared/types';
 import { ConflictError } from '../errors';
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from './dynamo-store';
 import { Keys } from './keys';
@@ -12,7 +12,17 @@ export interface ReferenceStore {
   updateAccount(userId: string, account: Account, expectedVersion: number): Promise<void>;
 }
 
-export class ReferenceRepository implements ReferenceStore {
+/** What the catalog and the services that validate ids need (research R5, R9). */
+export interface CatalogStore {
+  listCategories(userId: string): Promise<Category[]>;
+  listTags(userId: string): Promise<Tag[]>;
+  getCategories(userId: string, ids: string[]): Promise<Category[]>;
+  getTags(userId: string, ids: string[]): Promise<Tag[]>;
+  putCategory(userId: string, category: Category): Promise<void>;
+  putTag(userId: string, tag: Tag): Promise<void>;
+}
+
+export class ReferenceRepository implements ReferenceStore, CatalogStore {
   constructor(private readonly store: DynamoStore, private readonly table: string) {}
 
   private key(userId: string, id: string) {
@@ -67,6 +77,52 @@ export class ReferenceRepository implements ReferenceStore {
       if (isConditionFailure(e)) throw new ConflictError();
       throw e;
     }
+  }
+
+  private async listPrefix<T>(pk: string, prefix: string): Promise<T[]> {
+    const items = await this.store.query(this.table, 'PK = :pk AND begins_with(SK, :sk)', {
+      values: { ':pk': pk, ':sk': prefix },
+      all: true,
+    });
+    return items.map((i) => strip<T>(i)!);
+  }
+
+  /** The built-in categories (`GLOBAL`), then the user's own; the service sorts them. */
+  async listCategories(userId: string): Promise<Category[]> {
+    const [global, own] = await Promise.all([
+      this.listPrefix<Category>(Keys.global(), Keys.categoryPrefix),
+      this.listPrefix<Category>(Keys.user(userId), Keys.categoryPrefix),
+    ]);
+    return [...global, ...own];
+  }
+
+  async listTags(userId: string): Promise<Tag[]> {
+    return this.listPrefix<Tag>(Keys.user(userId), Keys.tagPrefix);
+  }
+
+  /** The categories among `ids` that exist under `GLOBAL` or the user's partition (research R5). */
+  async getCategories(userId: string, ids: string[]): Promise<Category[]> {
+    const found = await Promise.all(
+      [...new Set(ids)].map(async (id) => {
+        const global = await this.store.get(this.table, { PK: Keys.global(), SK: Keys.category(id) });
+        return strip<Category>(global ?? (await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.category(id) })));
+      }),
+    );
+    return found.filter((c): c is Category => Boolean(c));
+  }
+
+  /** The tags among `ids` in the user's partition only (there are no global tags). */
+  async getTags(userId: string, ids: string[]): Promise<Tag[]> {
+    const found = await Promise.all([...new Set(ids)].map(async (id) => strip<Tag>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.tag(id) }))));
+    return found.filter((t): t is Tag => Boolean(t));
+  }
+
+  async putCategory(userId: string, category: Category): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.category(category.id), ...category }, { expression: 'attribute_not_exists(SK)' });
+  }
+
+  async putTag(userId: string, tag: Tag): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.tag(tag.id), ...tag }, { expression: 'attribute_not_exists(SK)' });
   }
 
   /** Adds `delta` to the account's transactionCount inside a transaction (research R6). */

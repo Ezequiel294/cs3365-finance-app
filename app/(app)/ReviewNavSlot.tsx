@@ -12,6 +12,7 @@ export async function ReviewNavSlot({ signOutAction }: { signOutAction: () => Pr
     { label: "Accounts", href: "/accounts" },
     { label: "Import a statement", href: "/import" },
     { label: "Connections", href: "/connections" },
+    { label: "Settings", href: "/settings" },
   ];
   return <PrimaryNav primary={primary} more={more} signOutAction={signOutAction} />;
 }

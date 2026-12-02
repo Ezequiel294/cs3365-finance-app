@@ -71,7 +71,7 @@ transactions, review, accounts, import, connections), 17 API routes plus 3 inges
 | VI. Money is described honestly | Pass. No conversion; per-currency totals; integer minor units; transfers excluded; usable with one account and no linked bank | Pass |
 | VII. Secrets and user data stay protected | Pass. No secret is needed in 001; ingest keys stored as hashes; every key `USER#<sub>`; logging rule | Pass |
 
-No violations, so Complexity Tracking is empty.
+No violations. The one exception to a rule's wording, sign-in calling Cognito directly, is recorded in Complexity Tracking.
 
 ## Diagram updates required in this pull request
 
@@ -168,4 +168,6 @@ the API through a TypeScript path alias, and bundled into each.
 
 ## Complexity Tracking
 
-No constitution violations to justify.
+| Exception | Why it is needed | Simpler alternative rejected because |
+|---|---|---|
+| Sign-up, confirm, and sign-in Server Actions call Cognito directly, not the API with the user's token (III) | There is no user token before sign-in, and these actions read or write no user data (R11) | An unauthenticated API route that only forwards to Cognito would add a public endpoint and a hop with no check of its own |

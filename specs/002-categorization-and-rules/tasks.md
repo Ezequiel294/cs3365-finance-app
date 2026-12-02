@@ -349,10 +349,6 @@ Task: "app/ui ChipSelect, Disclosure"   Task: "app/lib/filing-label.ts"
 
 ## Phase 9: Convergence
 
-- [ ] T096 Delete the unused `TransactionService.save()` in `api/src/services/transaction-service.ts`, or route it through `write()` with `setMerchantKey` and `setIndexKeys`, so no write path skips the category and tag rollups per plan: R1 (unrequested)
-- [ ] T097 Show an error state in the quick-add category and tag pickers when the catalog fails to load (`app/(app)/QuickAddSlot.tsx`), instead of an empty list per FR-004 (partial)
-- [ ] T098 Measure `PATCH /api/transactions/{id}` with a large partition and, if it exceeds 1 s, look the transaction up by its key instead of reading every `TXN#` item in `TransactionRepository.get` per SC-007 (partial)
-- [ ] T099 Reset the "To categorize" row's category select when filing fails, so the same category can be chosen again, in `app/(app)/review/UncategorizedRow.tsx` per US3/AC3 (partial)
-- [ ] T100 Name the category in the remember question when a type correction saves a rule that also carries the transaction's category, or save only the type, in `TransactionDialog` and `app/lib/remember-prompt.ts` per US4/AC6 (partial)
-- [ ] T101 Apply a type-only rule's tags on every route (import, alert, waiting rows, manual entry), or stop saving tags on a rule without a category and record the choice in research R3/R6, per Story 5 AC1 and the spec's tag Edge Case (partial)
-- [ ] T102 Compute the rollup items a merge locks during an import from the merged transaction (`RollupPlanner.plan(existing, merged)`), so a merge across a month end never shares an unlocked item, in `api/src/ingest/ingest-pipeline.ts` per plan: R8 (partial)
+`speckit.converge` found no CRITICAL, HIGH, or MEDIUM gaps. Its seven LOW tasks (T096 to T102,
+commit `c0dd9c7`) were moved to the product backlog as `TECH-09` in `docs/backlog.md` rather
+than built in this feature.

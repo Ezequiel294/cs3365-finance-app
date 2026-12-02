@@ -263,8 +263,9 @@ T072 (`26f0d27`).
   `budget-labels.test.ts` expectation was changed first and failed, then `periodLine`.
   `npx vitest run`: 85 files, 563 tests, all pass; `npm run typecheck` clean. Deploy
   `~/tmp/p003/deploy.sh conv`: `FinanceAppP3Web` `UPDATE_COMPLETE`, Data and Api unchanged.
-- **T072 (LOW)**, left open: the unused 001 `TransactionService.save` writes no rollup or
-  slice delta; nothing calls it (`saveParsed` and `saveBatch` are the live paths).
+- **T072 (LOW)**, moved to the backlog (folded into `TECH-09`, commit `5485fa9`): the unused
+  001 `TransactionService.save` writes no rollup or slice delta; nothing calls it (`saveParsed`
+  and `saveBatch` are the live paths).
 
 ## Final state
 

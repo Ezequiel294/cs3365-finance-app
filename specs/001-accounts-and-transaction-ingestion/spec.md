@@ -585,7 +585,7 @@ issued and the old one refused.
   results in `docs/diagrams/bank-formats.md`, and both sample alerts produce exactly the
   expected transactions.
 - **SC-004**: A statement file of up to 5,000 rows finishes importing, including duplicate
-  detection, and shows its result within 10 seconds of the upload completing.
+  detection, and shows its result within 15 seconds of the upload completing.
 - **SC-005**: Re-importing any file or overlapping statement, re-sending any email, or
   re-running an interrupted import never produces a second copy of a transaction (0
   duplicates across repeated runs of the samples).

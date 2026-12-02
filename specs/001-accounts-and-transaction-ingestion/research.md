@@ -158,7 +158,7 @@ and the design disagree. Format: decision, rationale, alternatives considered.
   maintained). Skipping DKIM (rejected: anyone could forge an alert to the ingest route
   with a stolen token's help).
 
-## R10. Import throughput (SC-004: 5,000 rows in 10 s)
+## R10. Import throughput (SC-004: 5,000 rows in 15 s)
 
 - **Decision**: `processCsv` parses and validates all rows first, loads every transaction of
   the account between the statement's first date − 3 days and last date + 3 days in one
@@ -175,8 +175,10 @@ and the design disagree. Format: decision, rationale, alternatives considered.
   9.9 s cold and 10.5 s warm, and at 3,008 MB 10.1 s cold and 9.8 s warm (`demo.md`,
   Phase 13). Memory barely changes it: the time goes to waiting on 5,000 conditional
   `TransactWriteItems` 16 at a time, not to CPU. 3,008 MB is kept as the best measured
-  setting, and SC-004 is still not met (about 11.5 s from upload to `DONE`). Meeting it needs
-  another decision (more writes in flight, or a different target), which is open.
+  setting. The team set SC-004 to 15 s from these measurements (about 10.3 to 11.9 s from
+  upload to `DONE`), recorded in `docs/requirements-changes.md` (Import speed), instead of
+  putting more writes in flight, which would risk throttling for a file far larger than a
+  real statement.
 - **Alternatives considered**: Batch writes of 25 items (rejected: `BatchWriteItem` has no
   conditions, so the row claim and the transaction could not be atomic).
 

@@ -19,7 +19,9 @@ diagrams in this pull request. Each entity heading gives, in brackets, the class
 | `CatalogScope` | `global`, `user` |
 | Kinds per direction **Δ** | `out`: `purchase`, `sinpe_sent`, `payment_sent`, `transfer`, `card_payment`; `in`: `income`, `sinpe_received`, `refund`, `transfer` (research R5) |
 
-001's `TransactionKind` and `Flow` are unchanged. The design's `TransactionStatus`
+001's `TransactionKind` and `Flow` are unchanged. The spec and the screens call `kind` the
+transaction's **type** ("Type" in the dialog); the word "kind" is never shown (class diagram
+2b rule 10). The design's `TransactionStatus`
 (`confirmed`, `pending_review`) is not stored: whether a transaction waits for a category is
 the presence of its `uncategorized` index keys (research R2).
 

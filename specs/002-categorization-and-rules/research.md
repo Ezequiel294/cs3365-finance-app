@@ -110,7 +110,9 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
 
 - **Decision**: `PATCH /api/transactions/{id}` with `TransactionChanges {categoryId?,
   tagIds?, kind?}` calls `TransactionService.update(userId, id, changes, "user")`, which
-  validates the ids against the catalog (FR-012), reads the transaction, builds the new
+  validates the ids against the catalog (FR-012: a category id is valid when it is one of
+  the built-in `GLOBAL` categories or one of the user's own; a tag id only when it is the
+  user's), reads the transaction, builds the new
   version, and writes it with the rollup deltas (R1), the `uncategorized` index attributes
   (R2), `categorizedBy = "user"` when the category changed, and every changed field added to
   `userSetFields`, conditional on the version it read. When the condition fails, it re-reads
@@ -167,7 +169,9 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
 - **Decision**: 001's merge field rule (001-R3, "Merged fields") gains:
   - `categoryId`, `categorizedBy`: the side whose `userSetFields` holds `categoryId`; else
     the side that has a category (the kept side if both do).
-  - `tagIds`: the side whose `userSetFields` holds `tagIds`; else the union of both.
+  - `tagIds`: the side whose `userSetFields` holds `tagIds`; else the kept side's tags,
+    then the other side's that are not among them, up to 20 in all (data-model
+    `Transaction.tagIds`), so a merge never exceeds the cap or the 100-item write (R8).
   - `kind`: the side whose `userSetFields` holds `kind`; else 001's rule (the statement
     row's).
   - `merchantKey`: recomputed from the kept `merchantRaw`.

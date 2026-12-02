@@ -2043,6 +2043,7 @@ classDiagram
     class TransactionService {
         +create(userId, input) Transaction
         +save(userId, parsed, extraItems) Transaction
+        +saveBatch(userId, rows) Transaction[]
         +merge(userId, keepId, dropId, versions, extraItems) Transaction
         +delete(userId, id, version) void
         +update(userId, id, changes, actor) TransactionUpdate
@@ -2330,6 +2331,10 @@ classDiagram
    paginated query, `DuplicateMatcher.matchAll` matches the rows in file order in memory
    (each existing transaction to at most one row), and the rows are written 16 at a time
    with `TransactionService.save` or `merge`, passing `rowClaimItem` as an extra item.
+   New rows that add to a rollup are grouped by the rollup items they touch and written
+   several per write with `TransactionService.saveBatch` (at most 100 items); no two
+   writes in flight touch the same rollup item, and a batch refused by a row claim is
+   written again row by row (002 research R8).
    `AlreadyClaimedError` counts the row as already imported (`skipped`). Rows whose kind is
    `transfer` are counted in `transfers` as well as `imported`. The saved rows are added to
    the account's `transactionCount` in one update. Categorizing before the match means a

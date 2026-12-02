@@ -127,6 +127,7 @@ sequenceDiagram
             P->>DM: Load the account's transactions from the first date minus 3 days<br/>to the last date plus 3 days (findNear, one paginated query)
             loop Each valid row, 16 at a time
                 P->>DM: Match in memory (exact, near, or none),<br/>each existing transaction to at most one row
+                Note right of P: New rows that add to a rollup are grouped by the rollup<br/>items they touch and saved several per write with saveBatch<br/>of at most 100 items. No two writes in flight share a<br/>rollup item. A batch refused by a row claim is saved<br/>again row by row. See 002 research R8
                 P->>TS: save or merge(row, extra item ROWFP#hash)
                 Note right of TS: One TransactWriteItems: TXN (uncatPK and uncatSK<br/>while it waits for a category), the category and tag<br/>rollup deltas in Aggregates, and the row claim
                 alt Row claim already exists

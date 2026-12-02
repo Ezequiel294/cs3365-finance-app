@@ -22,6 +22,7 @@ import { RuleService } from './services/rule-service';
 import { BudgetService } from './services/budget-service';
 import { BudgetAnalyticsService } from './services/budget-analytics-service';
 import { SettingsService } from './services/settings-service';
+import { SpendingAnalyticsService } from './services/spending-analytics-service';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -73,6 +74,11 @@ export class ServiceFactory {
 
   budgetAnalyticsService(): BudgetAnalyticsService {
     return this.once('budgetAnalyticsService', () => new BudgetAnalyticsService({ budgets: this.referenceRepository(), slices: this.aggregateRepository(), settings: this.referenceRepository() }));
+  }
+
+  /** The dashboard's and "Money in and out"'s figures (004 class diagram §8). */
+  spendingAnalyticsService(): SpendingAnalyticsService {
+    return this.once('spendingAnalyticsService', () => new SpendingAnalyticsService({ aggregates: this.aggregateRepository(), transactions: this.transactionRepository(), reference: this.referenceRepository() }));
   }
 
   settingsService(): SettingsService {

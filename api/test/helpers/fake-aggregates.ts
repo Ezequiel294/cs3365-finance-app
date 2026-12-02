@@ -1,5 +1,8 @@
-import type { SpendingSlice } from "@shared/types";
+import type { Currency, SpendingSlice } from "@shared/types";
+import type { MonthRollup } from "../../src/repositories/aggregate-repository";
 import type { RollupDelta } from "../../src/rollups/rollup-planner";
+
+const monthKey = (userId: string, month: string, dimension: string, id: string | undefined, currency: string) => `${userId}|MONTH#${month}#${dimension}${id ? `#${id}` : ""}#${currency}`;
 
 /** In-memory stand-in for AggregateRepository: `ADD` items keyed like the real SK. */
 export class FakeAggregates {
@@ -25,7 +28,7 @@ export class FakeAggregates {
         this.slices.set(key, s);
         continue;
       }
-      const key = `${item.userId}|MONTH#${d.month}#${d.dimension}#${d.dimensionId}#${d.currency}`;
+      const key = monthKey(item.userId, d.month, d.dimension, d.dimensionId, d.currency);
       const t = this.totals.get(key) ?? { expenseMinor: 0, incomeMinor: 0, count: 0 };
       t.expenseMinor += d.expenseMinor;
       t.incomeMinor += d.incomeMinor;
@@ -36,7 +39,63 @@ export class FakeAggregates {
 
   /** The total for one rollup item, or zeros. */
   get(userId: string, month: string, dimension: "CAT" | "TAG", id: string, currency: string) {
-    return this.totals.get(`${userId}|MONTH#${month}#${dimension}#${id}#${currency}`) ?? { expenseMinor: 0, incomeMinor: 0, count: 0 };
+    return this.totals.get(monthKey(userId, month, dimension, id, currency)) ?? { expenseMinor: 0, incomeMinor: 0, count: 0 };
+  }
+
+  /** A month's `TOTAL` or `UNTAGGED` item (004 research R1, R2), or zeros. */
+  month(userId: string, month: string, dimension: "TOTAL" | "UNTAGGED", currency: string) {
+    return this.totals.get(monthKey(userId, month, dimension, undefined, currency)) ?? { expenseMinor: 0, incomeMinor: 0, count: 0 };
+  }
+
+  /** Every non-zero item of one dimension for a user, keyed `<month>#<dimension>[#<id>]#<currency>`. */
+  monthItems(userId: string, dimension: string): Map<string, { expenseMinor: number; incomeMinor: number; count: number }> {
+    const out = new Map<string, { expenseMinor: number; incomeMinor: number; count: number }>();
+    for (const [key, t] of this.totals) {
+      const [u, sk] = key.split("|");
+      if (u !== userId || sk.split("#")[2] !== dimension) continue;
+      if (t.expenseMinor === 0 && t.incomeMinor === 0 && t.count === 0) continue;
+      out.set(sk.slice("MONTH#".length), { ...t });
+    }
+    return out;
+  }
+
+  /** Puts one month item as the backfill would (004 tests of SpendingAnalyticsService). */
+  seedMonth(userId: string, r: MonthRollup) {
+    this.totals.set(monthKey(userId, r.month, r.dimension, r.dimensionId, r.currency), { expenseMinor: r.expenseMinor, incomeMinor: r.incomeMinor, count: r.count });
+  }
+
+  private rollups(userId: string): MonthRollup[] {
+    return [...this.totals.entries()].flatMap(([key, t]) => {
+      const [u, sk] = key.split("|");
+      if (u !== userId) return [];
+      const parts = sk.split("#");
+      const [, month, dimension] = parts;
+      const currency = parts[parts.length - 1] as Currency;
+      const dimensionId = parts.length === 5 ? parts[3] : undefined;
+      return [{ month, dimension: dimension as MonthRollup["dimension"], ...(dimensionId ? { dimensionId } : {}), currency, ...t }];
+    });
+  }
+
+  /** The reads were asked for; tests check no other partition is touched (FR-030). */
+  readonly reads: { userId: string; op: string }[] = [];
+
+  /** Like AggregateRepository.getMonths: the `TOTAL` items of both currencies for these months. */
+  async getMonths(userId: string, months: string[]): Promise<MonthRollup[]> {
+    this.reads.push({ userId, op: "getMonths" });
+    return this.rollups(userId).filter((r) => r.dimension === "TOTAL" && months.includes(r.month));
+  }
+
+  /** Like AggregateRepository.getMonth: a month's items of one dimension, both currencies. */
+  async getMonth(userId: string, month: string, dimension: MonthRollup["dimension"]): Promise<MonthRollup[]> {
+    this.reads.push({ userId, op: `getMonth:${dimension}` });
+    return this.rollups(userId).filter((r) => r.dimension === dimension && r.month === month);
+  }
+
+  /** Like AggregateRepository.latestMonthBefore: the latest earlier month whose TOTAL has count > 0. */
+  async latestMonthBefore(userId: string, month: string): Promise<string | null> {
+    this.reads.push({ userId, op: "latestMonthBefore" });
+    const months = this.rollups(userId).filter((r) => r.dimension === "TOTAL" && r.count > 0 && r.month < month).map((r) => r.month).sort();
+    return months.length ? months[months.length - 1] : null;
   }
 
   /** Like AggregateRepository.querySlices: the user's slices dated from `from` to `to`. */

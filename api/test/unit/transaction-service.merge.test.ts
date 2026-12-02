@@ -130,8 +130,8 @@ describe("TransactionService.merge of categorized sides (research R7, S5.3, FR-0
     expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 500000, incomeMinor: 0, count: 1 });
     expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(1);
     const adds = (items as { kind?: string }[]).filter((i) => i.kind === "add");
-    // CAT, TAG, and (003) the shared spending slice, each netted to one item.
-    expect(adds).toHaveLength(3);
+    // CAT, TAG, (003) the shared spending slice, and (004) the month total, each netted to one item.
+    expect(adds).toHaveLength(4);
   });
 });
 
@@ -177,5 +177,28 @@ describe("TransactionService.merge with spending slices (003 research R3)", () =
     const held = [...aggs.slices.values()].filter((s) => s.spentMinor !== 0);
     expect(held).toHaveLength(1);
     expect(held[0].spentMinor).toBe((await txns.get(USER, "keep"))!.amountMinor);
+  });
+});
+
+// 004 T009: the merge moves the month totals in the same write; worst case at most 71 items with the TOTAL keys.
+describe("TransactionService.merge with month totals (004 research R3)", () => {
+  it("plans at most 71 items with the TOTAL keys for two 20-tag sides in different months, and keeps every TOTAL equal", async () => {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
+    const { monthInvariant } = await import("../helpers/month-invariant");
+    const aggs = new FakeAggregates();
+    let items: unknown[] = [];
+    const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    const twenty = (p: string) => Array.from({ length: 20 }, (_, i) => `${p}${i}`);
+    const k = transaction({ id: "keep", localDate: "2026-11-30", version: 1, categoryId: "fuel", tagIds: twenty("k") });
+    const d = transaction({ id: "drop", localDate: "2026-12-02", version: 1, categoryId: "groceries", userSetFields: ["tagIds"], tagIds: twenty("d") });
+    txns.seed(USER, k, d);
+    aggs.apply(aggs.addItems(USER, [...RollupPlanner.plan(undefined, k), ...RollupPlanner.plan(undefined, d)]));
+    await svc.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
+    const dims = (items as Array<{ delta?: { dimension: string } }>).map((i) => i.delta?.dimension);
+    expect(dims).toContain("TOTAL");
+    expect(items.length - dims.filter((x) => x === "UNTAGGED").length).toBeLessThanOrEqual(71);
+    const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(actual).toEqual(expected);
   });
 });

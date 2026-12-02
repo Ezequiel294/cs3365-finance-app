@@ -30,16 +30,16 @@ function setup() {
   const claims = new Set<string>();
   const store = {
     async transactWrite(items: Array<{ kind?: string; fingerprint?: string }>) {
-      const claim = items.find((i) => i.kind === "rowclaim");
-      if (claim?.fingerprint) {
-        if (claims.has(claim.fingerprint)) {
-          const err = new Error("cancelled") as Error & { name: string; CancellationReasons: unknown[] };
-          err.name = "TransactionCanceledException";
-          err.CancellationReasons = items.map((i) => (i.kind === "rowclaim" ? { Code: "ConditionalCheckFailed" } : { Code: "None" }));
-          throw err;
-        }
-        claims.add(claim.fingerprint);
+      // Every row claim of the write, as DynamoDB checks each condition (004: income rows now
+      // share their month's TOTAL item, so they are saved several per write).
+      const rowClaims = items.filter((i) => i.kind === "rowclaim" && i.fingerprint);
+      if (rowClaims.some((c) => claims.has(c.fingerprint!))) {
+        const err = new Error("cancelled") as Error & { name: string; CancellationReasons: unknown[] };
+        err.name = "TransactionCanceledException";
+        err.CancellationReasons = items.map((i) => (i.kind === "rowclaim" && claims.has(i.fingerprint!) ? { Code: "ConditionalCheckFailed" } : { Code: "None" }));
+        throw err;
       }
+      for (const c of rowClaims) claims.add(c.fingerprint!);
       txns.apply(items);
       ref.apply(items);
     },

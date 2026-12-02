@@ -38,3 +38,67 @@ What it shows: features 001 to 003 are done, so 004 starts from a working app (T
   `FinanceAppP3Web` are `UPDATE_COMPLETE` (Api and Web last updated 2026-12-02 by 003's
   convergence phase). App `https://d1e1bv50ijakn8.cloudfront.net`, API
   `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+
+## Phase 3: US1 (04-S01a) Open the dashboard
+
+What it shows: every transaction write now keeps a month total per currency
+(`MONTH#<yyyy-mm>#TOTAL#<currency>`), and the dashboard opens on the right month and currency
+with Spent, Money in, Left over, and To review, the month picker, the currency switch, the
+other-currency notice, the footnote, and its empty, loading, and error states. `/` and the
+brand lead to `/dashboard`, which is first in the navigation.
+
+Tests (written first and confirmed failing: 14 files, 15 tests; the new modules did not exist
+and the five extended `transaction-service.*` tests found no `TOTAL` delta):
+`rollup-planner.month-total.test.ts`, the five `transaction-service.*` extensions (the `TOTAL`
+delta in the same write, the worst-case merge within 71 items, `fileWaiting` chunks within 100
+items, and the SC-003 invariant through `api/test/helpers/month-invariant.ts`),
+`aggregate-repository.months.test.ts` (the 4-key `BatchGetItem` with unprocessed keys retried,
+`latestMonthBefore` across a page boundary, `firstLocalDate`),
+`spending-analytics-service.summary.test.ts`, `analytics-router.spending.test.ts`,
+`backfill-month-totals.test.ts`, `spending-query.test.ts`, `dashboard-view.test.ts`, and
+`dashboard-labels.test.ts`. Tests of 002 and 003 that counted the items of one write now count
+the month total too (`RollupPlanner.plan` returns it), and `process-csv.test.ts`'s fake store
+checks every row claim of a write, as DynamoDB does: income rows now share their month's
+`TOTAL` item, so the pipeline saves several per write. `npx vitest run`: 94 files, 633 tests,
+all pass. `npm run typecheck` clean (after `npx next typegen` for `/dashboard`).
+
+Deploy: `~/tmp/p004/deploy.sh us1` (`cdk synth --quiet`, a check that no template contains
+`AWS::SSM::Parameter`, then `cdk deploy --all --require-approval never`). Data unchanged,
+`FinanceAppP3Api` and `FinanceAppP3Web` `UPDATE_COMPLETE` (146 s).
+
+Backfill (quickstart.md §2), with `--user` on each synthetic user only, because real users'
+data must not be read here: before any write, `read 0 items … put 0 month totals` for
+`synthetic-p3-004a` to `e`; after the scenarios, for `synthetic-p3-004a`,
+`read 6 items, 5 counted transactions, put 3 month totals`, and the user's spending summary
+was identical before and after (the deployed code had already written the same items).
+**The full backfill (without `--user`) still needs the owner**, for the transactions 001 to
+003 recorded before this deployment.
+
+Verified on the deployed API (`~/tmp/p004/verify-us1.mts`, `ApiFn` invoked with
+`synthetic-p3-004a` to `e`; the page's choices computed with `app/lib/dashboard-view.ts` and
+`dashboard-labels.ts` on the API's answers), 19 of 19 checks pass:
+
+| Scenario | Request | Result |
+|---|---|---|
+| Range shape | `GET /api/analytics/spending?from=2026-01&to=2026-12` | `200`, 24 `MonthTotal` rows, zero-filled, oldest first; `ApiFn` 118 ms ✅ |
+| FR-005 | ₡100,000 + ₡50,000 + ₡30,000 purchases, ₡250,000 in, a ₡77,000 transfer, a $40 purchase | Dec CRC `expenseMinor` ₡180,000, `incomeMinor` ₡250,000, `count` 4 (no transfer); Dec USD $40 apart ✅ |
+| R5 | Same user | `firstMonth` 2026-11, `accountCurrencies` CRC and USD, `latestEarlierMonth` null ✅ |
+| S1.1, S1.13 | No month or currency in the URL | Dec 2026 in colones, switch shown ✅ |
+| S1.5, S1.6 | Tiles | "₡180,000", "₡250,000", "+₡70,000"; To review "0" with "All caught up" ✅ |
+| S1.14, S1.11 | Notice and footnote | "You also have dollar transactions in Dec 2026."; "All amounts in colones. Transfers between your own accounts and card payments are not counted." ✅ |
+| S1.13, S1.15 | `currency=USD` | Spent "$40.00" only; the colones notice ✅ |
+| S1.3 | `month=2026-11`, and `month=2020-01` | Nov ₡50,000 with no notice; 2020-01 clamped to Nov 2026, the first month ✅ |
+| SC-003 | Category edit, then delete of the ₡100,000 purchase | Total unchanged by the edit; ₡80,000 and `count` 3 after the delete ✅ |
+| S1.8 | New user | Zeros, `firstMonth` null → "Nothing to show yet" ✅ |
+| Edge case | Only a transfer | `firstMonth` set, still "Nothing to show yet" ✅ |
+| S1.12 | Colones account, dollar purchases only | Dollars, no switch ✅ |
+| FR-002 | Only a purchase in Jun 2025 | `latestEarlierMonth` 2025-06; the second call for that month; opens there with ₡12,000 ✅ |
+| Contract | `from > to`, 24 months, both shapes mixed | `400` each; `fields.from` "Choose at most 12 months." ✅ |
+
+`https://d1e1bv50ijakn8.cloudfront.net/` and `/dashboard` without a session answer `307` to
+`/sign-in`, as every signed-in page.
+
+Needs a person (Cognito sign-in): the dashboard in a browser (the tiles, the month picker
+stopping at the first month, "Colones | Dollars", the notice, the empty state's buttons, the
+skeleton while loading, and "Your figures couldn't be loaded." with "Try again"), and the
+first-screen check of S1.7 at 360 × 640 px.

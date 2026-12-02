@@ -60,7 +60,7 @@ export function ReviewInbox({ list, tab, accounts, catalog }: { list: ReviewList
                     <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-text-secondary">
                       <span>{dateLabel(t.localDate)}</span>
                       <span>{byId.get(t.accountId)?.name ?? "Account"}</span>
-                      <Money cents={t.direction === "in" ? t.amountMinor : -t.amountMinor} currency={t.currency} signed={t.direction === "in"} />
+                      <Money amountMinor={t.direction === "in" ? t.amountMinor : -t.amountMinor} currency={t.currency} signed={t.direction === "in"} />
                     </p>
                   </UncategorizedRow>
                 );

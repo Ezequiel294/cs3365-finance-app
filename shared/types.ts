@@ -238,3 +238,25 @@ export interface SpendingSlice {
   spentMinor: number;
   count: number;
 }
+
+/** One month's money in and spending in one currency (004 data-model.md MonthTotal); zeros when no item. */
+export interface MonthTotal {
+  month: string;
+  currency: Currency;
+  incomeMinor: number;
+  /** Expenses minus refunds; may be below zero. */
+  expenseMinor: number;
+  /** Counted transactions (expense, refund, income); decides "has data". */
+  count: number;
+}
+
+/** GET /api/analytics/spending?from&to (004 contracts/api.md "Types", research R5). */
+export interface SpendingSummary {
+  /** One per month and currency in the range, oldest first, CRC before USD. */
+  months: MonthTotal[];
+  /** The month of the user's earliest transaction of any kind; null with none. */
+  firstMonth: string | null;
+  accountCurrencies: Currency[];
+  /** Only when no month of the range has data: the latest earlier month that has. */
+  latestEarlierMonth: string | null;
+}

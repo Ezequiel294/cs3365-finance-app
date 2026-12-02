@@ -1,0 +1,86 @@
+import Link from "next/link";
+import { listReview } from "@/app/actions/review";
+import { AnalyticsLoader } from "@/app/lib/analytics-loader";
+import { footnote, otherCurrencyNotice, tiles } from "@/app/lib/dashboard-labels";
+import { dashboardRange, dashboardView, monthRow } from "@/app/lib/dashboard-view";
+import { buttonClass } from "@/app/ui/Button";
+import { Delta } from "@/app/ui/Delta";
+import { EmptyState } from "@/app/ui/EmptyState";
+import { MonthPicker } from "@/app/ui/MonthPicker";
+import { PageHeader } from "@/app/ui/PageHeader";
+import { StatTile } from "@/app/ui/StatTile";
+import { CurrencySwitch } from "./CurrencySwitch";
+
+/** A tile value that shrinks to the small size on phones rather than wrap or be cut off (FR-025). */
+function Value({ children }: { children: React.ReactNode }) {
+  return <span className="block truncate text-lg whitespace-nowrap sm:text-2xl">{children}</span>;
+}
+
+/**
+ * Dashboard (class diagram 2d, 004-S01a): the month's Spent, Money in, Left over, and To
+ * review in one currency, rendered on every request (research R9).
+ */
+export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
+  const params = await searchParams;
+  const now = new Date();
+  const range = dashboardRange(now);
+  const [summary, review] = await Promise.all([AnalyticsLoader.monthlyTotals(range.from, range.to), listReview()]);
+  let view = dashboardView(summary, params, now);
+  let months = summary.months;
+  if (view.extraRange) {
+    // A month older than the twelve loaded (research R5).
+    const extra = await AnalyticsLoader.monthlyTotals(view.extraRange.from, view.extraRange.to);
+    view = dashboardView(summary, params, now, extra);
+    months = [...months, ...extra.months];
+  }
+
+  if (view.empty) {
+    return (
+      <>
+        <PageHeader title="Dashboard" />
+        <EmptyState
+          title="Nothing to show yet"
+          body="Import a statement, connect Gmail, or add a transaction to see where your money goes."
+          actions={
+            <>
+              <Link href="/import" className={buttonClass("primary")}>
+                Import a statement
+              </Link>
+              <Link href="/connections" className={buttonClass("secondary")}>
+                Connect Gmail
+              </Link>
+            </>
+          }
+        />
+      </>
+    );
+  }
+
+  const keep = { month: view.month, currency: view.currency };
+  const row = monthRow(months, view.month, view.currency);
+  const t = tiles(row, review.count);
+
+  return (
+    <>
+      <PageHeader title="Dashboard" />
+      <div className="-mt-3 mb-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <MonthPicker month={view.month} currentMonth={view.currentMonth} earliestMonth={view.earliestMonth} basePath="/dashboard" params={keep} />
+          {view.showSwitch ? <CurrencySwitch currency={view.currency} basePath="/dashboard" params={keep} /> : null}
+        </div>
+        {view.otherCurrencyHasData ? <p className="mt-1 text-xs text-text-secondary">{otherCurrencyNotice(view.currency, view.month)}</p> : null}
+      </div>
+
+      <div className="mb-6 grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
+        <StatTile label="Spent" value={<Value>{t.spent}</Value>} />
+        <StatTile label="Money in" value={<Value>{t.moneyIn}</Value>} />
+        <StatTile label="Left over" value={<Value><Delta amountMinor={t.leftOverMinor} currency={view.currency} /></Value>} />
+        <Link href="/review" className="rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" aria-label={`To review: ${t.toReview}. Open Review`}>
+          <StatTile label="To review" value={<Value>{t.toReview}</Value>} caption={t.toReviewCaption} />
+        </Link>
+      </div>
+
+      <p className="mt-6 text-xs text-text-secondary">{footnote(view.currency)}</p>
+    </>
+  );
+}

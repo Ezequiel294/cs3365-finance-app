@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import { createApp } from "../../src/handlers/api";
+import { AppLogger } from "../../src/logger";
+import { SpendingAnalyticsService } from "../../src/services/spending-analytics-service";
+import { httpEvent, lambdaContext, parseBody } from "../helpers/events";
+import { FakeAggregates } from "../helpers/fake-aggregates";
+import { FakeReference } from "../helpers/fake-reference";
+import { FakeTransactions, transaction } from "../helpers/fake-transactions";
+import { TestFactory } from "../helpers/test-factory";
+
+// 004 T011: GET /api/analytics/spending, range shape (contracts/api.md "Spending").
+const silent = new AppLogger({ info() {}, warn() {}, error() {}, debug() {} });
+
+export async function callSpending(query: Record<string, string>, deps: { aggs?: FakeAggregates; ref?: FakeReference; txns?: FakeTransactions } = {}, sub?: string | null) {
+  const service = new SpendingAnalyticsService({ aggregates: deps.aggs ?? new FakeAggregates(), transactions: deps.txns ?? new FakeTransactions(), reference: deps.ref ?? new FakeReference() });
+  const app = createApp(new TestFactory({ spendingAnalyticsService: service }), silent);
+  const result = await app.resolve(httpEvent({ path: "/api/analytics/spending", query, ...(sub !== undefined ? { sub } : {}) }), lambdaContext);
+  return { status: result.statusCode, body: parseBody(result) as any };
+}
+
+describe("GET /api/analytics/spending?from&to (contracts/api.md 'Spending')", () => {
+  it("200 SpendingSummary for the caller", async () => {
+    const aggs = new FakeAggregates();
+    aggs.seedMonth("user-1", { month: "2026-12", dimension: "TOTAL", currency: "CRC", incomeMinor: 10, expenseMinor: 5, count: 2 });
+    const txns = new FakeTransactions();
+    txns.seed("user-1", transaction({ id: "a", localDate: "2026-12-01" }));
+    const { status, body } = await callSpending({ from: "2026-01", to: "2026-12" }, { aggs, txns });
+    expect(status).toBe(200);
+    expect(body.months).toHaveLength(24);
+    expect(body.months[23]).toEqual({ month: "2026-12", currency: "USD", incomeMinor: 0, expenseMinor: 0, count: 0 });
+    expect(body.months[22]).toEqual({ month: "2026-12", currency: "CRC", incomeMinor: 10, expenseMinor: 5, count: 2 });
+    expect(body).toMatchObject({ firstMonth: "2026-12", accountCurrencies: [], latestEarlierMonth: null });
+  });
+
+  it("400 fields.from and fields.to for a bad format, from after to, or more than 12 months", async () => {
+    const bad = await callSpending({ from: "2026-1", to: "2026-13" });
+    expect(bad.status).toBe(400);
+    expect(Object.keys(bad.body.fields ?? {})).toEqual(expect.arrayContaining(["from", "to"]));
+    const order = await callSpending({ from: "2026-12", to: "2026-01" });
+    expect(order.status).toBe(400);
+    expect(order.body.fields).toHaveProperty("to");
+    const long = await callSpending({ from: "2025-12", to: "2026-12" });
+    expect(long.status).toBe(400);
+    expect(long.body.fields).toHaveProperty("from");
+  });
+
+  it("400 for a query that mixes the two shapes or has neither", async () => {
+    expect((await callSpending({ from: "2026-01", to: "2026-12", month: "2026-12" })).status).toBe(400);
+    expect((await callSpending({})).status).toBe(400);
+  });
+
+  it("401 without a signed-in user", async () => {
+    expect((await callSpending({ from: "2026-01", to: "2026-12" }, {}, null)).status).toBe(401);
+  });
+});

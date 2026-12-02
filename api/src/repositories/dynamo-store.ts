@@ -1,5 +1,6 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
+  BatchGetCommand,
   DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
@@ -120,6 +121,40 @@ export class DynamoStore {
         ExpressionAttributeValues: condition?.values,
       }),
     );
+  }
+
+  /** One BatchGetItem (at most 100 keys), retrying unprocessed keys with a short backoff. */
+  async batchGet(table: string, keys: Key[]): Promise<Item[]> {
+    const items: Item[] = [];
+    let pending: Record<string, unknown>[] = keys;
+    for (let attempt = 0; pending.length; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(25 * 2 ** attempt, 400)));
+      const out = await this.client.send(new BatchGetCommand({ RequestItems: { [table]: { Keys: pending } } }));
+      items.push(...(out.Responses?.[table] ?? []));
+      pending = out.UnprocessedKeys?.[table]?.Keys ?? [];
+      if (attempt >= 8 && pending.length) throw new Error('BatchGetItem left keys unprocessed');
+    }
+    return items;
+  }
+
+  /** The pages of a query, one at a time, so a caller can stop early. */
+  async *queryPages(table: string, keyCondition: string, options: Omit<QueryOptions, 'all'> = {}): AsyncGenerator<Item[]> {
+    let start: Record<string, unknown> | undefined;
+    do {
+      const out = await this.client.send(new QueryCommand({
+        TableName: table,
+        IndexName: options.indexName,
+        KeyConditionExpression: keyCondition,
+        FilterExpression: options.filter,
+        ExpressionAttributeNames: options.names,
+        ExpressionAttributeValues: options.values,
+        ScanIndexForward: options.scanForward,
+        Limit: options.limit,
+        ExclusiveStartKey: start,
+      }));
+      yield out.Items ?? [];
+      start = out.LastEvaluatedKey;
+    } while (start);
   }
 
   async transactWrite(items: TransactItem[]): Promise<void> {

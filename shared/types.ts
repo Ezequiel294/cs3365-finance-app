@@ -1,0 +1,107 @@
+/** Types shared by the Next.js app and the API (data-model.md). */
+export type Bank = 'BAC' | 'BN';
+export type Currency = 'CRC' | 'USD';
+
+export const BANKS: readonly Bank[] = ['BAC', 'BN'];
+export const CURRENCIES: readonly Currency[] = ['CRC', 'USD'];
+export const BANK_NAMES: Record<Bank, string> = { BAC: 'BAC Credomatic', BN: 'Banco Nacional' };
+
+export interface Account {
+  id: string;
+  name: string;
+  bank: Bank;
+  currency: Currency;
+  iban?: string;
+  cardLast4s: string[];
+  /** Locks bank and currency while above 0 (research R6). */
+  transactionCount: number;
+  version: number;
+}
+
+export type Direction = 'out' | 'in';
+export type TransactionKind =
+  | 'purchase'
+  | 'refund'
+  | 'income'
+  | 'sinpe_sent'
+  | 'sinpe_received'
+  | 'payment_sent'
+  | 'transfer'
+  | 'card_payment';
+export type Flow = 'expense' | 'refund' | 'income' | 'excluded';
+export type TransactionSource = 'manual' | 'csv' | 'gmail';
+
+/** Which claim backs each source (data-model.md Transaction.sourceRefs). */
+export interface SourceRefs {
+  csv?: string;
+  gmail?: string;
+}
+
+export interface Transaction {
+  id: string;
+  accountId: string;
+  localDate: string;
+  occurredAt?: string;
+  direction: Direction;
+  kind: TransactionKind;
+  currency: Currency;
+  amountMinor: number;
+  merchantRaw?: string;
+  statementRef?: string;
+  sources: TransactionSource[];
+  sourceRefs: SourceRefs;
+  possibleDuplicateOf?: string;
+  reviewPK?: string;
+  reviewSK?: string;
+  declinedDuplicateIds: string[];
+  userSetFields: string[];
+  createdAt: string;
+  version: number;
+}
+
+export interface TransactionList {
+  transactions: Transaction[];
+  latestMonthWithData: string | null;
+}
+
+export type ImportStatus = 'UPLOADING' | 'PROCESSING' | 'DONE' | 'FAILED';
+
+export interface ChecksumResult {
+  expectedOutMinor: number;
+  expectedInMinor: number;
+  actualOutMinor: number;
+  actualInMinor: number;
+  /** BAC only: the Total line's counts and the imported rows' counts (data-model.md). */
+  expectedOutCount?: number;
+  expectedInCount?: number;
+  actualOutCount?: number;
+  actualInCount?: number;
+  ok: boolean;
+}
+
+export interface ImportRowError {
+  line: number;
+  reason: string;
+}
+
+/** One statement import into one account (data-model.md Import job). */
+export interface ImportJob {
+  id: string;
+  accountId: string;
+  fileHash: string;
+  fileName: string;
+  status: ImportStatus;
+  failureReason?: string;
+  templateId?: string;
+  statementIban?: string;
+  statementDate?: string;
+  holderName?: string;
+  imported: number;
+  transfers: number;
+  merged: number;
+  skipped: number;
+  checksum?: ChecksumResult;
+  rowErrors: ImportRowError[];
+  /** Time of the last status change (data-model.md). */
+  updatedAt?: string;
+}

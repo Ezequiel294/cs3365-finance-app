@@ -1,0 +1,37 @@
+import { RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { AttributeType, BillingMode, ProjectionType, Table } from 'aws-cdk-lib/aws-dynamodb';
+import type { Construct } from 'constructs';
+
+/** `FinanceAppP3Data`: the DynamoDB tables (data-model.md). Stories add the tables they use. */
+export class DataStack extends Stack {
+  readonly referenceTable: Table;
+  readonly transactionsTable: Table;
+  readonly ingestionTable: Table;
+
+  constructor(scope: Construct, id: string, props?: StackProps) {
+    super(scope, id, props);
+    this.referenceTable = this.table('Reference');
+    this.transactionsTable = this.table('Transactions');
+    // Sparse review GSI: set only while a transaction waits in the review inbox (data-model.md).
+    this.transactionsTable.addGlobalSecondaryIndex({
+      indexName: 'review',
+      partitionKey: { name: 'reviewPK', type: AttributeType.STRING },
+      sortKey: { name: 'reviewSK', type: AttributeType.STRING },
+      projectionType: ProjectionType.ALL,
+    });
+    // UNPARSED# entries carry `ttl` = receivedAt + 30 days (research R7, FR-025a).
+    this.ingestionTable = this.table('Ingestion', 'ttl');
+  }
+
+  /** On-demand, PITR, RETAIN, and no physical name (constitution, AWS constraints). */
+  protected table(id: string, timeToLiveAttribute?: string): Table {
+    return new Table(this, id, {
+      timeToLiveAttribute,
+      partitionKey: { name: 'PK', type: AttributeType.STRING },
+      sortKey: { name: 'SK', type: AttributeType.STRING },
+      billingMode: BillingMode.PAY_PER_REQUEST,
+      pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+  }
+}

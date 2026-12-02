@@ -19,7 +19,7 @@
 - [x] Success criteria are technology-agnostic (no implementation details)
 - [x] All acceptance scenarios are defined
 - [x] Edge cases are identified
-- [ ] Scope is clearly bounded
+- [x] Scope is clearly bounded
 - [x] Dependencies and assumptions identified
 
 ## Feature Readiness
@@ -31,9 +31,9 @@
 
 ## Notes
 
-- Two open questions block "No [NEEDS CLARIFICATION] markers remain" and "Scope is
-  clearly bounded": how the pages present two currencies (Scope, FR-028, SC-007), and
-  whether 04-S04 (drill-through to transactions) is built in this feature (Scope).
+- One open question blocks "No [NEEDS CLARIFICATION] markers remain": how the pages
+  present two currencies (Scope, FR-028, SC-007). 04-S04 stays in the backlog, as
+  `docs/requirements-changes.md` removes it from scope.
 - Every acceptance criterion of 04-S01, 04-S03, and 04-S06 maps to at least one scenario:
   04-S01 → US2 scenarios 1–3 and US1 scenario 7; 04-S03 → US3 scenarios 1, 3, 4; 04-S06 →
   US4 scenarios 2, 3.

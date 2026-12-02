@@ -30,12 +30,10 @@ Where 1-pager 04 and `docs/requirements-changes.md` disagree, the latter wins:
 - **Every page is specified**: the order of its sections, its headline figures, which chart
   answers which question, its empty and error states, and its wording.
 
-Stories of 1-pager 04 not in this feature: 04-S02 (period comparison) and 04-S05 (household
-split by person), both removed in `docs/requirements-changes.md`. 04-S04 (see the
-transactions behind a figure) is a story removed from the design that the product backlog
-ranks fifth and places in the first sprint. [NEEDS CLARIFICATION: is 04-S04 built in this
-feature, or does it stay in `docs/backlog.md` as 01-S06, 02-S04, and 03-S13 did for their
-features?]
+Stories of 1-pager 04 not in this feature: 04-S02 (period comparison), 04-S04 (see the
+transactions behind a figure), and 04-S05 (household split by person), all removed in
+`docs/requirements-changes.md`. 04-S04 is a story removed from the design and stays in
+`docs/backlog.md` (rank 5), as 01-S06, 02-S04, and 03-S13 did for their features.
 
 This feature builds on features 001 to 003: the figures it shows are the transactions 001
 records, the per-month, per-currency totals by category and tag that 002 keeps, the review
@@ -407,6 +405,7 @@ range "Aug 2026 – Oct 2026", and the month table.
 - The 1-pager's non-functional requirements map as follows: render latency to SC-001;
   phone-width legibility to FR-025 and SC-004; accessibility to FR-024 and SC-005; honest
   emptiness to FR-026 and SC-006; no silent currency mixing to FR-028 and SC-007.
-  Drill-through latency and derivation belong to 04-S04 (see Scope).
+  Drill-through latency and derivation are removed with 04-S04, which stays in the backlog
+  (see Scope).
 - The 1.5-second target assumes the figures are read from totals the product already keeps,
   not recomputed from every transaction on each visit.

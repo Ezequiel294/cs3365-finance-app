@@ -147,3 +147,21 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution
+
+### 003-budgets-and-limits
+
+#### specify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/003-budgets-and-limits Budgets and limits (1-pager 03) @docs/one-pagers/03-budgets-and-limits.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/03-budgets-and-limits.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md @specs/002-categorization-and-rules/spec.md
+
+**Context**
+
+- `docs/one-pagers/03-budgets-and-limits.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (budgets target categories and/or tags, quarter and custom periods, budgets kept per currency, warnings removed, 03-S01, 03-S03 to 03-S09, and 03-S12 removed, week start as a setting)
+- `docs/backlog.md` — adds 03-S15 (delete a budget), a feature change on 03-S02, and records 03-S13 (in-app warning) as removed and still wanted
+- `docs/diagrams/sequences/03-budgets-and-limits.md` — the flows for 03-S02, 03-S10 (including the week-start setting), and 03-S11
+- `docs/personas.md` — the people the stories name
+- `specs/001-accounts-and-transaction-ingestion/spec.md` — the transactions and types that decide what counts as spending
+- `specs/002-categorization-and-rules/spec.md` — the categories, tags, totals, and Settings page budgets build on, so the new spec does not restate or contradict them

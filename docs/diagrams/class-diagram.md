@@ -1499,7 +1499,7 @@ setting is not on this page; it is in Settings.
 |---|---|
 | Figures | "{spent} of {limit} · {percent}% · {remaining} left" or "… · {overBy} over" |
 | Pace | "On pace" (within 5% of the limit either side of the pace), "{amount} ahead of an even pace", "{amount} under an even pace" |
-| Period | "Monthly · {n} days left", "Weekly · ends {day}", "Aug 1 – Dec 15 · {n} days left"; upcoming custom range: "Starts {date}"; ended: "Ended {date} · final figures" |
+| Period | "Monthly · {n} days left", "Weekly · ends {day} · {n} days left", "Aug 1 – Dec 15 · {n} days left"; upcoming custom range: "Starts {date}"; ended: "Ended {date} · final figures" |
 | Dialog titles | "New budget", "Edit budget" |
 | Fields | "Name", "Currency", "Limit", "Period", "Start date", "End date", "Categories", "Tags" |
 | Currency hint (editing) | "A budget's currency can't be changed. Create a new budget for the other currency." |

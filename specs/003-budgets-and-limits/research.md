@@ -225,6 +225,7 @@ alternatives considered. Research numbers of earlier features are written `001-R
   | Name taken (409) | "You already have a budget called {name}." |
   | Limit reached (409) | "You can have up to 20 budgets. Delete one you no longer keep to add another." |
   | Dates | "The end date must be on or after the start date." |
+  | Period, weekly | "Weekly · ends {day} · {n} days left" (FR-015: every budget states its days left) |
   | Period, custom | "Aug 1 – Dec 15 · {n} days left" · upcoming: "Starts {date}" · ended: "Ended {date} · final figures" |
   | Delete confirmation | Title "Delete {name}?" · "Its progress will be removed. Your transactions, categories, tags, and other budgets stay as they are." · buttons "Delete budget", "Cancel" |
   | Deleted | Toast "Budget deleted" |

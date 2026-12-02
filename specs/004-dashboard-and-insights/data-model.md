@@ -88,7 +88,10 @@ range; a month with no item is all zeros (§8).
 
 ### Spending summary [`SpendingSummary`] **Δ**
 
-`{months: MonthTotal[], firstMonth: yyyy-mm | null, accountCurrencies: Currency[]}`.
+`{months: MonthTotal[], firstMonth: yyyy-mm | null, accountCurrencies: Currency[],
+latestEarlierMonth: yyyy-mm | null}`: `latestEarlierMonth` is looked up only when no month
+of the range has `count > 0`, and is then the latest earlier month whose `TOTAL` item has
+(research R5); otherwise `null`.
 
 ### Category share [`CategoryShare`] **Δ**
 

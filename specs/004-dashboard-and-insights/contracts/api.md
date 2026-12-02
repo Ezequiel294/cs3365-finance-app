@@ -17,7 +17,8 @@ in this pull request.
 ```text
 Currency          = "CRC" | "USD"
 MonthTotal        = {month: "yyyy-mm", currency, incomeMinor, expenseMinor, count}
-SpendingSummary   = {months: MonthTotal[], firstMonth: "yyyy-mm" | null, accountCurrencies: Currency[]}
+SpendingSummary   = {months: MonthTotal[], firstMonth: "yyyy-mm" | null, accountCurrencies: Currency[],
+                     latestEarlierMonth: "yyyy-mm" | null}
 CategoryShare     = {categoryId: string | null, name, expenseMinor, shareBps?}
 CategoryBreakdown = {month, currency, spentMinor, rows: CategoryShare[]}
 TagTotal          = {tagId, name, expenseMinor, limitMinor?, budgetName?}

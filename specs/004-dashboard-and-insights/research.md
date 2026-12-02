@@ -99,17 +99,22 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
   range and both currencies, `{month, currency, incomeMinor, expenseMinor, count}` (months
   without an item are zeros, as §8 says), plus `firstMonth` (the month of the user's
   earliest transaction: one query of `Transactions` with `begins_with TXN#`, ascending,
-  `Limit 1`, so a transfer counts as a transaction) and `accountCurrencies` (the currencies
-  of the user's accounts). The page then decides, in the pure function
+  `Limit 1`, so a transfer counts as a transaction), `accountCurrencies` (the currencies
+  of the user's accounts), and `latestEarlierMonth`: only when no month of the range has
+  `count > 0` in either currency, the latest month before `from` whose `TOTAL` item has
+  `count > 0` (a descending query of `MONTH#` keys below `MONTH#<from>`, paginated until the
+  first such item; `null` when there is none). The page then decides, in the pure function
   `app/lib/dashboard-view.ts`:
   - **Currency**: the `currency` in the URL when valid; otherwise the only currency with
-    `count > 0` in the twelve months, when only one has; otherwise the currency all
+    `count > 0` in the twelve months (or, when they have none, in `latestEarlierMonth`), when
+    only one has; otherwise the currency all
     `accountCurrencies` share; otherwise `CRC` (Clarification 1). The switch "Colones |
     Dollars" (the `Tabs` of 001, as links) is shown only when both currencies have
     `count > 0` in the twelve months (FR-028a). Nothing is remembered between visits.
   - **Month**: the `month` in the URL, clamped to `firstMonth` … current month
     (Clarification 2); otherwise the current month if its row in that currency has
-    `count > 0`, otherwise the latest month of the twelve that has (FR-002, rule 5 of §2b).
+    `count > 0`, otherwise the latest month of the twelve that has, otherwise
+    `latestEarlierMonth` (FR-002, rule 5 of §2b).
     The twelve months loaded always end with the current month, so the currency, the
     switch, and the opening month are decided over "the last twelve months" of FR-028a
     whatever month is shown. When the chosen month is older than those twelve, a second
@@ -117,8 +122,11 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
     notice, and "Last 6 months".
   - **Other-currency notice**: shown when the month's row in the other currency has
     `count > 0`: "You also have {dollar | colones} transactions in {month}." (FR-028b).
-  - **Empty**: no row in either currency has `count > 0` and `firstMonth` is absent → the
-    whole-page "Nothing to show yet" (FR-007).
+  - **Empty**: no row of the twelve months in either currency has `count > 0` and
+    `latestEarlierMonth` is `null`, that is, the user has no spending and no income in any
+    month → the whole-page "Nothing to show yet" with no month picker (FR-007). A user whose
+    only transactions are transfers or card payments sees it although `firstMonth` is set
+    (spec Edge Cases).
   `month`, `currency`, and `groupBy` are search parameters, so the view can be reopened and
   bookmarked (US1 scenario 3). Invalid values are ignored.
 - **Spec gap found**: the currency rule of FR-028a ("the currency all the user's accounts

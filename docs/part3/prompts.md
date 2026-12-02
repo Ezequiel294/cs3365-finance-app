@@ -318,3 +318,18 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution, and followed the format of `specs/003-budgets-and-limits/tasks.md`
+
+#### implement — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement every phase of specs/004-dashboard-and-insights/tasks.md in order, tests first, committing each phase as speckit(implement) and each artifact fix as revise(implement), and deploying with the FinanceAppP3 prefix as the tasks require; then run speckit.converge, implement its CRITICAL, HIGH, and MEDIUM tasks, move its LOW tasks to the backlog, and run a final speckit.analyze
+
+**Context**
+
+- `specs/004-dashboard-and-insights/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `specs/001-accounts-and-transaction-ingestion/`, `specs/002-categorization-and-rules/`, `specs/003-budgets-and-limits/` — the features 004 builds on
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit, test-first, and Definition of Done rules
+- `docs/aws-environment.md` — the AWS account's limits and the cdk-nextjs workaround
+- `docs/diagrams/` — the design the code follows
+- Run by an autonomous sub-agent in a separate worktree, with 001 to 003 merged in

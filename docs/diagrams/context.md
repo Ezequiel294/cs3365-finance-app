@@ -114,9 +114,11 @@ solid arrows are data flows; dashed arrows are optional, future, or cross-cuttin
   every module who is calling, so sharing rules can be enforced in one place.
 - **Notifications** shows budget warnings (03) and pending reviews (02) inside the app.
   Delivery through Web Push is planned for a later iteration.
-- **Rollup engine** keeps totals per period, category, tag, and account, plus the spending slices
-  (per day, currency, category, and tag set) that budgets sum, current in the same write as
-  each transaction. Dashboards and budgets still read stored numbers instead of
+- **Rollup engine** keeps month totals per currency (money in, spending, and a count),
+  the month's spending without tags, totals per category, tag, and account, plus the
+  spending slices (per day, currency, category, and tag set) that budgets sum, all current
+  in the same write as each transaction. Uncategorized spending is a month total minus its
+  categories, so it needs no item of its own. Dashboards and budgets still read stored numbers instead of
   recomputing them.
 - **App shell and UI kit** is the one way any module reaches the screen: the navigation, the
   shared components and page states (loading, empty, error), the chart components, and the

@@ -37,12 +37,12 @@ feature). App tests run in 001's `app/lib` Vitest project (plan.md Structure Dec
 
 **Purpose**: Bring the design documents in line with the plan before any code.
 
-- [ ] T001 [P] Update `docs/diagrams/sequences/04-dashboard-and-insights.md` per plan.md "Diagram updates required" (intro, 04-S01a, 04-S01, 04-S03, 04-S06): per-currency amounts, the two shapes of `GET /api/analytics/spending`, the reads of research R1, R2, R5, R6, unordered rows ranked by the page, the tag limit rule, and `/cashflow?currency=`
-- [ ] T002 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` and `docs/diagrams/sequences/02-categorization-and-rules.md` per plan.md: the `TOTAL` and `UNTAGGED` month deltas in every write that carries rollup deltas (01-S02, 01-S03, 01-S05, 01-S08b, the 01-S04 merge, the 01-S10 delete, the 02-S02 edit, the 02-S05 filing)
-- [ ] T003 [P] Update `docs/diagrams/sequences/README.md`: the `MONTH#<yyyy-mm>#TOTAL#<currency>` and `MONTH#<yyyy-mm>#UNTAGGED#<currency>` keys with their fields, and no `DAY#<date>#TOTAL` (research R1, R2)
-- [ ] T004 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (§1a, §2a, §2b, §2c, §2d, §3a, §3c, §4, §8), including the wording table of research R9
-- [ ] T005 [P] Update `docs/diagrams/context.md` "Rollup engine" per plan.md (month totals per currency, including untagged spending)
-- [ ] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
+- [X] T001 [P] Update `docs/diagrams/sequences/04-dashboard-and-insights.md` per plan.md "Diagram updates required" (intro, 04-S01a, 04-S01, 04-S03, 04-S06): per-currency amounts, the two shapes of `GET /api/analytics/spending`, the reads of research R1, R2, R5, R6, unordered rows ranked by the page, the tag limit rule, and `/cashflow?currency=`
+- [X] T002 [P] Update `docs/diagrams/sequences/01-accounts-and-ingestion.md` and `docs/diagrams/sequences/02-categorization-and-rules.md` per plan.md: the `TOTAL` and `UNTAGGED` month deltas in every write that carries rollup deltas (01-S02, 01-S03, 01-S05, 01-S08b, the 01-S04 merge, the 01-S10 delete, the 02-S02 edit, the 02-S05 filing)
+- [X] T003 [P] Update `docs/diagrams/sequences/README.md`: the `MONTH#<yyyy-mm>#TOTAL#<currency>` and `MONTH#<yyyy-mm>#UNTAGGED#<currency>` keys with their fields, and no `DAY#<date>#TOTAL` (research R1, R2)
+- [X] T004 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (§1a, §2a, §2b, §2c, §2d, §3a, §3c, §4, §8), including the wording table of research R9
+- [X] T005 [P] Update `docs/diagrams/context.md` "Rollup engine" per plan.md (month totals per currency, including untagged spending)
+- [X] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
 
 ---
 

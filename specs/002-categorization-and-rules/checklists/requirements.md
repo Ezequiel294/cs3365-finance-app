@@ -33,8 +33,9 @@
 
 - Iteration 1: three [NEEDS CLARIFICATION] markers remained, each a place where 1-pager 02 and
   the design disagree and `docs/requirements-changes.md` did not settle it.
-- Iteration 2: all three resolved by following the design, and recorded in
-  `docs/requirements-changes.md`:
+- Iteration 2: all three resolved by following the design. The first two depart from the
+  1-pager and are recorded in `docs/requirements-changes.md`; the third resolves an
+  inconsistency in the design and is stated in the spec's Assumptions:
   - totals by category and tag are kept here and shown by 04; the combination is a 03-S02
     budget (02-S02, FR-011)
   - a remembered correction applies from then on; past transactions keep their category

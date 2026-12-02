@@ -418,5 +418,10 @@ review inbox.
 - The 1-pager's bulk-correction target (5,000 transactions in 5 seconds) is removed with
   the option to apply a correction to past transactions (Story 4, scenario 7), as recorded
   in `docs/requirements-changes.md` ("Correction scope").
+- Three items come from neither the 1-pager nor the design, and each makes a criterion
+  testable: SC-002 (20 transactions in under 2 minutes) makes 02-S06's "clear them in one
+  sitting" measurable; SC-007 (1 second) bounds 02-S02's totals moving "at once" (FR-010);
+  and the edge case of a transaction with no merchant text follows from 02-S05's rule
+  "covering similar ones", which needs a merchant to cover.
 - Feature 001 is done: accounts, all three ingestion routes, the transaction detail view, and
   the review inbox with its "Possible duplicates" and "Emails not understood" lists exist.

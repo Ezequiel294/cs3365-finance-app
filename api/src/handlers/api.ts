@@ -3,12 +3,13 @@ import type { Context } from 'aws-lambda';
 import { registerErrorHandler } from '../error-handler';
 import { ServiceFactory } from '../factory';
 import { logger as defaultLogger, type AppLogger } from '../logger';
+import { accountsRouter } from '../routers/accounts';
 
 /** `ApiFn`: one Powertools router with a feature router per route prefix (class diagram 3a). */
 export function createApp(factory: ServiceFactory = new ServiceFactory(), logger: AppLogger = defaultLogger): Router {
   const app = new Router();
   registerErrorHandler(app, logger);
-  void factory;
+  app.includeRouter(accountsRouter(factory));
   return app;
 }
 

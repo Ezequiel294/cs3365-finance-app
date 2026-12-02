@@ -1,0 +1,52 @@
+import type { Account } from '@shared/types';
+import { ConflictError } from '../../src/errors';
+import type { ReferenceStore } from '../../src/repositories/reference-repository';
+
+/** In-memory stand-in for ReferenceRepository, with the same version rule. */
+export class FakeReference implements ReferenceStore {
+  readonly accounts = new Map<string, Map<string, Account>>();
+
+  seed(userId: string, ...accounts: Account[]) {
+    const byId = this.accounts.get(userId) ?? new Map<string, Account>();
+    for (const a of accounts) byId.set(a.id, structuredClone(a));
+    this.accounts.set(userId, byId);
+  }
+
+  async getAccount(userId: string, id: string) {
+    const a = this.accounts.get(userId)?.get(id);
+    return a ? structuredClone(a) : undefined;
+  }
+
+  async listAccounts(userId: string) {
+    return [...(this.accounts.get(userId)?.values() ?? [])].map((a) => structuredClone(a));
+  }
+
+  async findAccountByCard(userId: string, last4: string) {
+    return (await this.listAccounts(userId)).find((a) => a.cardLast4s.includes(last4));
+  }
+
+  async putAccount(userId: string, account: Account) {
+    if (this.accounts.get(userId)?.has(account.id)) throw new ConflictError();
+    this.seed(userId, account);
+  }
+
+  async updateAccount(userId: string, account: Account, expectedVersion: number) {
+    const current = this.accounts.get(userId)?.get(account.id);
+    if (!current || current.version !== expectedVersion) throw new ConflictError();
+    this.seed(userId, account);
+  }
+}
+
+export function account(overrides: Partial<Account> = {}): Account {
+  return {
+    id: 'acc-1',
+    name: 'BAC colones',
+    bank: 'BAC',
+    currency: 'CRC',
+    iban: 'CR00010200000123456781',
+    cardLast4s: ['1111'],
+    transactionCount: 0,
+    version: 1,
+    ...overrides,
+  };
+}

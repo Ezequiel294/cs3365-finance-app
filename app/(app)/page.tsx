@@ -1,11 +1,6 @@
-import { EmptyState } from "@/app/ui/EmptyState";
+import { redirect } from "next/navigation";
 
-/** `/` until the first story page exists (US1 makes it redirect to /accounts). */
+/** `/` leads to Accounts in US1 (US2 moves it to /transactions). */
 export default function HomePage() {
-  return (
-    <EmptyState
-      title="You're signed in"
-      body="Your accounts and transactions will appear here. Sign out from the More menu."
-    />
-  );
+  redirect("/accounts");
 }

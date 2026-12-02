@@ -5,7 +5,9 @@ import { PrimaryNav, type NavItem } from "./PrimaryNav";
 
 // Pages built in feature 001 only (research R2); each story adds its own item.
 const PRIMARY: NavItem[] = [];
-const MORE: NavItem[] = [];
+const MORE: NavItem[] = [
+  { label: "Accounts", href: "/accounts" },
+];
 
 /** AppShell: one layout for every signed-in route (class diagram 2b). */
 export default function AppLayout({ children }: LayoutProps<"/">) {

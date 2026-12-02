@@ -78,3 +78,42 @@ Demo steps for a person (sign-up needs a real mailbox):
 
 Still needs a person: a real sign-up with a mailbox (SC-001/SC-002 timings are measured in
 US2).
+
+## Phase 3: US1 — 01-S02a Register an account
+
+What it shows: accounts registered and edited, with the card-per-account rule.
+
+Tests (write-first confirmed failing, then passing): `shared/schemas/account.test.ts` (10),
+`api/test/unit/account-service.test.ts`, and `accounts-router.test.ts`. `npm test` runs 65
+tests across all projects; `npm run typecheck` and `next build` are clean.
+
+Deploy: `cd infra && <aws-env> npx cdk deploy --all --require-approval never` — Data (no
+changes), Api, and Web all ✅. App `https://d1e1bv50ijakn8.cloudfront.net`, API
+`https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+
+Verified on the deployed API by invoking `ApiFn` directly with a synthetic user id
+(`synthetic-p3-agent`), because the agent role cannot create Cognito users:
+
+- Created the four sample accounts of `docs/samples/README.md` (BAC colones with IBAN
+  `CR00010200000123456781` and card 1111; BAC dólares; BN colones with card 2222; BN
+  dólares). Each returned `201` with `version: 1`, `transactionCount: 0`, and the IBAN
+  stored with spaces removed and upper-cased.
+- `PATCH` to add card 1111 to "BN colones" returned `400` with
+  `fields.cardLast4s = "Card 1111 is already on BAC colones."` (scenario 2).
+- `GET /api/accounts` lists the four accounts; a different user id gets `[]` (FR-041).
+
+The synthetic accounts are kept for the later phases that need accounts (US2, US4, US6) and
+removed at the end of the run.
+
+Demo steps for a person (needs a signed-in session):
+
+1. Sign in, open Accounts (More → Accounts), "Add an account" four times with the accounts
+   of `docs/samples/README.md`.
+2. The four accounts are listed with bank, currency, IBAN in groups of four, and cards as
+   "•••• 1111".
+3. Add card 1111 to "BN colones": the save is refused with "Card 1111 is already on BAC
+   colones." under the cards field, and the dialog stays open.
+
+Still needs a person: the Accounts page and `AccountDialog` in a real signed-in browser
+(the proxy redirects an unauthenticated request to `/sign-in`, so a headless check without a
+Cognito user cannot reach it).

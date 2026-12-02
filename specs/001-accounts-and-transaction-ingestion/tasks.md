@@ -96,21 +96,21 @@ and in every account picker; adding card 1111 to a second account is refused.
 
 > Write these first and make sure they fail.
 
-- [ ] T031 [P] [US1] Write `shared/schemas/account.test.ts` for `NewAccount` and `AccountChanges` (`data-model.md Account.name`, `Account.bank`, `Account.currency`, `Account.iban`, `Account.cardLast4s`)
-- [ ] T032 [P] [US1] Write `api/test/unit/account-service.test.ts`: create; card already on another account refused with its name; edit adds a card; bank or currency change refused while `transactionCount > 0` (`data-model.md Account.transactionCount`); stale `version` → `ConflictError`
-- [ ] T033 [P] [US1] Write `api/test/unit/accounts-router.test.ts` against contracts/api.md "Accounts": status codes, bodies, and `fields` errors
+- [X] T031 [P] [US1] Write `shared/schemas/account.test.ts` for `NewAccount` and `AccountChanges` (`data-model.md Account.name`, `Account.bank`, `Account.currency`, `Account.iban`, `Account.cardLast4s`)
+- [X] T032 [P] [US1] Write `api/test/unit/account-service.test.ts`: create; card already on another account refused with its name; edit adds a card; bank or currency change refused while `transactionCount > 0` (`data-model.md Account.transactionCount`); stale `version` → `ConflictError`
+- [X] T033 [P] [US1] Write `api/test/unit/accounts-router.test.ts` against contracts/api.md "Accounts": status codes, bodies, and `fields` errors
 
 ### Implementation for User Story 1
 
-- [ ] T034 [P] [US1] Add `Bank`, `Currency`, and `Account` to `shared/types.ts`
-- [ ] T035 [P] [US1] Implement `shared/schemas/account.ts` (`NewAccount`, `AccountChanges`) per `data-model.md Account.name`, `Account.bank`, `Account.currency`, `Account.iban` (spaces removed, upper-cased), `Account.cardLast4s`, `Account.version`
-- [ ] T036 [US1] Add `account()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/reference-repository.ts` (`getAccount`, `listAccounts`, `findAccountByCard`, `putAccount`, `updateAccount` with `version` condition)
-- [ ] T037 [US1] Implement `api/src/services/account-service.ts` (`list`, `create`, `update`, `validateCards`) including the lock on `data-model.md Account.bank` and `Account.currency` while `Account.transactionCount > 0`
-- [ ] T038 [US1] Implement `api/src/routers/accounts.ts` and mount it in `api/src/handlers/api.ts`
-- [ ] T039 [US1] Implement `app/actions/accounts.ts` (`listAccounts`, `createAccount`, `updateAccount`)
-- [ ] T040 [US1] Build `app/(app)/accounts/page.tsx`, `loading.tsx`, `error.tsx`, and `app/(app)/accounts/AccountDialog.tsx` (client) per class diagram 2d "Accounts": IBAN in groups of four, cards as "•••• 1111", bank and currency read-only once the account has transactions, "No accounts yet" empty state
-- [ ] T041 [US1] Add Accounts under More in `app/(app)/layout.tsx`, and make `app/(app)/page.tsx` redirect to `/accounts` (US2 moves it to `/transactions`)
-- [ ] T042 [US1] Build, run all tests, deploy, run the 01-S02a scenario of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T034 [P] [US1] Add `Bank`, `Currency`, and `Account` to `shared/types.ts`
+- [X] T035 [P] [US1] Implement `shared/schemas/account.ts` (`NewAccount`, `AccountChanges`) per `data-model.md Account.name`, `Account.bank`, `Account.currency`, `Account.iban` (spaces removed, upper-cased), `Account.cardLast4s`, `Account.version`
+- [X] T036 [US1] Add `account()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/reference-repository.ts` (`getAccount`, `listAccounts`, `findAccountByCard`, `putAccount`, `updateAccount` with `version` condition)
+- [X] T037 [US1] Implement `api/src/services/account-service.ts` (`list`, `create`, `update`, `validateCards`) including the lock on `data-model.md Account.bank` and `Account.currency` while `Account.transactionCount > 0`
+- [X] T038 [US1] Implement `api/src/routers/accounts.ts` and mount it in `api/src/handlers/api.ts`
+- [X] T039 [US1] Implement `app/actions/accounts.ts` (`listAccounts`, `createAccount`, `updateAccount`)
+- [X] T040 [US1] Build `app/(app)/accounts/page.tsx`, `loading.tsx`, `error.tsx`, and `app/(app)/accounts/AccountDialog.tsx` (client) per class diagram 2d "Accounts": IBAN in groups of four, cards as "•••• 1111", bank and currency read-only once the account has transactions, "No accounts yet" empty state
+- [X] T041 [US1] Add Accounts under More in `app/(app)/layout.tsx`, and make `app/(app)/page.tsx` redirect to `/accounts` (US2 moves it to `/transactions`)
+- [X] T042 [US1] Build, run all tests, deploy, run the 01-S02a scenario of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: Accounts can be registered and edited on the deployed app
 

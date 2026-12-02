@@ -128,16 +128,18 @@ app/
 ├── (app)/settings/      # page, loading, error, CatalogEditor            (new)
 ├── (app)/transactions/  # TransactionDialog replaces TransactionDetailDialog; TransactionTable badges
 ├── (app)/review/        # ReviewInbox: "To categorize" tab and row select
-├── ui/                  # + ChipSelect, Badge tones; QuickAddTransaction category and tags
+├── (app)/QuickAddTransaction.tsx   # category select and a "More options" tags picker (where 001 built it)
+├── ui/                  # + ChipSelect, Disclosure, Badge tones (any 001 did not build)
+├── lib/                 # + filing-label.ts ("Filed by …"), remember-prompt.ts (remember wording)
 └── actions/             # + catalog.ts; review.ts saveRule (returns {rule, filed}); transactions.ts updateTransaction
 api/
 ├── src/
 │   ├── routers/         # + catalog, rules; transactions PATCH; review uncategorized
 │   ├── services/        # + CatalogService, RuleService; TransactionService update/fileWaiting,
-│   │                    #   rollup deltas in create/save/merge/delete; ReviewService list
+│   │                    #   rollup deltas in create/save/merge/delete, merged fields (R7); ReviewService list
 │   ├── categorize/      # Normalizer, Categorizer, RuleSet                         (new)
 │   ├── rollups/         # RollupPlanner, RollupDelta                              (new)
-│   ├── ingest/          # IngestPipeline: Normalizer + Categorizer step; DuplicateMatcher merge fields
+│   ├── ingest/          # IngestPipeline: Normalizer + Categorizer step
 │   └── repositories/    # keys.ts + month(), category(), tag(), rule(); AggregateRepository (new);
 │                        #   TransactionRepository.listUncategorized; ReferenceRepository catalog and rules
 ├── scripts/
@@ -148,6 +150,7 @@ api/
     └── acceptance/      # accuracy.test.ts (SC-003)
 infra/
 ├── lib/data-stack.ts    # + Aggregates table, uncategorized GSI, GlobalCatalogSeed custom resource
+├── lib/global-categories.ts   # the sixteen built-in ids and names, read by the seed and its test
 ├── lib/api-stack.ts     # ApiFn and ImportWorkerFn get the Aggregates table name and grants
 └── test/synth.test.ts   # + Aggregates, GSI, seed items; still no AWS::SSM::Parameter
 ```

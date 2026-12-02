@@ -51,7 +51,9 @@ that way on its synthetic users, and the full run is left to the owner.
 
 On a test user only. With `--month`, the 5,000 purchases are dated across the current
 month, in both currencies and across categories and tags, so the dashboard's month and its
-breakdowns hold all of them (research R10).
+breakdowns hold all of them (research R10). It runs one worker per currency, since all of a
+month's purchases in one currency add to the same month total, so it takes longer than 003's
+8 workers.
 
 ## 4. Story scenarios on the deployed app
 

@@ -273,6 +273,10 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
     `--month <yyyy-mm>` option: with it, the 5,000 purchases are dated across that month
     (spread over its categories, tags, and both currencies) instead of across the budgets'
     current periods, so one dashboard month holds all of them. Without it, the script
-    behaves as in 003. SC-002, SC-004, and SC-005 are checked on the deployed app at
+    records the same data as in 003. 003 ran 8 workers so that no two writes in flight touch
+    the same item; every counted transaction now also adds to its month's `TOTAL` item (and
+    untagged spending to its `UNTAGGED` item), one per month and currency, so the script runs
+    one worker per currency: with `--month`, two (one in colones, one in dollars, each with its
+    own account, categories, and tags); without it, one (all purchases are in colones). SC-002, SC-004, and SC-005 are checked on the deployed app at
     360 × 640 px ([quickstart.md](quickstart.md)).
 - **Rationale**: Constitution IV; spec SC-001 to SC-007.

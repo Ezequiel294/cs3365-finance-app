@@ -204,7 +204,7 @@ results of `bank-formats.md` §5.
 - [X] T080 [US4] Add `save(userId, parsed, extraItems)` and `AlreadyClaimedError` to `api/src/services/transaction-service.ts`, storing `data-model.md Transaction.sourceRefs` and `Transaction.occurredAt`
 - [X] T081 [US4] Implement `processCsv` in `api/src/ingest/ingest-pipeline.ts` per class diagram 5a without FX or categorization: parse and validate all rows, write with concurrency 16, update the account counter once, compare totals, set `IMPORT#` and `FILE#` (research R10)
 - [X] T082 [US4] Implement `api/src/services/import-service.ts`, `api/src/routers/imports.ts` (mounted in `api/src/handlers/api.ts`), and `api/src/handlers/import-worker.ts`
-- [X] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
+- [X] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, later 3,008 MB by research R10; 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
 - [X] T084 [P] [US4] Add `Stepper`, `StatTile`, and `StatusBadge` to `app/ui/`
 - [X] T085 [US4] Implement `app/actions/imports.ts` (`startImport`, `getImport`)
 - [X] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases)
@@ -362,7 +362,7 @@ its date; Reconnect issues a new key and the old one is refused.
 **Purpose**: Checks that span every story
 
 - [X] T141 [P] Write `api/test/unit/logging.test.ts`: run a manual entry, a statement import, and an email through mocked services and assert the logger never received an amount, merchant, account number, or email body (constitution VII)
-- [X] T142 [P] Add `api/scripts/generate-statement.ts` that writes a 5,000-row BAC-format file, upload it on the deployed app, and record whether SC-004 (10 s) is met in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T142 [P] Add `api/scripts/generate-statement.ts` that writes a 5,000-row BAC-format file, upload it on the deployed app, and record whether SC-004 (10 s, now 15 s) is met in `specs/001-accounts-and-transaction-ingestion/demo.md`
 - [X] T143 Measure the lowest TLS version the deployed CloudFront and API Gateway endpoints accept (`openssl s_client -tls1`, `-tls1_1`, `-tls1_2`) and write it into the Transport row of `docs/requirements-changes.md` as a `revise(implement)` commit (research R14)
 - [X] T144 Check every page at 360 px wide, its loading, empty, and error states, and class diagram 2b rule 8 (text contrast at least 4.5:1, nothing told by colour alone, visible labels and focus, every action reachable by keyboard); fix what fails in the page's own files
 - [X] T145 Run every scenario of `specs/001-accounts-and-transaction-ingestion/quickstart.md` on the deployed app and record the results in `specs/001-accounts-and-transaction-ingestion/demo.md`

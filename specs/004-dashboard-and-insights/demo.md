@@ -192,3 +192,48 @@ dollar spending and the tags University and Hobby), 11 of 11:
 
 Needs a person (Cognito sign-in): the switch and the tag view in a browser (the marker on the
 bar, "{n} more tags" opening the rest), and the Budgets section's meters and links.
+
+## Phase 6: US4 (04-S06) See money in alongside spending over time
+
+What it shows: the "Spending | Money in and out" tabs; `/cashflow` with the dashboard's
+currency rule and switch, three tiles with the range caption, "Money in and spending by
+month" as a two-series `ColumnChart` (money in in slot 1, spending in slot 2, a legend of
+swatch and label, a zero printed on the baseline, the latest month labelled), the month
+table newest first, the footnote, and "Nothing to show yet"; the dashboard's "Last 6 months"
+with "See 12 months"; "Money in and out" marks Dashboard as current in the navigation. A
+dashboard month older than the twelve now loads the six months ending with it.
+
+Tests (written first and confirmed failing: 2 files, 5 tests, then 2 more when T058 widened
+the second call): `cashflow.test.ts` (the independent test's August to October, zeros after
+the first month, the totals and "Aug 2026 – Oct 2026", the table newest first, "You have 2 so
+far.", empty) and `chart-scale.test.ts` (column positions for one to twelve months at 360 and
+1200 px with a 2 px gap, `niceTicks` in whole units, "₡100,000", "$1,000", "₡0", "$0", no
+column for zero); `dashboard-view.test.ts` now expects the six-month second call.
+`npx vitest run`: 101 files, 693 tests, all pass. `npm run typecheck` clean. A server render of
+`MonthsChart`, both `SpendingBreakdown` views, and `BudgetStrip` with sample data
+(`react-dom/server`, a scratch bundle outside the repository) produced the legend, the
+columns, "$0" on the baseline, "Limit $300" with its marker, and the untagged line.
+
+Deploy: `~/tmp/p004/deploy.sh us4`; Data and Api unchanged, `FinanceAppP3Web`
+`UPDATE_COMPLETE` (77 s).
+
+Verified on the deployed API (`~/tmp/p004/verify-us4.mts`, user `synthetic-p3-004h` with
+dollar income of $2,400 in August, nothing in September, $1,900 in October, and spending each
+month), the page's `cashflowView` and `lastSix` on the totals route's answer, 8 of 8:
+
+| Scenario | Result |
+|---|---|
+| S4.1 | Dollars, no switch (the dashboard's rule); `ApiFn` 45 ms ✅ |
+| S4.1, S4.5 | Aug 2026 to Dec 2026, nothing before August; November and December zeros ✅ |
+| S4.3 | September's income 0, printed "$0" on the baseline ✅ |
+| S4.4 | Money in $4,300.00, Spent $5,000.00, Left over −$700.00, "Aug 2026 – Dec 2026"; table Dec first ✅ |
+| S4.2 | Chart drawn (5 months) ✅ |
+| S4.7 | "Last 6 months" at Oct 2026: Aug, Sep, Oct only ✅ |
+| S4.6 | A user with one month of data: no chart, "Trends appear after three months of data. You have 1 so far.", the totals still shown ✅ |
+| S4.8 | A user with no data: "Nothing to show yet" ✅ |
+
+`https://d1e1bv50ijakn8.cloudfront.net/cashflow` without a session answers `307` to
+`/sign-in`.
+
+Needs a person (Cognito sign-in): both pages in a browser (the columns and legend, the tabs,
+Dashboard marked current on `/cashflow`, "See 12 months").

@@ -82,15 +82,16 @@ describe("dashboardView month (S1.1–S1.3, FR-002, FR-003, Clarification 2)", (
     const s = summary([], { firstMonth: "2024-02", latestEarlierMonth: "2025-03" });
     const v = dashboardView(s, {}, NOW);
     expect(v).toMatchObject({ empty: false, month: "2025-03" });
-    expect(v.extraRange).toEqual({ from: "2025-03", to: "2025-03" });
+    // T058: the six months ending with it, for its tiles, notice, and "Last 6 months".
+    expect(v.extraRange).toEqual({ from: "2024-10", to: "2025-03" });
     const extra = summary([["2025-03", "USD"]], {}, ["2025-03"]);
     const withExtra = dashboardView(s, {}, NOW, extra);
     expect(withExtra).toMatchObject({ month: "2025-03", currency: "USD", empty: false });
   });
 
-  it("a chosen month older than the twelve asks for that month's totals alone", () => {
+  it("a chosen month older than the twelve asks for the six months ending with it (T058)", () => {
     const s = summary([["2026-12", "CRC"]], { firstMonth: "2024-01" });
-    expect(dashboardView(s, { month: "2025-06" }, NOW).extraRange).toEqual({ from: "2025-06", to: "2025-06" });
+    expect(dashboardView(s, { month: "2025-06" }, NOW).extraRange).toEqual({ from: "2025-01", to: "2025-06" });
     expect(dashboardView(s, { month: "2026-06" }, NOW).extraRange).toBeNull();
   });
 

@@ -13,7 +13,7 @@ export interface DashboardView {
   otherCurrencyHasData: boolean;
   /** No spending and no income in any month (FR-007). */
   empty: boolean;
-  /** A month older than the twelve: the totals the page still has to load for it. */
+  /** A month older than the twelve: the six months ending with it, which the page still has to load (research R5). */
   extraRange: { from: string; to: string } | null;
 }
 
@@ -98,6 +98,6 @@ export function dashboardView(summary: SpendingSummary, params: DashboardParams,
     currentMonth,
     otherCurrencyHasData: monthRow(rows, month, other(currency)).count > 0,
     empty,
-    extraRange: older && !extra ? { from: month, to: month } : null,
+    extraRange: older && !extra ? { from: shiftMonth(month, -5), to: month } : null,
   };
 }

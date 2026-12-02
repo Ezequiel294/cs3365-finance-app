@@ -3,6 +3,7 @@ import { getProgress } from "@/app/actions/budgets";
 import { listReview } from "@/app/actions/review";
 import { AnalyticsLoader } from "@/app/lib/analytics-loader";
 import { categoryView, tagView } from "@/app/lib/breakdown";
+import { lastSix } from "@/app/lib/cashflow";
 import { budgetStrip } from "@/app/lib/budget-strip";
 import { footnote, otherCurrencyNotice, tiles } from "@/app/lib/dashboard-labels";
 import { dashboardRange, dashboardView, monthRow } from "@/app/lib/dashboard-view";
@@ -14,6 +15,8 @@ import { PageHeader } from "@/app/ui/PageHeader";
 import { StatTile } from "@/app/ui/StatTile";
 import { CurrencySwitch } from "./CurrencySwitch";
 import { BudgetStrip } from "./BudgetStrip";
+import { MonthsChart } from "./MonthsChart";
+import { PageTabs } from "./PageTabs";
 import { SpendingBreakdown, type GroupBy } from "./SpendingBreakdown";
 
 /** A tile value that shrinks to the small size on phones rather than wrap or be cut off (FR-025). */
@@ -22,9 +25,9 @@ function Value({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Dashboard (class diagram 2d, 004-S01a, 04-S01, 04-S03): the month's Spent, Money in, Left
- * over, and To review in one currency, then where the money went beside the budgets; rendered
- * on every request (research R9).
+ * Dashboard (class diagram 2d, 004-S01a, 04-S01, 04-S03, 04-S06): the month's Spent, Money in,
+ * Left over, and To review in one currency, where the money went beside the budgets, then the
+ * last six months; rendered on every request (research R9).
  */
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const params = await searchParams;
@@ -44,6 +47,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     return (
       <>
         <PageHeader title="Dashboard" />
+        <div className="-mt-3 mb-4">
+          <PageTabs current="spending" />
+        </div>
         <EmptyState
           title="Nothing to show yet"
           body="Import a statement, connect Gmail, or add a transaction to see where your money goes."
@@ -78,6 +84,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     <>
       <PageHeader title="Dashboard" />
       <div className="-mt-3 mb-4">
+        <div className="mb-2">
+          <PageTabs current="spending" currency={view.showSwitch ? view.currency : undefined} />
+        </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <MonthPicker month={view.month} currentMonth={view.currentMonth} earliestMonth={view.earliestMonth} basePath="/dashboard" params={keep} />
           {view.showSwitch ? <CurrencySwitch currency={view.currency} basePath="/dashboard" params={keep} /> : null}
@@ -97,6 +106,21 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <SpendingBreakdown view={breakdownView} groupBy={groupBy} params={{ month: view.month, currency: view.currency }} />
         <BudgetStrip view={budgetStrip(progress.budgets, view.currency)} />
+      </div>
+
+      <div className="mt-4">
+        <MonthsChart
+          title="Last 6 months"
+          series={lastSix(months, view.month, view.currency)}
+          currency={view.currency}
+          footer={
+            <p className="mt-3 text-sm">
+              <Link href={`/cashflow?currency=${view.currency}`} className="text-accent underline-offset-2 hover:underline">
+                See 12 months
+              </Link>
+            </p>
+          }
+        />
       </div>
 
       <p className="mt-6 text-xs text-text-secondary">{footnote(view.currency)}</p>

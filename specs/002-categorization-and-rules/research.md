@@ -232,8 +232,10 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
     asks the remember question before it closes.
   - `TransactionTable` rows show the category badge (or the warning-tone "Needs a category")
     and the tag badges.
-  - `QuickAddTransaction` gains a category select defaulting to "Choose automatically" and,
-    under its "More options" disclosure, a tags `ChipSelect`.
+  - `QuickAddTransaction` gains a category select defaulting to "Choose automatically" and a
+    "More options" `Disclosure`, new in 002 (001's form has none), holding a tags
+    `ChipSelect`. Class diagram 2d also puts the type there; the type stays out of the form
+    in 002, because the spec only lets the user change it after saving.
   - The Review page gains the "To categorize" tab, first in the tab order, with one row per
     waiting transaction and a category select that files it at once; the toast offers
     "Always file {merchant} this way". The shell's Review badge counts it.

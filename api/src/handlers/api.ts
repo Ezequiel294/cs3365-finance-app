@@ -1,0 +1,20 @@
+import { Router } from '@aws-lambda-powertools/event-handler/http';
+import type { Context } from 'aws-lambda';
+import { registerErrorHandler } from '../error-handler';
+import { ServiceFactory } from '../factory';
+import { logger as defaultLogger, type AppLogger } from '../logger';
+
+/** `ApiFn`: one Powertools router with a feature router per route prefix (class diagram 3a). */
+export function createApp(factory: ServiceFactory = new ServiceFactory(), logger: AppLogger = defaultLogger): Router {
+  const app = new Router();
+  registerErrorHandler(app, logger);
+  void factory;
+  return app;
+}
+
+let app: Router | undefined;
+
+export async function handler(event: unknown, context: Context) {
+  app ??= createApp();
+  return app.resolve(event, context);
+}

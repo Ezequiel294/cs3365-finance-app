@@ -58,28 +58,28 @@ the `Reference` table, and the three stacks. Nothing else (constitution V).
 
 ### Tests for the foundation (write first, must fail)
 
-- [ ] T012 [P] Write `infra/test/synth.test.ts`: no template contains `AWS::SSM::Parameter`; no function has `CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME`; no resource sets a physical name; every stack name starts with `FinanceAppP3` (research R15); the CloudFront distribution redirects HTTP to HTTPS (FR-042)
-- [ ] T013 [P] Write `api/test/unit/error-handler.test.ts`: `ValidationError` 400 with `fields`, `UnauthorizedError` 401, `NotFoundError` 404, `ConflictError` 409, unknown 500, always `{code, message}` (contracts/api.md); and `api/test/unit/logger.test.ts`: the logger of `api/src/logger.ts` drops amount, merchant, IBAN, card, and email-body fields, and the error log of a failed request contains none of its body (constitution VII)
-- [ ] T014 [P] Write `api/test/unit/auth-context.test.ts`: `userId` comes from the JWT `sub` claim only, never from the body or query
-- [ ] T015 [P] Write `app/lib/session.test.ts` and `app/lib/api-client.test.ts`: tokens kept in `HttpOnly`, `Secure`, `SameSite=Strict` cookies; refresh when expired; `ApiClient` sends the ID token as bearer and returns `{ok, data}` or `{ok: false, code, message, fields}` (Cognito and `fetch` mocked)
+- [X] T012 [P] Write `infra/test/synth.test.ts`: no template contains `AWS::SSM::Parameter`; no function has `CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME`; no resource sets a physical name; every stack name starts with `FinanceAppP3` (research R15); the CloudFront distribution redirects HTTP to HTTPS (FR-042)
+- [X] T013 [P] Write `api/test/unit/error-handler.test.ts`: `ValidationError` 400 with `fields`, `UnauthorizedError` 401, `NotFoundError` 404, `ConflictError` 409, unknown 500, always `{code, message}` (contracts/api.md); and `api/test/unit/logger.test.ts`: the logger of `api/src/logger.ts` drops amount, merchant, IBAN, card, and email-body fields, and the error log of a failed request contains none of its body (constitution VII)
+- [X] T014 [P] Write `api/test/unit/auth-context.test.ts`: `userId` comes from the JWT `sub` claim only, never from the body or query
+- [X] T015 [P] Write `app/lib/session.test.ts` and `app/lib/api-client.test.ts`: tokens kept in `HttpOnly`, `Secure`, `SameSite=Strict` cookies; refresh when expired; `ApiClient` sends the ID token as bearer and returns `{ok, data}` or `{ok: false, code, message, fields}` (Cognito and `fetch` mocked)
 
 ### Implementation for the foundation
 
-- [ ] T016 [P] Implement `api/src/errors.ts` (`AppError` and subclasses) and the central handler in `api/src/error-handler.ts`
-- [ ] T017 [P] Implement `api/src/config.ts` (`getRequired`, `getOptional`; table and bucket names from environment) and `api/src/clock.ts` (`Clock`, `SystemClock`, `today('America/Costa_Rica')`)
-- [ ] T018 [P] Implement `api/src/repositories/dynamo-store.ts` (`get`, `query`, `put`, `update`, `transactWrite`, typed `TransactItem`) and `api/src/repositories/keys.ts` with `user()` (other keys are added by the stories that use them)
-- [ ] T019 Implement `api/src/auth-context.ts`, `api/src/logger.ts` (Powertools `Logger` configured so no amount, merchant, account number, or email body is logged), and `api/src/handlers/api.ts` (Powertools HTTP router and error handler) (research R12)
-- [ ] T020 Implement `api/src/factory.ts` (`ServiceFactory`, singletons per container)
-- [ ] T021 Implement `infra/lib/data-stack.ts` with the `Reference` table (on-demand, PITR, `RETAIN`, no physical name) and `infra/bin/app.ts` creating `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`
-- [ ] T022 Implement `infra/lib/api-stack.ts`: Cognito user pool (self sign-up, email username, email verification) and app client without secret, HTTP API with a JWT authorizer on `/api/*`, `ApiFn` (`NodejsFunction`, local esbuild) with read/write on `Reference`; outputs API URL, pool id, client id (research R11, R15)
-- [ ] T023 Implement `infra/lib/web-stack.ts` with `cdk-nextjs` and the full workaround of `docs/aws-environment.md` (remove `DistributionIdParameter` and `InvalidationPolicy`, delete `CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME` on every function group); pass API URL and Cognito ids as environment variables
-- [ ] T024 [P] Replace the starter styles in `app/globals.css` with the class diagram 2b `Theme` tokens under `@theme`, light only (remove the dark block), and switch `app/layout.tsx` to the system font stack and the title "Finance App"
-- [ ] T025 [P] Create the UI kit components US1 needs in `app/ui/`: `PageHeader`, `Section`, `DataTable` (stacked cards under 640 px), `Dialog` (native `<dialog>`, full screen under 640 px), `FormField`, `Button` (pending state "Saving…"), `EmptyState`, `ErrorState`, `Skeleton`, `Toast`
-- [ ] T026 Implement `app/lib/session.ts` (`SessionService`) and `app/lib/api-client.ts` (`ApiClient`)
-- [ ] T027 Implement `app/actions/auth.ts` (`signUp`, `confirmSignUp`, `signIn`, `signOut` with `@aws-sdk/client-cognito-identity-provider`) and the pages `app/(auth)/sign-up/page.tsx`, `app/(auth)/sign-up/confirm/page.tsx`, `app/(auth)/sign-in/page.tsx`, with `app/(auth)/loading.tsx` and `app/(auth)/error.tsx` shared by the three (constitution III; the forms load no data, so they have no empty state)
-- [ ] T028 Implement `proxy.ts`: redirect requests without a session cookie to `/sign-in`, except the `(auth)` pages and static assets (Next.js 16 Proxy, research R11)
-- [ ] T029 Implement `app/(app)/layout.tsx` (`AppShell`) with `PrimaryNav` (client component; bottom tab bar under 640 px) holding only Sign out; each story adds its own item (research R2). Replace the starter `app/page.tsx` with `app/(app)/page.tsx`, the signed-in landing at `/` inside the shell, so sign-in has a page to land on
-- [ ] T030 Build, run all tests, deploy with the commands of quickstart.md §2, and record in `specs/001-accounts-and-transaction-ingestion/demo.md` the foundation demo: sign up, confirm, sign in, sign out
+- [X] T016 [P] Implement `api/src/errors.ts` (`AppError` and subclasses) and the central handler in `api/src/error-handler.ts`
+- [X] T017 [P] Implement `api/src/config.ts` (`getRequired`, `getOptional`; table and bucket names from environment) and `api/src/clock.ts` (`Clock`, `SystemClock`, `today('America/Costa_Rica')`)
+- [X] T018 [P] Implement `api/src/repositories/dynamo-store.ts` (`get`, `query`, `put`, `update`, `transactWrite`, typed `TransactItem`) and `api/src/repositories/keys.ts` with `user()` (other keys are added by the stories that use them)
+- [X] T019 Implement `api/src/auth-context.ts`, `api/src/logger.ts` (Powertools `Logger` configured so no amount, merchant, account number, or email body is logged), and `api/src/handlers/api.ts` (Powertools HTTP router and error handler) (research R12)
+- [X] T020 Implement `api/src/factory.ts` (`ServiceFactory`, singletons per container)
+- [X] T021 Implement `infra/lib/data-stack.ts` with the `Reference` table (on-demand, PITR, `RETAIN`, no physical name) and `infra/bin/app.ts` creating `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`
+- [X] T022 Implement `infra/lib/api-stack.ts`: Cognito user pool (self sign-up, email username, email verification) and app client without secret, HTTP API with a JWT authorizer on `/api/*`, `ApiFn` (`NodejsFunction`, local esbuild) with read/write on `Reference`; outputs API URL, pool id, client id (research R11, R15)
+- [X] T023 Implement `infra/lib/web-stack.ts` with `cdk-nextjs` and the full workaround of `docs/aws-environment.md` (remove `DistributionIdParameter` and `InvalidationPolicy`, delete `CDK_NEXTJS_DISTRIBUTION_ID_PARAM_NAME` on every function group); pass API URL and Cognito ids as environment variables
+- [X] T024 [P] Replace the starter styles in `app/globals.css` with the class diagram 2b `Theme` tokens under `@theme`, light only (remove the dark block), and switch `app/layout.tsx` to the system font stack and the title "Finance App"
+- [X] T025 [P] Create the UI kit components US1 needs in `app/ui/`: `PageHeader`, `Section`, `DataTable` (stacked cards under 640 px), `Dialog` (native `<dialog>`, full screen under 640 px), `FormField`, `Button` (pending state "Saving…"), `EmptyState`, `ErrorState`, `Skeleton`, `Toast`
+- [X] T026 Implement `app/lib/session.ts` (`SessionService`) and `app/lib/api-client.ts` (`ApiClient`)
+- [X] T027 Implement `app/actions/auth.ts` (`signUp`, `confirmSignUp`, `signIn`, `signOut` with `@aws-sdk/client-cognito-identity-provider`) and the pages `app/(auth)/sign-up/page.tsx`, `app/(auth)/sign-up/confirm/page.tsx`, `app/(auth)/sign-in/page.tsx`, with `app/(auth)/loading.tsx` and `app/(auth)/error.tsx` shared by the three (constitution III; the forms load no data, so they have no empty state)
+- [X] T028 Implement `proxy.ts`: redirect requests without a session cookie to `/sign-in`, except the `(auth)` pages and static assets (Next.js 16 Proxy, research R11)
+- [X] T029 Implement `app/(app)/layout.tsx` (`AppShell`) with `PrimaryNav` (client component; bottom tab bar under 640 px) holding only Sign out; each story adds its own item (research R2). Replace the starter `app/page.tsx` with `app/(app)/page.tsx`, the signed-in landing at `/` inside the shell, so sign-in has a page to land on
+- [X] T030 Build, run all tests, deploy with the commands of quickstart.md §2, and record in `specs/001-accounts-and-transaction-ingestion/demo.md` the foundation demo: sign up, confirm, sign in, sign out
 
 **Checkpoint**: Foundation ready; user story work can begin
 

@@ -1,0 +1,51 @@
+/** Typed errors that the central handler maps to `{code, message, fields?}` (contracts/api.md). */
+export abstract class AppError extends Error {
+  abstract readonly code: string;
+  abstract readonly status: number;
+  /** Extra JSON members sent with the error, such as the `importId` of a 409. */
+  readonly extra?: Record<string, unknown>;
+
+  constructor(message: string, extra?: Record<string, unknown>) {
+    super(message);
+    this.name = new.target.name;
+    this.extra = extra;
+  }
+}
+
+export class ValidationError extends AppError {
+  readonly code = 'VALIDATION';
+  readonly status = 400;
+  readonly fields: Record<string, string>;
+
+  constructor(message = 'Check the highlighted fields.', fields: Record<string, string> = {}) {
+    super(message);
+    this.fields = fields;
+  }
+}
+
+export class UnauthorizedError extends AppError {
+  readonly code = 'UNAUTHORIZED';
+  readonly status = 401;
+
+  constructor(message = 'Sign in to continue.') {
+    super(message);
+  }
+}
+
+export class NotFoundError extends AppError {
+  readonly code = 'NOT_FOUND';
+  readonly status = 404;
+
+  constructor(message = 'Not found.') {
+    super(message);
+  }
+}
+
+export class ConflictError extends AppError {
+  readonly code = 'CONFLICT';
+  readonly status = 409;
+
+  constructor(message = 'This changed since you opened it. Reload and try again.', extra?: Record<string, unknown>) {
+    super(message, extra);
+  }
+}

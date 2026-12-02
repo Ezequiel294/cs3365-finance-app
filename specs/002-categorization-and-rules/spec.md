@@ -111,6 +111,8 @@ Groceries and for University each grew by ₡14,000.
    category is left on "Choose automatically", **Then** it is filed as in Story 5.
 7. **Given** a category or tag ID that does not exist or belongs to another user, **When** it
    is submitted for a transaction, **Then** the change is refused and nothing changes.
+8. **Given** a transaction with a category and tags, **When** the user edits it, **Then** they
+   can choose another category but not remove it, and they can remove tags down to none.
 
 ---
 
@@ -278,7 +280,8 @@ review inbox.
 - **FR-006**: A transaction MUST have at most one category and any number of tags, set
   independently; either MAY be set without the other.
 - **FR-007**: Users MUST be able to set and change a transaction's category, tags, and type
-  from its detail view, which becomes the edit view for these three fields. Amount, date,
+  from its detail view, which becomes the edit view for these three fields. Once set, a
+  category MAY be changed but not removed; tags MAY be removed down to none. Amount, date,
   account, and description stay read-only, as in 001.
 - **FR-008**: Users MUST be able to choose a category and tags when entering a transaction by
   hand; the category defaults to "Choose automatically".
@@ -401,6 +404,10 @@ review inbox.
   transaction no rule files to review, so this is recorded in
   `docs/requirements-changes.md` ("Review inbox"), and the plan updates the 02-S03 sequence
   and §6 of the class diagram.
+- A category cannot be removed once set (Story 2, scenario 8): 02-S02 asks that it "can be
+  changed afterwards", and a filed transaction that became uncategorized again would
+  re-enter the review inbox for a decision the user has already made. A wrong category is
+  fixed by choosing the right one, or "Other".
 - Renaming and archiving categories and tags stay in the backlog with 02-S04, as the class
   diagram states.
 - The week-start setting that the design places on the Settings page serves weekly budgets

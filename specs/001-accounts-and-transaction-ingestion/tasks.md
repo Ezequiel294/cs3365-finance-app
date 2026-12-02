@@ -199,7 +199,7 @@ results of `bank-formats.md` §5.
 - [ ] T075 [P] [US4] Implement `api/src/ingest/csv-reader.ts`, `amount-parser.ts`, and `date-parser.ts`
 - [ ] T076 [P] [US4] Implement the statement templates `api/src/ingest/templates/bn-consulta-saldos.ts` and `bac-transacciones-mes.ts` exactly as bank-formats.md §2–§4
 - [ ] T077 [US4] Implement `api/src/ingest/template-registry.ts` (`detect`), `csv-template-parser.ts` (`extract`, `parseRow`), `kind-resolver.ts`, and `parsed-row-schema.ts`
-- [ ] T078 [US4] Add `importJob()`, `file()`, `rowFingerprint()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/ingestion-repository.ts` (`claimFile`, `setFileStatus`, `rowClaimItem`, `putImport`, `updateImport`, `getImport`) per `data-model.md ImportJob.status`, `ImportJob.rowErrors`, `ImportJob.checksum`, and the File and Row claim rules
+- [ ] T078 [US4] Add `importJob()`, `file()`, `rowFingerprint()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/ingestion-repository.ts` (`claimFile`, `setFileStatus`, `rowClaimItem`, `putImport`, `updateImport`, `getImport`) per `data-model.md ImportJob.status`, `ImportJob.failureReason`, `ImportJob.rowErrors`, `ImportJob.checksum`, `FileClaim.status`, and `RowClaim.hash`
 - [ ] T079 [US4] Implement `api/src/repositories/raw-object-store.ts` (`presignCsvUpload`, `getObject`)
 - [ ] T080 [US4] Add `save(userId, parsed, extraItems)` and `AlreadyClaimedError` to `api/src/services/transaction-service.ts`, storing `data-model.md Transaction.sourceRefs` and `Transaction.occurredAt`
 - [ ] T081 [US4] Implement `processCsv` in `api/src/ingest/ingest-pipeline.ts` per class diagram 5a without FX or categorization: parse and validate all rows, write with concurrency 16, update the account counter once, compare totals, set `IMPORT#` and `FILE#` (research R10)
@@ -260,7 +260,7 @@ on the account holding the card; the golden tests cover both sample alerts.
 
 ### Implementation for User Story 6
 
-- [ ] T103 [US6] Add `connection()`, `token()`, `message()`, `unparsed()` to `api/src/repositories/keys.ts` and extend `api/src/repositories/ingestion-repository.ts` (`claimMessage`, `getMessage`, `updateMessage`, `putUnparsed`, `getToken`, `listConnections`, `writeConnection`, `touchConnection`) per `data-model.md Connection.status`, `Connection.tokenPrefix`, `Connection.lastSeenAt`, the Ingest token, Message claim, and `UnparsedEntry.ttl` rules
+- [ ] T103 [US6] Add `connection()`, `token()`, `message()`, `unparsed()` to `api/src/repositories/keys.ts` and extend `api/src/repositories/ingestion-repository.ts` (`claimMessage`, `getMessage`, `updateMessage`, `putUnparsed`, `getToken`, `listConnections`, `writeConnection`, `touchConnection`) per `data-model.md Connection.status`, `Connection.tokenPrefix`, `Connection.lastSeenAt`, `IngestToken.userId`, `IngestToken.connectionId`, `MessageClaim.status`, and `UnparsedEntry.ttl`
 - [ ] T104 [US6] Add `putRawEmail` to `api/src/repositories/raw-object-store.ts`
 - [ ] T105 [P] [US6] Implement `api/src/ingest/html-text.ts`, the email templates `api/src/ingest/templates/bac-notificacion.ts` and `bn-voucher-digital.ts`, and `match`/`senderAllowlist` in `template-registry.ts`
 - [ ] T106 [US6] Implement `api/src/ingest/email-template-parser.ts` (`mailparser`) and `api/src/ingest/dkim-verifier.ts` (`mailauth`, injectable resolver)

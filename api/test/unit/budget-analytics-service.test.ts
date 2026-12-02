@@ -216,3 +216,72 @@ describe("BudgetAnalyticsService.progress figures (03-S11; research R6)", () => 
     expect((await analytics.progress(USER, "2026-11-15")).budgets[0]).toMatchObject({ limitMinor: 20000, percent: 75, remainingMinor: 5000, overByMinor: 0, expectedMinor: 10000 });
   });
 });
+
+describe("BudgetAnalyticsService.progress across periods (03-S10; research R5, R6)", () => {
+  // Wednesday 2 December 2026.
+  const TODAY = "2026-12-02";
+  beforeEach(() => {
+    analytics = new BudgetAnalyticsService({ budgets: ref, slices: aggs, settings: ref });
+    ref.seedBudgets(
+      USER,
+      budget({ id: "groc", name: "Groceries", period: "WEEKLY", categoryIds: ["groceries"], limitMinor: 5000000 }),
+      budget({ id: "all", name: "All monthly", limitMinor: 50000000 }),
+      budget({ id: "q", name: "Quarter", period: "QUARTERLY", limitMinor: 90000000 }),
+      budget({ id: "cloth", name: "Clothing", period: "YEARLY", categoryIds: ["clothing"], limitMinor: 30000000 }),
+      budget({ id: "trip", name: "Trip", period: "CUSTOM", startDate: "2026-08-01", endDate: "2026-12-15", limitMinor: 10000000 } as never),
+    );
+    aggs.seedSlice(USER, slice("2026-11-29", 100000, { categoryId: "groceries" })); // Sunday before the Monday week
+    aggs.seedSlice(USER, slice("2026-11-30", 200000, { categoryId: "groceries" })); // Monday
+    aggs.seedSlice(USER, slice("2026-12-02", 400000, { categoryId: "groceries" }));
+    aggs.seedSlice(USER, slice("2026-10-05", 1000000, { categoryId: "clothing" }));
+    aggs.seedSlice(USER, slice("2026-03-05", 700000, { categoryId: "clothing" }));
+  });
+  const spent = async (weekStartToday = TODAY) => Object.fromEntries((await analytics.progress(USER, weekStartToday)).budgets.map((p) => [p.budget.id, p.spentMinor]));
+
+  it("counts weekly, monthly, quarterly, yearly, and custom budgets over the same slices (S3.3, FR-018)", async () => {
+    expect(await spent()).toEqual({ groc: 600000, all: 400000, q: 1700000, cloth: 1700000 + 0, trip: 1700000 });
+    const r = (await analytics.progress(USER, TODAY)).budgets.find((p) => p.budget.id === "groc")!;
+    expect([r.periodStart, r.periodEnd]).toEqual(["2026-11-30", "2026-12-06"]);
+  });
+
+  it("a Groceries purchase counts in Groceries and in all spending but not in Clothing", async () => {
+    const before = await spent();
+    aggs.seedSlice(USER, slice("2026-12-02", 50000, { categoryId: "groceries", tagIds: ["x"] }));
+    const after = await spent();
+    expect(after.groc - before.groc).toBe(50000);
+    expect(after.all - before.all).toBe(50000);
+    expect(after.cloth).toBe(before.cloth);
+  });
+
+  it("recounts a budget changed from monthly to weekly at the next read (S3.2, FR-021)", async () => {
+    const b = (await ref.getBudget(USER, "all"))!;
+    await ref.updateBudget(USER, { ...b, period: "WEEKLY" as never, version: 2 }, 1);
+    expect((await spent()).all).toBe(1700000 - 1000000 - 700000 + 600000);
+  });
+
+  it("a new week start changes every weekly budget's period and no other's (S3.5)", async () => {
+    const before = await spent();
+    await ref.putSettings(USER, { weekStart: "SUNDAY" });
+    const after = await spent();
+    expect(after.groc).toBe(700000);
+    expect({ ...after, groc: 0 }).toEqual({ ...before, groc: 0 });
+    const g = (await analytics.progress(USER, TODAY)).budgets.find((p) => p.budget.id === "groc")!;
+    expect([g.periodStart, g.periodEnd]).toEqual(["2026-11-29", "2026-12-05"]);
+  });
+
+  it("lists an ended range after every running budget even when over, and leaves it out of the header (Clarification 2, S3.8)", async () => {
+    ref.seedBudgets(USER, budget({ id: "old", name: "Summer", period: "CUSTOM", startDate: "2026-06-01", endDate: "2026-07-31", limitMinor: 100 } as never));
+    aggs.seedSlice(USER, slice("2026-06-10", 5000));
+    const r = await analytics.progress(USER, TODAY);
+    expect(r.budgets.at(-1)).toMatchObject({ budget: { id: "old" }, state: "ended", spentMinor: 5000, overByMinor: 4900, daysLeft: 0 });
+    expect(r.onTrack + r.over).toBe(r.budgets.length - 1);
+  });
+
+  it("counts an upcoming range as on track (S3.8)", async () => {
+    ref.budgets.clear();
+    ref.seedBudgets(USER, budget({ id: "next", name: "Next year", period: "CUSTOM", startDate: "2027-01-01", endDate: "2027-01-31" } as never));
+    const r = await analytics.progress(USER, TODAY);
+    expect(r.budgets[0]).toMatchObject({ state: "upcoming", spentMinor: 0, expectedMinor: 0 });
+    expect([r.onTrack, r.over]).toEqual([1, 0]);
+  });
+});

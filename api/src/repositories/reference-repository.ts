@@ -1,4 +1,4 @@
-import type { Account, Budget, Category, Rule, Tag } from '@shared/types';
+import type { Account, Budget, Category, Rule, Tag, UserSettings } from '@shared/types';
 import { ConflictError } from '../errors';
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from './dynamo-store';
 import { Keys } from './keys';
@@ -37,6 +37,12 @@ export interface BudgetStore {
   updateBudget(userId: string, budget: Budget, expectedVersion: number): Promise<void>;
 }
 
+/** The PROFILE item (003 research R9). */
+export interface SettingsStore {
+  getSettings(userId: string): Promise<UserSettings | undefined>;
+  putSettings(userId: string, settings: UserSettings): Promise<void>;
+}
+
 /** The trimmed, lower-cased name two budgets may not share (003 data-model.md Budget.nameKey). */
 export function budgetNameKey(name: string): string {
   return name.trim().toLocaleLowerCase('es');
@@ -49,7 +55,7 @@ function budgetOut(item: Record<string, unknown> | undefined): Budget | undefine
   return budget;
 }
 
-export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore, BudgetStore {
+export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore, BudgetStore, SettingsStore {
   constructor(private readonly store: DynamoStore, private readonly table: string) {}
 
   private key(userId: string, id: string) {
@@ -164,6 +170,16 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
   /** Puts the rule, replacing any earlier one for the merchant (FR-017). */
   async putRule(userId: string, rule: Rule): Promise<void> {
     await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.rule(rule.merchantKey), ...rule });
+  }
+
+  async getSettings(userId: string): Promise<UserSettings | undefined> {
+    const item = strip<UserSettings>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.profile() }));
+    return item?.weekStart ? { weekStart: item.weekStart } : undefined;
+  }
+
+  /** Puts PROFILE with the week start only (no time zone, research R9). */
+  async putSettings(userId: string, settings: UserSettings): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.profile(), weekStart: settings.weekStart });
   }
 
   /** At most 20 items (003 Clarification 4), one query. */

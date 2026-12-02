@@ -1,4 +1,4 @@
-import type { Account, Budget, Category, Rule, Tag } from '@shared/types';
+import type { Account, Budget, Category, Rule, Tag, UserSettings } from '@shared/types';
 import { ConflictError } from '../../src/errors';
 import type { ReferenceStore } from '../../src/repositories/reference-repository';
 
@@ -49,6 +49,20 @@ export class FakeReference implements ReferenceStore {
 
   seedBudgets(userId: string, ...budgets: Budget[]) {
     for (const b of budgets) this.part(this.budgets, userId).set(b.id, structuredClone(b));
+  }
+
+  /** PROFILE items by user (003 research R9). */
+  readonly settings = new Map<string, UserSettings>();
+  readonly profileWrites: { userId: string; settings: UserSettings }[] = [];
+
+  async getSettings(userId: string) {
+    const s = this.settings.get(userId);
+    return s ? structuredClone(s) : undefined;
+  }
+
+  async putSettings(userId: string, settings: UserSettings) {
+    this.profileWrites.push({ userId, settings: structuredClone(settings) });
+    this.settings.set(userId, structuredClone(settings));
   }
 
   /** How many times listRules ran (one query per import, research R3). */

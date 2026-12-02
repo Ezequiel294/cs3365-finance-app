@@ -19,12 +19,29 @@ export function paceSentence(p: BudgetProgress): string {
   return `${budgetAmount(p.paceByMinor, p.budget.currency)} ${p.pace === "ahead" ? "ahead of" : "under"} an even pace`;
 }
 
-const PERIOD_NAMES = { MONTHLY: "Monthly" } as const;
+const PERIOD_NAMES = { WEEKLY: "Weekly", MONTHLY: "Monthly", QUARTERLY: "Quarterly", YEARLY: "Yearly", CUSTOM: "Custom" } as const;
 
-/** "Monthly · {n} days left" (class diagram 2d). */
+function utc(iso: string): Date {
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, d));
+}
+
+/** "Aug 1" (class diagram 2d dates). */
+export function shortDate(iso: string): string {
+  return utc(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
+/** The period line (class diagram 2d, research R10). */
 export function periodLine(p: BudgetProgress): string {
+  const b = p.budget;
   const left = p.daysLeft === 0 ? "last day" : p.daysLeft === 1 ? "1 day left" : `${p.daysLeft} days left`;
-  return `${PERIOD_NAMES[p.budget.period]} · ${left}`;
+  if (b.period === "WEEKLY") return `Weekly · ends ${utc(p.periodEnd).toLocaleDateString("en-US", { weekday: "long", timeZone: "UTC" })}`;
+  if (b.period === "CUSTOM") {
+    if (p.state === "upcoming") return `Starts ${shortDate(b.startDate!)}`;
+    if (p.state === "ended") return `Ended ${shortDate(b.endDate!)} · final figures`;
+    return `${shortDate(b.startDate!)} – ${shortDate(b.endDate!)} · ${left}`;
+  }
+  return `${PERIOD_NAMES[b.period]} · ${left}`;
 }
 
 /** The details chart's title. */

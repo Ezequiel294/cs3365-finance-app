@@ -1,4 +1,4 @@
-import type { BudgetChanges, NewBudget } from "@shared/schemas/budget";
+import { dateErrors, type BudgetChanges, type NewBudget } from "@shared/schemas/budget";
 import type { Budget } from "@shared/types";
 import { ulid } from "ulid";
 import type { Clock } from "../clock";
@@ -47,6 +47,7 @@ export class BudgetService {
       currency: input.currency,
       limitMinor: input.limitMinor,
       period: input.period,
+      ...(input.period === "CUSTOM" ? { startDate: input.startDate, endDate: input.endDate } : {}),
       categoryIds: input.categoryIds,
       tagIds: input.tagIds,
       createdAt: this.deps.clock.now().toISOString(),
@@ -66,12 +67,22 @@ export class BudgetService {
       ...(changes.name !== undefined ? { name: changes.name.trim() } : {}),
       ...(changes.limitMinor !== undefined ? { limitMinor: changes.limitMinor } : {}),
       ...(changes.period !== undefined ? { period: changes.period } : {}),
+      ...(changes.startDate !== undefined ? { startDate: changes.startDate } : {}),
+      ...(changes.endDate !== undefined ? { endDate: changes.endDate } : {}),
       ...(changes.categoryIds !== undefined ? { categoryIds: changes.categoryIds } : {}),
       ...(changes.tagIds !== undefined ? { tagIds: changes.tagIds } : {}),
       // The currency is fixed at creation (FR-006, Clarification 1).
       currency: current.currency,
       version: current.version + 1,
     };
+    if (next.period !== "CUSTOM" && changes.startDate === undefined && changes.endDate === undefined) {
+      // Leaving a custom range drops its dates.
+      delete next.startDate;
+      delete next.endDate;
+    }
+    // The date rules on the budget as it would be after the change (data-model.md BudgetChanges).
+    const dateIssues = dateErrors(next);
+    if (Object.keys(dateIssues).length) throw new ValidationError("Check the highlighted fields.", dateIssues);
     await this.assertCatalog(userId, changes.categoryIds ?? [], changes.tagIds ?? []);
     if (changes.name !== undefined) this.assertNameFree((await this.deps.budgets.listBudgets(userId)).filter((b) => b.id !== id), next.name);
     try {

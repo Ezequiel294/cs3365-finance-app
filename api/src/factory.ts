@@ -21,6 +21,7 @@ import { AggregateRepository } from './repositories/aggregate-repository';
 import { RuleService } from './services/rule-service';
 import { BudgetService } from './services/budget-service';
 import { BudgetAnalyticsService } from './services/budget-analytics-service';
+import { SettingsService } from './services/settings-service';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -71,7 +72,11 @@ export class ServiceFactory {
   }
 
   budgetAnalyticsService(): BudgetAnalyticsService {
-    return this.once('budgetAnalyticsService', () => new BudgetAnalyticsService({ budgets: this.referenceRepository(), slices: this.aggregateRepository() }));
+    return this.once('budgetAnalyticsService', () => new BudgetAnalyticsService({ budgets: this.referenceRepository(), slices: this.aggregateRepository(), settings: this.referenceRepository() }));
+  }
+
+  settingsService(): SettingsService {
+    return this.once('settingsService', () => new SettingsService(this.referenceRepository()));
   }
 
   transactionRepository(): TransactionRepository {

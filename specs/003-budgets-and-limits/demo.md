@@ -127,3 +127,44 @@ Verified on the deployed API (`~/tmp/p003/verify-us2.mjs`, user `synthetic-p3-00
 Needs a person (Cognito sign-in): the card's `Meter` (fill, critical fill and ▲ over the
 limit, the even-pace tick), the pace sentence, and "Details" opening the chart with its
 three labelled lines and "Show as table".
+
+## Phase 5: US3 (03-S10) Set a budget over a week, a month, or a year
+
+What it shows: weekly, monthly, quarterly, yearly, and custom-range budgets running side by
+side over the same slices; weeks that start on the user's "Week starts on" day; ended ranges
+listed last with their final figures.
+
+Tests (written first and confirmed failing: 16 tests in 6 files; the other periods, the custom
+dates, `state`, and the settings service and router did not exist): `periods.test.ts`
+(Monday 30 November and Wednesday 2 December 2026 in one Monday week; a Sunday start gives 29
+November to 5 December; a week across the year end; quarters and years; a custom range
+upcoming, running, and ended with its elapsed days), `budget.test.ts` (every period; dates
+exactly for `CUSTOM`; end before start), `budget-analytics-service.test.ts` (five periods
+together; monthly to weekly at the next read; a new week start moves only weekly budgets; an
+ended range over its limit last and out of the header; an upcoming range on track),
+`settings-service.test.ts`, `settings-router.test.ts`, and `budget-labels.test.ts` (every
+period line). `npx vitest run`: 84 files, 556 tests, all pass. `npm run typecheck` clean.
+
+Deploy: `~/tmp/p003/deploy.sh us3`; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`. (A lint-only rewrite of the `BudgetChanges` transform, with the same
+behaviour, was made after this deploy and ships with Phase 6.)
+
+Verified on the deployed API (`~/tmp/p003/verify-us3.mjs`, user `synthetic-p3-003e`; a first
+run as `synthetic-p3-003d` had one wrong expectation in the script, a monthly budget counting
+November's purchases, and the app's answer was right), 9 of 9:
+
+| Scenario | Request | Result |
+|---|---|---|
+| S3.5 | `GET /api/settings`, never saved | `{weekStart: "MONDAY"}` ✅ |
+| S3.7 | Custom range ending before it starts | `400`, `fields.endDate` "The end date must be on or after the start date." ✅ |
+| S3.3 | Monthly "Groceries", monthly "Rent", yearly "Clothing", quarterly "Quarter" | ₡4,000 (December only), ₡0, ₡15,000, ₡22,000, each over its own period ✅ |
+| S3.8 | Custom "Summer trip" 1–15 November, over its limit | `state` `ended`, listed last, in neither header count ✅ |
+| S3.2 | "Groceries" monthly → weekly | Recounted for Monday 30 November to Sunday 6 December: ₡6,000 ✅ |
+| S3.5 | `PUT /api/settings {weekStart: "SUNDAY"}`; a `timeZone` key | `200`; `400` ✅ |
+| S3.5 | Budgets after the change | "Groceries" runs 29 November to 5 December, ₡7,000; "Clothing" unchanged ✅ |
+| S3.8 | "Rent" changed to 1 January to 31 March 2027 | `upcoming`, expected ₡0, counted on track ✅ |
+| — | "Rent" back to monthly | The dates are dropped ✅ |
+
+Needs a person (Cognito sign-in): the period choices and the two date fields in the dialog,
+the period lines on the cards, and Settings → Preferences → "Week starts on" → Save with the
+toast "Settings saved".

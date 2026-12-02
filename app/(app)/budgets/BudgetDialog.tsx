@@ -1,7 +1,7 @@
 "use client";
 
 import { BudgetChanges, NewBudget } from "@shared/schemas/budget";
-import type { Budget, Catalog, Currency } from "@shared/types";
+import type { Budget, BudgetPeriod, Catalog, Currency } from "@shared/types";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { createBudget, updateBudget } from "@/app/actions/budgets";
@@ -15,6 +15,13 @@ import { useToast } from "@/app/ui/Toast";
 const FILTER_HINT = "Leave both empty to count all spending. With tags, a purchase counts if it has any of them.";
 const CURRENCY_FIXED = "A budget's currency can't be changed. Create a new budget for the other currency.";
 const LIMIT = "Enter a limit greater than zero.";
+const PERIODS: { value: BudgetPeriod; label: string }[] = [
+  { value: "WEEKLY", label: "Week" },
+  { value: "MONTHLY", label: "Month" },
+  { value: "QUARTERLY", label: "Quarter" },
+  { value: "YEARLY", label: "Year" },
+  { value: "CUSTOM", label: "Custom range" },
+];
 
 function firstErrors(issues: { path: PropertyKey[]; message: string }[]): Record<string, string> {
   const out: Record<string, string> = {};
@@ -34,6 +41,9 @@ export function BudgetDialog({ budget, catalog, preselected }: { budget?: Budget
   const [limit, setLimit] = useState(limitText(budget?.limitMinor));
   const [categoryIds, setCategoryIds] = useState<string[]>(budget?.categoryIds ?? []);
   const [tagIds, setTagIds] = useState<string[]>(budget?.tagIds ?? []);
+  const [period, setPeriod] = useState<BudgetPeriod>(budget?.period ?? "MONTHLY");
+  const [startDate, setStartDate] = useState(budget?.startDate ?? "");
+  const [endDate, setEndDate] = useState(budget?.endDate ?? "");
 
   const close = () => router.push("/budgets");
 
@@ -42,7 +52,7 @@ export function BudgetDialog({ budget, catalog, preselected }: { budget?: Budget
     const limitMinor = currency ? parseLimit(limit, currency) : undefined;
     const fields: Record<string, string> = {};
     if (limit.trim() !== "" && currency && limitMinor === undefined) fields.limitMinor = LIMIT;
-    const draft = { name, ...(editing ? {} : { currency: currency || undefined }), limitMinor: limitMinor ?? (limit.trim() === "" ? undefined : -1), period: "MONTHLY" as const, categoryIds, tagIds };
+    const draft = { name, ...(editing ? {} : { currency: currency || undefined }), limitMinor: limitMinor ?? (limit.trim() === "" ? undefined : -1), period, ...(period === "CUSTOM" ? { startDate: startDate || undefined, endDate: endDate || undefined } : {}), categoryIds, tagIds };
     const parsed = editing ? BudgetChanges.safeParse({ ...draft, version: budget!.version }) : NewBudget.safeParse(draft);
     if (!parsed.success || Object.keys(fields).length) {
       setErrors({ ...(parsed.success ? {} : firstErrors(parsed.error.issues)), ...fields });
@@ -98,10 +108,24 @@ export function BudgetDialog({ budget, catalog, preselected }: { budget?: Budget
           <input {...fieldAria("budget-limit", undefined, errors.limitMinor)} value={limit} onChange={(e) => setLimit(e.target.value)} inputMode="decimal" className={inputClass} autoComplete="off" />
         </FormField>
         <FormField id="budget-period" label="Period" error={errors.period}>
-          <select {...fieldAria("budget-period", undefined, errors.period)} value="MONTHLY" disabled className={inputClass}>
-            <option value="MONTHLY">Month</option>
+          <select {...fieldAria("budget-period", undefined, errors.period)} value={period} onChange={(e) => setPeriod(e.target.value as BudgetPeriod)} className={inputClass}>
+            {PERIODS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
           </select>
         </FormField>
+        {period === "CUSTOM" ? (
+          <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
+            <FormField id="budget-start" label="Start date" error={errors.startDate}>
+              <input type="date" {...fieldAria("budget-start", undefined, errors.startDate)} value={startDate} onChange={(e) => setStartDate(e.target.value)} className={inputClass} />
+            </FormField>
+            <FormField id="budget-end" label="End date" error={errors.endDate}>
+              <input type="date" {...fieldAria("budget-end", undefined, errors.endDate)} value={endDate} onChange={(e) => setEndDate(e.target.value)} className={inputClass} />
+            </FormField>
+          </div>
+        ) : null}
         <p id="budget-filters-hint" className="mb-2 text-xs text-text-secondary">
           {FILTER_HINT}
         </p>

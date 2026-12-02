@@ -32,4 +32,6 @@ export const Keys = {
   /** A budget (003 data-model.md Budget). */
   budget: (id: string) => `BUDGET#${id}`,
   budgetPrefix: 'BUDGET#',
+  /** The user's settings (003 data-model.md UserSettings). */
+  profile: () => 'PROFILE',
 };

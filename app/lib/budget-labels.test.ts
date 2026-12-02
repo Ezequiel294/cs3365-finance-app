@@ -5,7 +5,7 @@ import { budgetFigures, burndownTitle, headerSubtitle, paceSentence, periodLine,
 const budget = (over: Partial<Budget> = {}): Budget => ({ id: "b1", name: "University", currency: "USD", limitMinor: 30000, period: "MONTHLY", categoryIds: [], tagIds: ["uni"], createdAt: "2026-12-01T18:00:00.000Z", version: 1, ...over });
 const progress = (spentMinor: number, b = budget(), over: Partial<BudgetProgress> = {}): BudgetProgress => ({
   budget: b, spentMinor, limitMinor: b.limitMinor, remainingMinor: b.limitMinor - spentMinor, overByMinor: Math.max(0, spentMinor - b.limitMinor),
-  percent: Math.round((spentMinor * 100) / b.limitMinor), expectedMinor: 0, pace: "on", paceByMinor: 0, daysLeft: 10, periodStart: "2026-12-01", periodEnd: "2026-12-31", ...over,
+  state: "running", percent: Math.round((spentMinor * 100) / b.limitMinor), expectedMinor: 0, pace: "on", paceByMinor: 0, daysLeft: 10, periodStart: "2026-12-01", periodEnd: "2026-12-31", ...over,
 });
 
 describe("budget figures (S1.3, S1.11)", () => {
@@ -57,5 +57,20 @@ describe("pace, period, and burn-down wording (S2.1–S2.4)", () => {
 
   it("titles the burn-down chart", () => {
     expect(burndownTitle("Eating out")).toBe("Eating out: spending against an even pace");
+  });
+});
+
+describe("period lines of every period (S3.7, S3.8)", () => {
+  const at = (b: Partial<Budget>, over: Partial<BudgetProgress>) => periodLine(progress(0, budget(b), over));
+  it("weekly, quarterly, and yearly", () => {
+    expect(at({ period: "WEEKLY" }, { periodEnd: "2026-12-06", daysLeft: 4 })).toBe("Weekly · ends Sunday");
+    expect(at({ period: "QUARTERLY" }, { daysLeft: 29 })).toBe("Quarterly · 29 days left");
+    expect(at({ period: "YEARLY" }, { daysLeft: 29 })).toBe("Yearly · 29 days left");
+  });
+  it("custom ranges: running, upcoming, and ended", () => {
+    const c = { period: "CUSTOM" as const, startDate: "2026-08-01", endDate: "2026-12-15" };
+    expect(at(c, { state: "running", daysLeft: 13 })).toBe("Aug 1 – Dec 15 · 13 days left");
+    expect(at(c, { state: "upcoming", daysLeft: 137 })).toBe("Starts Aug 1");
+    expect(at(c, { state: "ended", daysLeft: 0 })).toBe("Ended Dec 15 · final figures");
   });
 });

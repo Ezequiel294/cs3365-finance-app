@@ -72,3 +72,28 @@ describe("BudgetChanges (S1.10, FR-006; contracts/api.md 'Budgets')", () => {
     expect(errorsOf(BudgetChanges, { tagIds: ["a", "a"], version: 1 }).tagIds).toBe("Choose each tag once.");
   });
 });
+
+describe("NewBudget periods and custom dates (S3.1, S3.7)", () => {
+  it("accepts every period", () => {
+    for (const period of ["WEEKLY", "MONTHLY", "QUARTERLY", "YEARLY"]) expect(NewBudget.safeParse({ ...valid, period }).success).toBe(true);
+    expect(NewBudget.safeParse({ ...valid, period: "CUSTOM", startDate: "2026-08-01", endDate: "2026-12-15" }).success).toBe(true);
+  });
+
+  it("needs both dates exactly for CUSTOM", () => {
+    expect(errorsOf(NewBudget, { ...valid, period: "CUSTOM" }).startDate).toBe("Enter a start date and an end date.");
+    expect(errorsOf(NewBudget, { ...valid, period: "CUSTOM", startDate: "2026-08-01" }).endDate).toBe("Enter a start date and an end date.");
+    expect(errorsOf(NewBudget, { ...valid, period: "MONTHLY", startDate: "2026-08-01", endDate: "2026-08-02" }).startDate).toBe("Dates are only for a custom range.");
+    expect(errorsOf(NewBudget, { ...valid, period: "CUSTOM", startDate: "2026-02-30", endDate: "2026-03-01" }).startDate).toBe("Enter a start date and an end date.");
+  });
+
+  it("refuses an end date before the start date", () => {
+    expect(errorsOf(NewBudget, { ...valid, period: "CUSTOM", startDate: "2026-12-15", endDate: "2026-08-01" }).endDate).toBe("The end date must be on or after the start date.");
+    expect(NewBudget.safeParse({ ...valid, period: "CUSTOM", startDate: "2026-08-01", endDate: "2026-08-01" }).success).toBe(true);
+  });
+
+  it("BudgetChanges accepts a period with its dates, the rules applied in the service on the result", () => {
+    expect(BudgetChanges.safeParse({ period: "WEEKLY", version: 1 }).success).toBe(true);
+    expect(BudgetChanges.safeParse({ period: "CUSTOM", startDate: "2026-08-01", endDate: "2026-12-15", version: 1 }).success).toBe(true);
+    expect(errorsOf(BudgetChanges, { period: "CUSTOM", startDate: "2026-12-15", endDate: "2026-08-01", version: 1 }).endDate).toBe("The end date must be on or after the start date.");
+  });
+});

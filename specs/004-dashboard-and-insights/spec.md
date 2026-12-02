@@ -66,7 +66,7 @@ actions.
    `docs/requirements-changes.md`, "Dashboard month".)*
 3. **Given** the dashboard shows a month, **When** the user steps back or forward with the
    month picker, **Then** every figure on the page changes to that month, the month appears
-   in the page address so the view can be reopened or shared as it is, and no month after
+   in the page address so the view can be reopened or bookmarked as it is, and no month after
    the current one can be chosen.
 4. **Given** a month with data, **When** the dashboard shows it, **Then** it shows, in this
    order: four headline figures (Spent, Money in, Left over, To review), "Where the money

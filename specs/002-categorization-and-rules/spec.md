@@ -234,8 +234,10 @@ review inbox.
 
 - A transaction is deleted (01-S10) while it waits in the review list: it leaves the list and
   the count goes down.
-- The user edits a transaction that was deleted or changed elsewhere since they opened it:
-  the edit is refused and they are told to reload, as for a deletion in 001.
+- The user edits a transaction that changed elsewhere since they opened it (for example, a
+  statement row was merged into it): the change is applied to its latest version, and only
+  if it changes again during the save is the edit refused and the user told to reload. An
+  edit of a transaction deleted meanwhile is refused with the same message.
 - A transaction has no merchant text (a manual entry with only an amount): it cannot be
   covered by a rule, so it waits in the review inbox, and the "Always" question is not
   offered when it is corrected.

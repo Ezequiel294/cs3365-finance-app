@@ -89,10 +89,11 @@ actions.
    zero.
 9. **Given** the user chose a month with no spending and no income while other months have
    data, **When** it is shown, **Then** the headline figures read zero and "Where the money
-   went" says nothing was spent in that month, rather than drawing an empty chart.
-10. **Given** the page cannot load its figures, **When** the user opens it, **Then** it says
-    the figures could not be loaded and offers to try again, without showing a partial or
-    zeroed figure as if it were true.
+   went" reads "Nothing spent in {month}.", rather than drawing an empty chart.
+10. **Given** the page cannot load its figures, **When** the user opens it, **Then** it reads
+    "Your figures couldn't be loaded." with a button "Try again", without showing a partial
+    or zeroed figure as if it were true; **and while** the figures load, **Then** the page
+    shows placeholders in the shape of its sections, with no figure in them.
 11. **Given** any dashboard, **When** it is shown, **Then** a footnote names the currency
     shown and says that transfers between the user's own accounts and card payments are not
     counted: "All amounts in colones. Transfers between your own accounts and card payments
@@ -195,8 +196,9 @@ more than the total; see the University budget in the Budgets section at 95%.
    with a button "Create a budget"; **and given** budgets exist only in the other currency,
    **Then** it reads "No budgets in {currency}" with the link "All budgets".
 6. **Given** the dashboard is showing an earlier month, **When** the Budgets section is
-   shown, **Then** it shows each budget's current period, as on the Budgets page, and says
-   so, rather than presenting it as that month's figures.
+   shown, **Then** it shows each budget's current period, as on the Budgets page, under the
+   caption "Each budget shows its current period.", rather than presenting it as that
+   month's figures.
 
 ---
 
@@ -251,9 +253,10 @@ range "Aug 2026 – Oct 2026", and the month table.
 - A category's refunds in a month exceed its purchases: its row shows its amount below zero
   after the ranked categories, with no bar, and it is never the headline.
 - Every category in the month is "Other" or "Uncategorized": no headline names a category;
-  the section says how much is not filed yet and shows both rows.
+  the headline reads "No category stands out in {month}: everything is in Other or not
+  filed yet.", followed by the line on how much is not filed yet, and both rows are shown.
 - Spending in a month is zero or below while income exists: Spent reads its value, the
-  breakdown says nothing was spent, and no share is computed.
+  breakdown reads "Nothing spent in {month}.", and no share is computed.
 - A transaction is recorded, filed, refiled, merged, deleted, or has its type changed: the
   next time the dashboard or "Money in and out" is opened or its month changed, every figure
   includes the change.
@@ -329,7 +332,7 @@ range "Aug 2026 – Oct 2026", and the month table.
   shows them, and a link to the Budgets page; with no budgets it MUST say so and offer to
   create one.
 - **FR-017**: The Budgets section MUST show each budget's current period, whatever month the
-  dashboard shows, and say so.
+  dashboard shows, under the caption "Each budget shows its current period."
 
 **Money in and out (04-S06)**
 
@@ -356,8 +359,11 @@ range "Aug 2026 – Oct 2026", and the month table.
   scrolling and no figure cut off.
 - **FR-026**: A view without enough data MUST say what is missing and what would fill it,
   rather than draw an empty or misleading chart.
-- **FR-027**: Every page MUST show a loading state while its figures load and an error state
-  with a retry when they cannot be loaded.
+- **FR-027**: Every page MUST show placeholders in the shape of its sections while its
+  figures load, and "Your figures couldn't be loaded." with a "Try again" button when they
+  cannot be loaded.
+- **FR-027a**: All text on these pages MUST be the wording this spec gives, with
+  `{braces}` marking values; a month is written as "Oct 2026".
 - **FR-028**: Every figure on these pages MUST be in the one currency shown, colones or
   dollars, and MUST NOT include or convert amounts in the other. The currency MUST be named
   on the page.

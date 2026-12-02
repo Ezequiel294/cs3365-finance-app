@@ -45,7 +45,7 @@ one new dev dependency.
 - [ ] T003 [P] Update `docs/diagrams/sequences/README.md`: `Aggregates` keys `MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `#TAG#<id>#<currency>`, the **uncategorized** GSI, `RULE#<merchantKey>` user only, convention 3 rollups per currency (research R1, R2)
 - [ ] T004 [P] Update `docs/diagrams/class-diagram.md` with every class-diagram item of plan.md "Diagram updates required" (§1a, §2a, §2b, §2d, §3a, §3c, §4, §5a, §6), including the wording table of research R10
 - [ ] T005 [P] Update `docs/diagrams/architecture.md`: `Aggregates` holds the category and tag rollups from 002, and the global catalog seed runs when its items change (research R1, R9)
-- [ ] T006 Render every Mermaid block changed by T001–T005 with `npx -y @mermaid-js/mermaid-cli` into a scratch folder and fix any syntax error (constitution, Definition of Done)
+- [ ] T006 Parse every Mermaid block changed by T001–T005 with a scratch validator outside the repository (`mermaid@11` and `jsdom` from `https://registry.npmjs.org/`, running `mermaid.parse` on each block) and fix any syntax error (constitution, Definition of Done)
 - [ ] T007 [P] Add `tsx` to the dev dependencies of `api/package.json` (plan.md Technical Context, for `api/scripts/backfill-uncategorized.ts`)
 
 ---

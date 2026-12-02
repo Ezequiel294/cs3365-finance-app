@@ -13,8 +13,9 @@ precomputed, and the app shell and UI kit through which every module is shown.
 
 Where the design deliberately differs from a one-pager, this model follows the design:
 transactions carry one category and any number of tags (budgets are set per category
-and/or tags); totals are kept in USD, with CRC amounts converted at the BCCR rate of the
-transaction date and the original amount kept on the transaction; and a duplicate that
+and/or tags); every amount stays in the currency it happened in and totals are kept per
+currency, with a conversion recorded only when money actually changes currency, at the rate
+applied; and a duplicate that
 arrives from both Gmail and a CSV statement is merged automatically, with near matches
 flagged for review.
 
@@ -44,7 +45,7 @@ flowchart LR
             m02["02 Categorization<br/>and Rules<br/>category and tag catalog ·<br/>merchant rules · review inbox"]
             m03["03 Budgets and Limits<br/>budgets · warnings · safe-to-spend ·<br/>runway · commitments · sharing ·<br/>year-end saving"]
             m04["04 Dashboard and Insights<br/>breakdowns · period comparison ·<br/>drill-through · income vs spending"]
-            m05["05 Multi-Currency<br/>and Account Roles<br/>BCCR rates · CRC→USD conversion ·<br/>transfers · roles"]
+            m05["05 Multi-Currency<br/>and Account Roles<br/>BCCR rates · exchanges between currencies ·<br/>estimates for combined figures · transfers · roles"]
             m06["06 Security and<br/>Data Control<br/>access screen · revoke · lock ·<br/>export · delete · recovery"]
             m07["07 Investments<br/>and Net Worth<br/>holdings · broker fee schedules ·<br/>contributions · liquidation value ·<br/>net worth"]
         end
@@ -77,7 +78,7 @@ flowchart LR
     m01 -->|"new and changed<br/>transactions"| m02
     m02 -->|"categorized transactions"| agg
     m01 -->|"account balances"| m07
-    m05 -->|"USD amounts, transfers<br/>(excluded from spending)"| agg
+    m05 -->|"exchanges at the applied rate, transfers<br/>(excluded from spending)"| agg
     agg -->|"totals per period,<br/>category, tag, budget"| m03
     agg -->|"totals per period"| m04
     m03 -->|"threshold crossed"| ntf
@@ -103,7 +104,7 @@ solid arrows are data flows; dashed arrows are optional, future, or cross-cuttin
 | 02 Categorization and Rules | Gives each transaction one category and any number of tags, applies the user's merchant rules, and sends anything no rule settles to the review inbox. Corrections become rules. Owns the catalog every other module picks from: sixteen built-in categories plus the categories and tags the user adds. | 02-S01 to 02-S07 |
 | 03 Budgets and Limits | Weekly, monthly, quarterly, yearly, and custom budgets per category and/or tags (any of the tags), with progress, burn-down, and history views, plus warnings, safe-to-spend, runway, commitments, shared household budgets, and the year-end saving figure. | 03-S01 to 03-S12 |
 | 04 Dashboard and Insights | The read-only views: where the money went, period comparisons, category and tag breakdowns, drill-through to transactions, per-person household split, and income against spending. | 04-S01 to 04-S06 |
-| 05 Multi-Currency and Account Roles | Uses USD as the base currency. CRC amounts are converted at the BCCR rate of the transaction date; the original amount and the rate are kept on the transaction. Excludes transfers between the holder's own accounts and card payments from spending, and records account roles. | 05-S01 to 05-S06 |
+| 05 Multi-Currency and Account Roles | Keeps every amount in the currency it happened in and every total per currency. Records a conversion only when money actually changes currency (an exchange, or a transfer between accounts in different currencies), at the rate applied, and converts a figure that must combine currencies, such as net worth, at the latest BCCR rate as a labeled estimate that is not stored. Excludes transfers between the holder's own accounts and card payments from spending, and records account roles. | 05-S01 to 05-S06 |
 | 06 Security and Data Control | One screen of everything the product can access, immediate revocation, idle lock, full export, verified deletion, and account recovery. | 06-S01 to 06-S06 |
 | 07 Investments and Net Worth | Manually entered holdings, broker fee schedules (deposit, withdrawal, and buy and sell fees per asset class), contributions with suggested and overridable fees, liquidation value at live prices net of sell and withdrawal fees, and net worth. | 07-S01 to 07-S06 |
 
@@ -113,9 +114,10 @@ solid arrows are data flows; dashed arrows are optional, future, or cross-cuttin
   every module who is calling, so sharing rules can be enforced in one place.
 - **Notifications** shows budget warnings (03) and pending reviews (02) inside the app.
   Delivery through Web Push is planned for a later iteration.
-- **Rollup engine** keeps totals per period, category, tag, budget, and account current in
-  the same write as each transaction, so dashboards and budgets read stored numbers instead
-  of recomputing them.
+- **Rollup engine** keeps totals per period, category, tag, and account, plus the spending slices
+  (per day, currency, category, and tag set) that budgets sum, current in the same write as
+  each transaction. Dashboards and budgets still read stored numbers instead of
+  recomputing them.
 - **App shell and UI kit** is the one way any module reaches the screen: the navigation, the
   shared components and page states (loading, empty, error), the chart components, and the
   design tokens. A module supplies figures, lists, and forms; the shell decides how they

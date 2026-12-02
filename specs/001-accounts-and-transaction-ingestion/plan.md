@@ -46,7 +46,7 @@ checked on the deployed app ([quickstart.md](quickstart.md)).
 **Project Type**: Web application: Next.js front end, serverless API, CDK infrastructure.
 
 **Performance Goals**: Manual save confirmed within 1 s (SC-002); 5,000-row statement imported
-within 10 s of upload (SC-004, research R10); an alert recorded within 15 minutes of reaching
+within 15 s of upload (SC-004, research R10); an alert recorded within 15 minutes of reaching
 the mailbox (SC-006).
 
 **Constraints**: Only the AWS services and naming rules of `docs/aws-environment.md`; no Docker;
@@ -55,7 +55,7 @@ amounts, merchants, account numbers, or email bodies; upload size 1 byte to 1 Mi
 
 **Scale/Scope**: A handful of users (the team and test accounts); per user a few accounts,
 hundreds of transactions a month. 9 user stories, 8 pages (sign-up, confirm, sign-in,
-transactions, review, accounts, import, connections), 16 API routes plus 3 ingest routes.
+transactions, review, accounts, import, connections), 17 API routes plus 3 ingest routes.
 
 ## Constitution Check
 
@@ -63,15 +63,15 @@ transactions, review, accounts, import, connections), 16 API routes plus 3 inges
 
 | Principle | Pre-research | Post-design |
 |---|---|---|
-| I. Every requirement traces to a 1-pager story | Pass. All 9 stories carry their IDs; changes are in `requirements-changes.md` | Pass, with one follow-up: R14 shows FR-042 (TLS 1.3) cannot be met, so the spec and `requirements-changes.md` state HTTPS only, and the minimum version is measured on the first deployment |
+| I. Every requirement traces to a 1-pager story | Pass. All 9 stories carry their IDs; changes are in `requirements-changes.md` | Pass, with one follow-up: R14 shows FR-042 (TLS 1.3) cannot be met, so the spec and `requirements-changes.md` state HTTPS only. The minimum versions were measured on the deployed app on 2026-12-02 (T143): CloudFront accepts TLS 1.0 and up, API Gateway TLS 1.2 and up, and both negotiate TLS 1.3 (`requirements-changes.md`, Transport) |
 | II. Behavior in the spec, structure in the plan | Pass. Tables, services, and AWS resources appear only in plan artifacts | Pass |
 | III. The stack and the diagrams are fixed | Pass. Next.js, API Gateway, Lambda, DynamoDB, S3, Cognito, CloudFront, CDK | Pass, provided the diagram updates listed below land in this pull request. Pages are server components; client components are only the shell's menu and quick-add dialog, dialogs and their forms, the import wizard, copy fields, and toasts. Every create and delete goes through a Server Action; the only direct browser write is the presigned statement upload. Sign-up, confirm, and sign-in Server Actions call Cognito directly: there is no user token yet and they touch no user data, so the rule about calling the API with the user's token does not apply to them (R11) |
 | IV. Test-first; each story phase leaves the app working | Pass by plan: each story phase starts with failing tests; golden tests on all four samples; DKIM DNS and AWS SDK mocked | Pass |
-| V. Nothing built ahead of need | Pass. No rollups, categories, budgets, FX, or the two unused tables (R2) | Pass. Foundational holds sign-in, the shell, `Reference`, and the stacks the first story (01-S02a) needs; `Transactions` arrives with 01-S03, `Ingestion` and the bucket with 01-S02, the ingest routes with 01-S08 |
+| V. Nothing built ahead of need | Pass. No rollups, categories, budgets, FX, or the two unused tables (R2) | Pass. Foundational holds sign-in, the shell, `Reference`, and the stacks the first story (01-S02a) needs; `Transactions` arrives with 01-S03, `Ingestion` and the bucket with 01-S02, the ingest routes with 01-S08. The sparse `review` index is created with the `Transactions` table (T050) and first used by 01-S04: an index is part of its table, so it is not added on its own later |
 | VI. Money is described honestly | Pass. No conversion; per-currency totals; integer minor units; transfers excluded; usable with one account and no linked bank | Pass |
 | VII. Secrets and user data stay protected | Pass. No secret is needed in 001; ingest keys stored as hashes; every key `USER#<sub>`; logging rule | Pass |
 
-No violations, so Complexity Tracking is empty.
+No violations. The one exception to a rule's wording, sign-in calling Cognito directly, is recorded in Complexity Tracking.
 
 ## Diagram updates required in this pull request
 
@@ -113,13 +113,14 @@ proxy.ts                 # Next.js 16 proxy: redirect to /sign-in without a sess
 app/
 ├── globals.css          # Theme tokens (@theme), light only
 ├── (auth)/sign-in/  (auth)/sign-up/  (auth)/sign-up/confirm/
-├── page.tsx             # redirects to /transactions (the dashboard arrives with feature 04)
+├── (app)/page.tsx       # `/` inside the shell: a signed-in landing in Foundational, then a redirect
+│                        # to /accounts (US1) and to /transactions (US2; the dashboard arrives with feature 04)
 ├── (app)/layout.tsx     # AppShell: nav of the pages built in 001 (R2), Add transaction, stale banner
-├── (app)/transactions/  # page, loading, error, TransactionTable, TransactionDetailDialog
-├── (app)/review/        # page, loading, error, ReviewInbox
-├── (app)/accounts/      # page, loading, error, AccountDialog
-├── (app)/import/        # page, loading, error, ImportWizard
-├── (app)/connections/   # page, loading, error, ConnectionCard, GmailSetupPanel
+├── (app)/transactions/  # page, loading, error, TransactionTable, TransactionRow, TransactionDetailDialog
+├── (app)/review/        # page, loading, error, ReviewInbox, ReviewRow, DuplicatePairs, PairActions
+├── (app)/accounts/      # page, loading, error, AccountButton, AccountDialog
+├── (app)/import/        # page, loading, error, ImportWizard, ResultView
+├── (app)/connections/   # page, loading, error, GmailActions
 ├── actions/             # Server Actions: auth, accounts, transactions, imports, review, connections
 ├── lib/                 # session.ts, api-client.ts
 └── ui/                  # UI kit of class diagram 2b (only the components 001 uses)
@@ -139,7 +140,8 @@ api/
 │   │                    # TemplateRegistry, DkimVerifier, DuplicateMatcher, templates/
 │   ├── repositories/    # DynamoStore, keys.ts, Transaction/Reference/Ingestion repos, RawObjectStore
 │   ├── config.ts  factory.ts  errors.ts  clock.ts
-│   └── gmail-script/Code.gs   # template served by createGmail with the API URL filled in
+│   └── gmail-script/code.ts   # the Apps Script source (pasted as Code.gs) as a string, served
+│                              # by createGmail with the API URL filled in
 ├── scripts/             # generate-statement.ts: a 5,000-row BAC file for the SC-004 check
 └── test/
     ├── unit/            # services, parsers, matcher, routers (SDK mocked)
@@ -159,11 +161,13 @@ the API through a TypeScript path alias, and bundled into each.
 ## Phase 0 and Phase 1 outputs
 
 - [research.md](research.md): R1–R16, every unknown resolved. Open risk: `cdk-nextjs` with
-  Next.js 16.4 (R15), verified in Setup. Follow-up: measure the deployed endpoints' minimum TLS version (R14).
+  Next.js 16.4 (R15), verified in Setup. The deployed endpoints' minimum TLS versions were measured in T143 (R14).
 - [data-model.md](data-model.md): entities, keys, validation, state transitions.
 - [contracts/api.md](contracts/api.md), [contracts/gmail-ingest.md](contracts/gmail-ingest.md).
 - [quickstart.md](quickstart.md): tests, deploy, and the story scenarios on the deployed app.
 
 ## Complexity Tracking
 
-No constitution violations to justify.
+| Exception | Why it is needed | Simpler alternative rejected because |
+|---|---|---|
+| Sign-up, confirm, and sign-in Server Actions call Cognito directly, not the API with the user's token (III) | There is no user token before sign-in, and these actions read or write no user data (R11) | An unauthenticated API route that only forwards to Cognito would add a public endpoint and a hop with no check of its own |

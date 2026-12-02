@@ -12,7 +12,7 @@ listed at the end and form part of the product backlog.
   method, and the DynamoDB items it reads or writes, so a code generator has an
   unambiguous order of operations instead of a sentence of intent.
 - **They show where the hard rules live.** Idempotency checks, optimistic-lock
-  conditions, the single `TransactWriteItems` that keeps rollups and budgets consistent,
+  conditions, the single `TransactWriteItems` that keeps rollups and spending slices consistent,
   and the places a failure must stop instead of guessing are all drawn explicitly.
 - **They define the class diagram.** Every service, repository, and helper that appears
   as a participant must exist as a class, and every message must exist as a method.
@@ -26,7 +26,7 @@ listed at the end and form part of the product backlog.
 
 | Participant | What it is |
 |---|---|
-| `Browser` | The Next.js UI running in the user's browser. The component names in its messages (`BarList`, `BudgetCard`, `Dialog`, ...) are classes of [class diagram section 2](../class-diagram.md#2-nextjs-layer) |
+| `Browser` | The Next.js UI running in the user's browser. The component names in its messages (`BarList`, `BudgetCard`, `Dialog`, ...) are classes of [class diagram section 2](../class-diagram.md#2-nextjs-layer). Pages and their lists are rendered on the server; the browser runs only the client components (dialogs and their forms, the buttons that open them or send a row's decision, the import wizard) |
 | `Next.js server` | The Next.js server Lambda behind CloudFront (Server Actions and Route Handlers) |
 | `ApiFn router` | API Gateway (HTTP API) plus the Powertools router inside `ApiFn` |
 | `...Service`, `...Pipeline`, `...Calculator` | Classes inside `ApiFn` or `ImportWorkerFn` (same code bundle) |
@@ -43,16 +43,23 @@ Rules that apply to every diagram, so they are not repeated in each one:
    routes, which use the hashed ingest token (see 01-S08).
 2. **Partitioning.** Every item a user owns has `PK = USER#<userId>`. `userId` is the
    Cognito `sub` claim, never a value sent by the browser.
-3. **The save path.** "`TransactionService.save`" always means: convert to USD, match
-   budgets, then one `TransactWriteItems` that writes the transaction and every rollup it
-   affects (day, month, category, tag, and budget period and day items). Edits and deletes
-   subtract the old values and add the new ones in the same call, with a `version`
-   condition. If the condition fails, the service re-reads and retries once, then returns
-   `409`. Transactions with `kind = transfer` or `kind = card_payment` are kept out of
-   spending rollups and budgets.
+3. **The save path.** "`TransactionService.save`" always means: check the account,
+   normalize the merchant and apply the user's rule (`Normalizer` → `Categorizer`), match
+   duplicates, then one `TransactWriteItems` that writes the transaction with its source
+   claims (`ROWFP#` for a statement row), adds to the account's `transactionCount`, adds the
+   category and tag rollup deltas, and sets or removes the **uncategorized** index keys.
+   Amounts are saved in the currency they happened in; nothing is converted when money is
+   received or spent, and rollups are kept **per currency** (one item per month, category
+   or tag, and currency). Every write that changes a transaction (save, update, merge,
+   delete, filing by a new rule) subtracts its old contribution and adds the new one, netted
+   per rollup item. Merges and deletes carry a `version` condition; if it fails the request
+   returns `409`. Transactions with `kind = transfer` or `kind = card_payment` are kept out
+   of spending, income, and the rollups. Feature 03 adds the spending slice (`SLICE#`) and
+   feature 04 the daily and monthly totals to the same write.
 4. **Errors.** Services throw typed errors, and one central handler maps them to
    `{code, message}` with an HTTP status. Diagrams show only the error branches that change
-   what the user sees.
+   what the user sees. A `503` on `/ingest/gmail` (the bank's DKIM key could not be looked up)
+   and any other `5xx` there leave the email for the script to send again.
 5. **Logging.** Nothing logs amounts, merchant names, account numbers, or email bodies.
 6. **What the user sees.** The last `Web-->>UI` or `UI-->>U` messages of a diagram name the
    page section and the component that shows the result. Text in quotes is an example of
@@ -69,11 +76,11 @@ Rules that apply to every diagram, so they are not repeated in each one:
 
 | Table | Items (SK unless noted) |
 |---|---|
-| `Transactions` | `TXN#<date>#<id>`. GSI **review** (`reviewPK`, sparse: set only while a transaction needs a decision) |
+| `Transactions` | `TXN#<date>#<id>` (with `sources`, `sourceRefs`, `possibleDuplicateOf`, `declinedDuplicateIds`, `categoryId`, `tagIds`, `categorizedBy`, `merchantKey`, `version`). GSI **review** (`reviewPK`, `reviewSK`; sparse: set only while a transaction is a possible duplicate, `reviewSK = DUPLICATE#<localDate>#<id>`). GSI **uncategorized** (`uncatPK = USER#<id>`, `uncatSK = <localDate>#<id>`; sparse: set only while a transaction has no category and its flow is not `excluded`) |
 | `InvestmentTx` | `INV#<date>#<id>`. GSI **ticker** (`USER#id#<ticker>`) |
-| `Aggregates` | `DAY#<date>#TOTAL`, `MONTH#<yyyy-mm>#TOTAL`, `#CAT#<id>`, `#TAG#<id>`, `#INV`, `BUDGET#<id>#P#<periodStart>`, `BUDGET#<id>#D#<date>`, `HOLDING#<broker>#<ticker>`, `CASH#<broker>`. Global: `PK = FX#USD-CRC#<date>`, `PK = PRICE#<ticker>` (`marketTime` is shown to the user; fresh for 15 min by `retrievedAt`; DynamoDB TTL 30 days so the last known price survives) |
-| `Reference` | `PROFILE` (time zone, week start), `ACCOUNT#` (bank, currency, `iban`, `cardLast4s`), `CAT#`, `TAG#`, `RULE#<merchantKey>` (category, tags, optional kind), `BUDGET#`, `BROKER#` (fee schedule). Global (`PK = GLOBAL`): `CAT#` (the sixteen categories seeded at deploy), `RULE#` |
-| `Ingestion` | `CONN#gmail#<id>`, `MSG#<Message-ID>` (status, reason, rawRef), `IMPORT#<id>`, `FILE#<sha256>` (latest importId and its status; reclaimable when `FAILED`), `ROWFP#<hash>` (written in the same transaction as the row's `TXN`). Lookup: `PK = TOKEN#<sha256>` |
+| `Aggregates` | `DAY#<date>#TOTAL`, `MONTH#<yyyy-mm>#TOTAL`, `MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `#TAG#<id>#<currency>` (the category and tag rollups, from feature 02), `#INV`, `SLICE#<localDate>#<currency>#<categoryId or ->#<tagsetKey>` (the spending slices, from feature 03: `spentMinor`, `count`, `categoryId`, `tagIds`), `HOLDING#<broker>#<ticker>`, `CASH#<broker>`. Global: `PK = FX#USD-CRC#<date>`, `PK = PRICE#<ticker>` (`marketTime` is shown to the user; fresh for 15 min by `retrievedAt`; DynamoDB TTL 30 days so the last known price survives) |
+| `Reference` | `PROFILE` (week start only), `ACCOUNT#` (bank, currency, `iban`, `cardLast4s`, `transactionCount`), `CAT#`, `TAG#`, `RULE#<merchantKey>` (the user's only: optional category, tags, optional kind), `BUDGET#<id>` (`currency`, `limitMinor`), `BROKER#` (fee schedule). Global (`PK = GLOBAL`): `CAT#` (the sixteen categories seeded at deploy); there are no global rules |
+| `Ingestion` | `CONN#gmail#<id>`, `MSG#<Message-ID>` (status, reason, rawRef, `receivedAt`, `claimedAt`, `transactionId`; no TTL, so a re-sent email is never recorded twice; a claim still `processing` after 1 minute is taken back, and one is deleted when processing throws, so the resend is processed), `UNPARSED#<receivedAt>#<Message-ID>` (an email not understood; DynamoDB TTL on `ttl`, 30 days), `IMPORT#<id>` (status and `updatedAt`, file name, counts, checksum), `FILE#<sha256>` (latest importId, its status and `updatedAt`; reclaimable when `FAILED` or stuck: `UPLOADING` over 5 minutes, `PROCESSING` over 2 minutes), `ROWFP#<hash>` (written in the same transaction as the row's `TXN`). Lookup: `PK = TOKEN#<sha256>` |
 
 ## Index (in scope)
 
@@ -86,6 +93,7 @@ Rules that apply to every diagram, so they are not repeated in each one:
 | 01-S05 | Record incoming money | [01](01-accounts-and-ingestion.md#01-s05--record-incoming-money) |
 | 01-S08 | Authorise a connection (Gmail) | [01](01-accounts-and-ingestion.md#01-s08a--connect-gmail) (3 diagrams, including retrying an email that was not understood) |
 | 01-S09 | Be told a connection stopped working | [01](01-accounts-and-ingestion.md#01-s09--detect-a-stale-connection) |
+| 01-S10 | Delete a transaction (backlog feature change on 01-S03) | [01](01-accounts-and-ingestion.md#01-s10--delete-a-transaction) |
 | 02-S02 | Category and tags on a transaction | [02](02-categorization-and-rules.md#02-s02--set-category-and-tags) |
 | 02-S02a | List and create categories and tags (supports 02-S02, 03-S02) | [02](02-categorization-and-rules.md#02-s02a--list-and-create-categories-and-tags) |
 | 02-S03 | Automatic categorization | [02](02-categorization-and-rules.md#02-s03--categorize-automatically) |
@@ -94,6 +102,7 @@ Rules that apply to every diagram, so they are not repeated in each one:
 | 03-S02 | A limit per category or tags | [03](03-budgets-and-limits.md#03-s02--create-a-budget-and-see-all-progress) |
 | 03-S10 | Week, month, or year budgets | [03](03-budgets-and-limits.md#03-s10--change-a-budgets-period) (2 diagrams, including the day the week starts) |
 | 03-S11 | Proportion used, including over 100% | [03](03-budgets-and-limits.md#03-s11--proportion-used) |
+| 03-S15 | Delete a budget | [03](03-budgets-and-limits.md#03-s15--delete-a-budget) |
 | 04-S01a | Open the dashboard (supports 04-S01, 04-S03, 04-S06, 03-S11) | [04](04-dashboard-and-insights.md#04-s01a--open-the-dashboard) |
 | 04-S01 | Where last month's money went | [04](04-dashboard-and-insights.md#04-s01--where-last-months-money-went) |
 | 04-S03 | Breakdown by tag and category | [04](04-dashboard-and-insights.md#04-s03--breakdown-by-tag-and-category) |
@@ -148,8 +157,13 @@ sequence diagram and are carried into the product backlog.
 
 - A transaction has **one category and any number of tags**. Where a one-pager says
   "spending group", read "tag". Budgets are set per category and/or tags.
-- Totals are kept in **USD**. CRC amounts are converted at the BCCR rate of the transaction
-  date. The original amount, currency, rate, and rate date stay on the transaction.
+- Every amount stays in **the currency it happened in**, and totals are kept per currency.
+  Totals and budgets are kept per currency, each in its own currency's minor units and never
+  converted. A budget has one currency and counts only spending in it.
+  A conversion is recorded only when money actually changes currency (an exchange, or a
+  transfer between accounts in different currencies), at the rate applied. A figure that
+  must combine currencies, such as net worth, is converted at the latest BCCR rate, labeled
+  as an estimate, and not stored.
 - A transaction that arrives from both Gmail and a CSV statement is **merged
   automatically**. Only near matches are flagged for the user to review.
 - Parsing uses **bank templates only**, for two banks: **BAC Credomatic and Banco Nacional**

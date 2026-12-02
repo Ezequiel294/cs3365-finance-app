@@ -38,9 +38,11 @@ category and tags.
 |---|---|---|---|
 | `POST /api/imports` | `NewImport {accountId, fileName, sha256, size}` (`size` 1 byte to 1 MiB) | `201 {importId, upload: {url, fields}}` (presigned POST, key `imports/<userId>/<importId>.csv`, 5 minutes) | `400`; `404` account; `409 {importId}` "This file was already imported." |
 | `GET /api/imports/{id}` | — | `200 ImportJob` (see data model) | `404` |
+| `POST /api/imports/{id}/upload-failed` **Δ** | — | `200 ImportJob` with `status: FAILED`, "The file could not be uploaded. Try again."; the file's claim is `FAILED`, so the same file can be chosen again at once | `404`; `409` "This import is no longer waiting for its file." when the job is not `UPLOADING` |
 
 The browser posts the file straight to the bucket with `upload.fields`; the bucket event
-starts `ImportWorkerFn`, which runs `IngestPipeline.processCsv`.
+starts `ImportWorkerFn`, which runs `IngestPipeline.processCsv`. When the browser's upload
+fails, the wizard reports it with `upload-failed` (FR-017, Edge Cases: interrupted import).
 
 ## Review inbox (01-S04, 01-S08c)
 
@@ -49,7 +51,7 @@ starts `ImportWorkerFn`, which runs `IngestPipeline.processCsv`.
 | `GET /api/review` | — | `200 {duplicates: DuplicatePair[], unparsed: UnparsedEmail[], count}` | |
 | `POST /api/review/duplicates/merge` | `{keepId, dropId, keepVersion, dropVersion}` | `200 Transaction` (the kept one) | `404`; `409` |
 | `POST /api/review/duplicates/dismiss` | `{id, version}` | `204` | `404`; `409` |
-| `POST /api/review/messages/{messageId}/retry` | — | `200 {status: "imported" \| "unparsed" \| "rejected" \| "duplicate", reason?}` | `404`; `409` "Nothing to retry."; `410` **Δ** "This email is no longer stored. Add the purchase by hand or import its statement." |
+| `POST /api/review/messages/{messageId}/retry` | — | `200 {status: "imported" \| "unparsed" \| "rejected" \| "duplicate", reason?}` | `404`; `409` "Nothing to retry."; `410` **Δ** "This email is no longer stored. Add the purchase by hand or import its statement."; **Δ** `503` or `500` when reprocessing fails (for example the bank's DKIM key could not be looked up): the email stays under "Emails not understood" with its reason and can be retried (T179) |
 
 `DuplicatePair = {a: Transaction, b: Transaction}`; `UnparsedEmail = {messageId, receivedAt,
 reason}`. In 001 the inbox has no "To categorize" list (feature 02).

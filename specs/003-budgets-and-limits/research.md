@@ -62,7 +62,9 @@ alternatives considered. Research numbers of earlier features are written `001-R
   groups the spending transactions into slices, and puts each slice with its computed totals
   (a put, not an `ADD`, so running it again gives the same items). It is run from the
   quickstart before anyone records transactions on the new deployment, because a
-  transaction written while it runs could be overwritten by its put.
+  transaction written while it runs could be overwritten by its put. With `--user <sub>` it
+  reads and writes one user's partition only (a query on `USER#<sub>` instead of the scan),
+  so a check on a deployment that already holds other people's data touches none of it.
 - **Write size**: one slice key per side. A single-transaction write is at most the `TXN#`
   item, its claims (2), two `CAT` items, 40 `TAG` items, and 2 slices: 47 items. A merge
   whose sides fall in different months (up to 3 days apart, 001 FR-028) is at most 2 `TXN#`,
@@ -206,7 +208,8 @@ alternatives considered. Research numbers of earlier features are written `001-R
     `markerMinor = expectedMinor`; the figures; the pace sentence; links "Details" and
     "Edit". `Meter`, `ChartFrame`, and `LineChart` are new in this feature (class diagram
     §2c), with amounts formatted by `shared/money.ts` in the budget's currency (the design's
-    whole-dollar labels become whole units of the currency).
+    whole-dollar labels become whole units of the currency, with the cents shown only when an
+    amount has them, so "$286.50 of $300" never rounds a figure the user can check).
   - `BudgetDialog` (client component): Name; Currency (`CRC`/`USD`, preselected when all the
     user's accounts share one, read-only when editing); Limit; Period (week, month, quarter,
     year, custom range with two dates); Categories and Tags (`ChipSelect`); and, when
@@ -222,6 +225,7 @@ alternatives considered. Research numbers of earlier features are written `001-R
   | Name taken (409) | "You already have a budget called {name}." |
   | Limit reached (409) | "You can have up to 20 budgets. Delete one you no longer keep to add another." |
   | Dates | "The end date must be on or after the start date." |
+  | Period, weekly | "Weekly · ends {day} · {n} days left" (FR-015: every budget states its days left) |
   | Period, custom | "Aug 1 – Dec 15 · {n} days left" · upcoming: "Starts {date}" · ended: "Ended {date} · final figures" |
   | Delete confirmation | Title "Delete {name}?" · "Its progress will be removed. Your transactions, categories, tags, and other budgets stay as they are." · buttons "Delete budget", "Cancel" |
   | Deleted | Toast "Budget deleted" |

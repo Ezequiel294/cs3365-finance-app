@@ -6,10 +6,11 @@ The editable draw.io version with AWS icons is [`architecture.drawio`](./archite
 ```mermaid
 flowchart LR
     %% External actors
-    browser["User browser<br/>server-rendered pages and SVG charts<br/>client components: nav menu, dialogs,<br/>forms, toasts"]
+    browser["User browser<br/>server-rendered pages, lists, and SVG charts<br/>client components: nav menu, dialogs, forms,<br/>their buttons, toasts, import wizard"]
     gmail["Gmail inbox + Apps Script<br/>(runs every 5 min)"]
     bccr["BCCR exchange-rate API<br/>(external)"]
     prices["Market price APIs (external)<br/>Yahoo Finance chart API, no key<br/>Twelve Data, optional fallback"]
+    dns["Public DNS (external)<br/>the banks' DKIM keys"]
 
     subgraph aws["AWS Cloud"]
         subgraph global["Global edge"]
@@ -18,31 +19,32 @@ flowchart LR
         end
 
         subgraph region["Region us-east-2"]
-            subgraph web["FinanceAppWeb stack (cdk-nextjs)"]
+            subgraph web["FinanceAppP3Web stack (cdk-nextjs)"]
                 nx["Lambda (Function URL)<br/>Next.js server (front end)<br/>pages (RSC) · Server Actions<br/>app shell + UI kit (Tailwind CSS v4)<br/>SVG chart components"]
                 s3static[("S3<br/>static assets")]
                 s3cache[("S3<br/>Next.js cache")]
                 ddbcache[("DynamoDB<br/>cache tags")]
+                cors["Custom resource<br/>sets the raw-ingest CORS rule<br/>(CloudFront origin, localhost:3000)"]
             end
 
-            subgraph api["FinanceAppApi stack"]
+            subgraph api["FinanceAppP3Api stack"]
                 apigw["API Gateway (HTTP API)<br/>Cognito JWT authorizer<br/>/api/* · /ingest/gmail"]
                 apifn["Lambda: ApiFn<br/>router → services → repositories<br/>+ IngestPipeline (email)"]
-                s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, lifecycle expiry<br/>CORS: POST from app origin")]
-                worker["Lambda: ImportWorkerFn<br/>CSV statements<br/>(same code bundle)"]
+                s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, expire after 30 days<br/>CORS: POST from app origin")]
+                worker["Lambda: ImportWorkerFn<br/>CSV statements, 3,008 MB, 60 s<br/>(same code bundle)"]
                 ssm["SSM Parameter Store<br/>BCCR token, optional<br/>Twelve Data key (SecureString)"]
+                cognito["Cognito<br/>user pool + app client"]
             end
 
-            subgraph data["FinanceAppData stack (DynamoDB on-demand, PITR, RETAIN)"]
+            subgraph data["FinanceAppP3Data stack (DynamoDB on-demand, PITR, RETAIN)"]
                 tTx[("Transactions")]
                 tInv[("InvestmentTransactions")]
                 tAgg[("Aggregates<br/>rollups · holdings · budgets · FX")]
                 tRef[("Reference<br/>categories · tags · budgets<br/>accounts · rules · brokers")]
-                tIng[("Ingestion<br/>connections · tokens<br/>messages · imports")]
+                tIng[("Ingestion<br/>connections · tokens<br/>messages · imports<br/>TTL on unparsed entries")]
                 seed["Deploy-time seed<br/>(custom resource)<br/>GlobalCatalogSeed"]
             end
 
-            cognito["Cognito<br/>user pool"]
             cw["CloudWatch<br/>logs · metrics"]
         end
     end
@@ -61,6 +63,7 @@ flowchart LR
     gmail -->|"POST /ingest/gmail<br/>(ingest token, raw MIME)"| apigw
     browser -.->|"CSV statement upload<br/>(presigned POST, max 1 MiB)"| s3raw
     s3raw -->|"S3 event<br/>imports/*.csv"| worker
+    cors -.->|"PutBucketCors<br/>(on deploy)"| s3raw
 
     %% API internals
     apigw --> apifn
@@ -70,17 +73,20 @@ flowchart LR
     seed -.->|"global categories<br/>(on deploy)"| tRef
     worker -->|"write imported<br/>transactions"| data
     apifn -.->|reads token| ssm
-    worker -.->|reads token| ssm
-    apifn -->|"CRC → USD rates<br/>(FxService, cached)"| bccr
+    apifn -->|"CRC/USD reference rates<br/>(FxService, cached, feature 05)"| bccr
     apifn -->|"quotes + FX pairs<br/>(PriceClient, cached 15 min)"| prices
-    worker -->|"CRC → USD rates"| bccr
+    apifn -->|"DKIM key lookup<br/>(a failed lookup is a 503,<br/>the script resends)"| dns
     apifn -.-> cw
     worker -.-> cw
     nx -.-> cw
 ```
 
 **Legend:** solid arrow = request or data flow; dashed arrow = auth check, direct upload, config read, logging, or a deploy-time write.
-All stack, table, function, and role names start with `FinanceApp`.
+All stack, table, function, and role names start with `FinanceApp`; Part 3 uses the
+prefix `FinanceAppP3`. Feature 001 deploys the `Transactions`, `Reference`, and `Ingestion`
+tables. Feature 002 adds `Aggregates`, which from then on holds the category and tag
+rollups (per month and currency); its holdings, budget, and FX items, and the
+`InvestmentTransactions` table, arrive with the features that use them.
 
 ## Layers
 
@@ -99,7 +105,7 @@ All stack, table, function, and role names start with `FinanceApp`.
 | Server Actions | Next.js server | The UI controllers: every create, edit, and delete goes through one, which calls `/api/*` with the user's token |
 | App shell and UI kit | Next.js server, with a few client components | The navigation and about twenty shared components (`PageHeader`, `StatTile`, `DataTable`, `Dialog`, `EmptyState`, ...), styled with Tailwind CSS v4 from one set of design tokens. No component library |
 | Chart components | Next.js server | Hand-written SVG and HTML (`BarList`, `SegmentedBar`, `ColumnChart`, `LineChart`, `Meter`). No chart library and no client JavaScript |
-| Client components | Browser | Only what needs the browser: the nav menu, dialogs and their forms, chip pickers, copy buttons, toasts, the import wizard |
+| Client components | Browser | Only what needs the browser: the nav menu, dialogs and their forms, chip pickers, copy buttons, toasts, the import wizard, and the small components that open a dialog or send one decision from a server-rendered list (for example `TransactionRow`, `PairActions`, `AccountButton`) |
 | Loading and error states | Next.js server and browser | A `loading.tsx` skeleton and an `error.tsx` per route |
 
 Charts are rendered on the server so that a page's answer is in the first HTML the phone
@@ -117,15 +123,31 @@ components from the same specification instead of each choosing its own.
 - **Statement uploads.** The presigned POST limits the object key to
   `imports/<userId>/<importId>.csv` and the size to 1 byte to 1 MiB, and expires after 5
   minutes. The `raw-ingest` bucket has a CORS rule that allows `POST` from the CloudFront
-  domain and from `http://localhost:3000`, and an event notification for `ObjectCreated` with
+  domain and from `http://localhost:3000`. The Api stack creates the bucket without a CORS
+  configuration, and a custom resource in the Web stack, which knows the CloudFront domain,
+  sets the rule with `PutBucketCors` once the distribution exists, so the two stacks do not
+  depend on each other. The bucket has an event notification for `ObjectCreated` with
   prefix `imports/` and suffix `.csv` that invokes `ImportWorkerFn`. Raw emails are stored
-  under `raw/` and never start the worker.
+  under `raw/` and never start the worker. Objects under `raw/` and `imports/` expire after
+  30 days. `ImportWorkerFn` reads no exchange rate: statement amounts keep their currency. It
+  runs with 3,008 MB and a 60 s timeout; a 5,000-row file takes about 10 s, spent waiting on
+  its conditional writes (research R10 of feature 001). When the browser's upload fails, the
+  wizard reports it (`POST /api/imports/{id}/upload-failed`) and the file's claim is freed. A
+  claim left `UPLOADING` after the upload link expired (5 minutes) or `PROCESSING` past the
+  worker's limit (2 minutes) is taken back, so the file can be imported again.
+- **Bank alert emails.** `ApiFn` checks each alert's DKIM signature against the bank's key in
+  public DNS. When the key cannot be looked up (a DNS failure or a DKIM `temperror`), it
+  answers `503` and releases the email's claim, so the Gmail script sends it again on its next
+  run instead of the alert being rejected. The `Ingestion` table has DynamoDB TTL on `ttl`,
+  which removes "Emails not understood" entries after 30 days.
 - **Supported banks.** The ingestion paths read BAC Credomatic and Banco Nacional statements
   and alert emails only; their formats are in [Bank Formats](bank-formats.md).
 - **Global catalog seed.** The Data stack contains a CloudFormation custom resource
   (`AwsCustomResource` calling DynamoDB `BatchWriteItem`) that writes the sixteen global
-  categories to `Reference` as `PK = GLOBAL`, `SK = CAT#<id>` on every deployment. The
-  writes are plain puts of fixed items, so repeating them changes nothing. The list is in
+  categories to `Reference` as `PK = GLOBAL`, `SK = CAT#<id>` when the stack is created and
+  whenever the list of items changes, not on every deployment: the items are the call's
+  parameters, so CloudFormation runs it again only when they change. The writes are plain
+  puts of fixed items, so repeating them changes nothing. The list is in
   [class diagram section 6](class-diagram.md#catalog-and-settings).
 - **Front end.** The Next.js Lambda gains no new AWS resource in this iteration; the UI kit
   and the charts are code inside the same bundle.

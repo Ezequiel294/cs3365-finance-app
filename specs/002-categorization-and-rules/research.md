@@ -194,10 +194,34 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
   `TransactionService` retries it up to 5 times with jittered backoff of 25 to 400 ms; this
   is separate from the version retry of R5. 001's import concurrency of 16 (001-R10) stays,
   and SC-004 of 001 is re-measured with a generated statement whose rows are covered by rules.
+- **Revision (T093)**: The re-measurement failed outright, not on time. A 5,000-row file
+  with three quarters of its rows filed by three rules sharing one tag ended `FAILED` after
+  1.5 s ("The import stopped before it finished"): 16 row writes in flight all updated the
+  same few rollup items, so DynamoDB cancelled them with `TransactionConflict` until a row ran
+  out of its 5 retries. Any statement with two rule-filed rows of one category and month
+  written at the same moment can fail this way. So `processCsv` now writes as follows:
+  - New rows (no exact match) that add to a rollup are grouped by the rollup items they
+    touch (month, currency, category, and tags), and each group is written several rows per
+    `TransactWriteItems`: every row's `TXN#` item and row claim, plus the group's netted
+    rollup items once, at most 100 items in all.
+  - The import never runs two writes that touch the same rollup item at once: a write
+    (a group's batch, or a single row or merge) waits until no write in flight shares a
+    rollup item with it. Rows with no rollup item (waiting rows, transfers) still go 16 at a
+    time.
+  - A batch cancelled by a row claim (some of its rows were imported before) is written
+    again row by row, so those rows are counted as already imported.
+  - The `TransactionConflict` retry stays for writes made outside the import at the same
+    time, such as the user filing a transaction during it.
 - **Rationale**: DynamoDB transaction limits; 001-R10 relied on no two row writes touching
   the same item, which rollups break for rows of one category and month.
 - **Alternatives considered**: Lanes of rows grouped by rollup key (rejected: tags cross
-  lanes, so conflicts remain possible and the retry is needed anyway). Unlimited tags
+  lanes, so conflicts remain possible and the retry is needed anyway). For the revision:
+  more retries or a longer backoff (rejected: 16 writers on one item mostly lose, so the
+  import gets slower and can still fail); writing every rule-filed row one at a time
+  (rejected: about 3,750 writes in a row would not fit the worker's 60 s); adding the rollup
+  deltas once at the end of the import (rejected: a row and its totals would no longer be
+  written together, so a stopped import would leave totals that a re-import never fixes,
+  because its rows are skipped). Unlimited tags
   (rejected: a write over 100 items fails). The cap is a practical bound on the spec's "any
   number"; FR-006 and `requirements-changes.md` now state it.
 

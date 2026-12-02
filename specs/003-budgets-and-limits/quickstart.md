@@ -36,7 +36,8 @@ Expected:
 
 Run it once, before recording any transaction on the new deployment: it writes the spending
 slices of the transactions recorded by 001 and 002 (research R3). Running it again gives the
-same items.
+same items. Add `--user <sub>` to backfill one user only (for example a test user on a
+deployment where other people's data must not be read).
 
 ## 3. Load data for the timing checks
 

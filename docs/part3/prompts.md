@@ -93,6 +93,30 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution
 
+#### implement — 2026-12-01 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement every phase of specs/001-accounts-and-transaction-ingestion/tasks.md in order, tests first, committing each phase as speckit(implement) and each artifact fix as revise(implement), and deploying with the FinanceAppP3 prefix as the tasks require
+
+**Context**
+
+- `specs/001-accounts-and-transaction-ingestion/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit, test-first, and Definition of Done rules
+- `docs/aws-environment.md` — the AWS account's limits and the cdk-nextjs workaround
+- `docs/diagrams/`, `docs/samples/` — the design the code follows, and the bank samples for the golden tests
+- Run by an autonomous sub-agent after `speckit.analyze` reported no CRITICAL findings
+
+#### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution
+
 ### 002-categorization-and-rules
 
 #### specify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
@@ -148,6 +172,30 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution
 
+#### implement — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement phase 1 (setup, T001-T007) of specs/002-categorization-and-rules/tasks.md, and stop before phase 2 while feature 001's convergence fixes are still in progress
+
+**Context**
+
+- `specs/002-categorization-and-rules/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `specs/001-accounts-and-transaction-ingestion/plan.md` — the diagram updates feature 001 already made, which 002's updates build on
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit and Definition of Done rules
+- `docs/diagrams/` — the design the updates change
+- Run by an autonomous sub-agent in a separate worktree, while another sub-agent fixed feature 001
+
+#### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution
+
 ### 003-budgets-and-limits
 
 #### specify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
@@ -195,6 +243,31 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution
+
+#### implement — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement every phase of specs/003-budgets-and-limits/tasks.md in order, tests first, committing each phase as speckit(implement) and each artifact fix as revise(implement), and deploying with the FinanceAppP3 prefix as the tasks require; then run speckit.converge and implement its CRITICAL, HIGH, and MEDIUM tasks
+
+**Context**
+
+- `specs/003-budgets-and-limits/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `specs/001-accounts-and-transaction-ingestion/`, `specs/002-categorization-and-rules/` — the features 003 builds on
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit, test-first, and Definition of Done rules
+- `docs/aws-environment.md` — the AWS account's limits and the cdk-nextjs workaround
+- `docs/diagrams/` — the design the code follows
+- Run by an autonomous sub-agent in a separate worktree, with 001 and 002 merged in
+
+#### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution
 
 ### 004-dashboard-and-insights
 

@@ -95,16 +95,21 @@ classDiagram
         BAC
         BN
     }
-    class TransactionStatus {
+    class Direction {
         <<enumeration>>
-        confirmed
-        pending_review
+        out
+        in
     }
     class TransactionSource {
         <<enumeration>>
         manual
         gmail
         csv
+    }
+    class CategorizedBy {
+        <<enumeration>>
+        user
+        rule
     }
     class BudgetPeriod {
         <<enumeration>>
@@ -114,28 +119,44 @@ classDiagram
         YEARLY
         CUSTOM
     }
+    class BudgetState {
+        <<enumeration>>
+        running
+        upcoming
+        ended
+    }
+    class Pace {
+        <<enumeration>>
+        on
+        ahead
+        under
+    }
     class Transaction {
         +string id
         +string userId
         +string accountId
         +string localDate
         +string occurredAt
+        +Direction direction
         +TransactionKind kind
-        +TransactionStatus status
         +Currency currency
         +number amountMinor
-        +number amountUsdCents
-        +number fxRate
-        +string fxDate
         +string categoryId
         +string[] tagIds
-        +string categorizedBy
+        +CategorizedBy categorizedBy
         +string merchantRaw
         +string merchantKey
         +TransactionSource[] sources
+        +SourceRefs sourceRefs
         +string statementRef
         +string possibleDuplicateOf
-        +string reviewReason
+        +string reviewPK
+        +string reviewSK
+        +string uncatPK
+        +string uncatSK
+        +string[] declinedDuplicateIds
+        +string[] userSetFields
+        +string createdAt
         +number version
         +flow() Flow
         +countsAsSpending() boolean
@@ -148,62 +169,64 @@ classDiagram
         +Currency currency
         +string iban
         +string[] cardLast4s
+        +number transactionCount
         +number version
+    }
+    class SourceRefs {
+        +string csv
+        +string gmail
     }
     class UserSettings {
         +string userId
-        +string timeZone
         +string weekStart
-        +Currency baseCurrency
     }
     class Category {
         +string id
         +string name
         +string scope
-        +boolean archived
     }
     class Tag {
         +string id
         +string name
         +string scope
-        +boolean archived
     }
     class Rule {
         +string merchantKey
         +string categoryId
         +string[] tagIds
         +TransactionKind kind
-        +string scope
+        +string updatedAt
     }
     class Budget {
         +string id
         +string name
+        +string nameKey
+        +Currency currency
         +string[] categoryIds
         +string[] tagIds
         +BudgetPeriod period
-        +number limitCents
+        +number limitMinor
         +string startDate
         +string endDate
+        +string createdAt
         +number version
     }
-    class BudgetPeriodTotal {
-        +string budgetId
-        +string periodStart
-        +number spentCents
+    class SpendingSlice {
+        +string localDate
+        +Currency currency
+        +string categoryId
+        +string[] tagIds
+        +string tagsetKey
+        +number spentMinor
         +number count
-        +number limitCents
-    }
-    class BudgetDayTotal {
-        +string budgetId
-        +string date
-        +number spentCents
     }
     class SpendingRollup {
         +string bucket
         +string dimension
         +string dimensionId
-        +number expenseCents
-        +number incomeCents
+        +Currency currency
+        +number expenseMinor
+        +number incomeMinor
         +number count
     }
     class FxRate {
@@ -212,25 +235,20 @@ classDiagram
         +string rateDate
         +string source
     }
-    class UsdConversion {
-        +number amountUsdCents
-        +number fxRate
-        +string fxDate
-    }
     Transaction "*" --> "1" Account : on
     Transaction "*" --> "0..1" Category : filed as
     Transaction "*" --> "*" Tag : tagged
     Transaction ..> TransactionKind
     TransactionKind ..> Flow : decides
-    Transaction ..> UsdConversion : stores
-    UsdConversion ..> FxRate : from
+    Transaction *-- SourceRefs
     Account ..> Bank
-    Rule "*" --> "1" Category : sets
+    Rule "*" --> "0..1" Category : sets
     Rule "*" --> "*" Tag : sets
     Budget "*" --> "*" Category : targets
     Budget "*" --> "*" Tag : targets any of
-    Budget "1" *-- "*" BudgetPeriodTotal : per period
-    Budget "1" *-- "*" BudgetDayTotal : per day
+    Budget ..> BudgetPeriod
+    Budget ..> SpendingSlice : sums matching
+    SpendingSlice ..> Transaction : sums spending
     SpendingRollup ..> Transaction : sums
 ```
 
@@ -239,20 +257,57 @@ from the kind through `Transaction.flow()`:
 
 | Kind | Meaning | Flow | Effect on rollups and budgets |
 |---|---|---|---|
-| `purchase` | Card purchase, bill, or any other spending | `expense` | Adds to `expenseCents` and matching budgets |
+| `purchase` | Card purchase, bill, or any other spending | `expense` | Adds to `expenseMinor` and to the transaction's spending slice |
 | `sinpe_sent` | SINPE Móvil payment to someone else | `expense` | Same as `purchase` |
 | `payment_sent` | Bank transfer (TEF) to someone else's account | `expense` | Same as `purchase` |
-| `refund` | Money back from a merchant | `refund` | Subtracts from `expenseCents` and matching budgets |
-| `income` | Salary, interest, a client's payment | `income` | Adds to `incomeCents`; budgets untouched |
+| `refund` | Money back from a merchant | `refund` | Subtracts from `expenseMinor` and from the transaction's spending slice |
+| `income` | Salary, interest, a client's payment | `income` | Adds to `incomeMinor`; no spending slice |
 | `sinpe_received` | SINPE from someone else | `income` | Same as `income` |
 | `transfer` | Between the user's own accounts, or to their broker | `excluded` | None |
 | `card_payment` | Paying the user's own credit card | `excluded` | None |
 
+`direction` (`out` or `in`) is stored with every transaction; for the kinds above it is
+implied by the kind, and it says which side a `transfer` was on. Amounts are never converted
+when money is received or spent: a transaction has no USD amount or rate of its own
+(feature 001, research R1), and totals are kept per currency. `sourceRefs` names the claims
+behind each source (`csv`: the row fingerprint, `gmail`: the Message-ID), so a merge and a
+delete know them. `reviewPK` and `reviewSK` (`DUPLICATE#<localDate>#<id>`) are set only while
+the transaction waits in the review inbox as a possible duplicate, which replaces the earlier
+`status` and `reviewReason` fields. `declinedDuplicateIds` lists the transactions the user
+said are different purchases (01-S04), and `userSetFields` the fields typed by hand, which a
+merge keeps and no automatic process changes; from feature 002 it also holds `categoryId`,
+`tagIds`, and `kind` when the user sets them. `Account.transactionCount` counts the
+account's transactions so its bank and currency are locked once it has any (section 5c).
+
+`categoryId` is a built-in or the user's own category; once set it can change but never
+becomes empty again. `tagIds` are the user's tags, at most 20. `categorizedBy` is `user` when
+the user chose the category, `rule` when the user's rule set it, and absent while there is
+no category. `merchantKey` is `Normalizer.normalize(merchantRaw)` (section 6). `uncatPK`
+(`USER#<id>`) and `uncatSK` (`<localDate>#<id>`) are the keys of the sparse
+**uncategorized** index: they are set exactly while the transaction has no category and its
+flow is not `excluded`, so it waits in the review inbox's "To categorize" list (02-S06).
+They are separate from `reviewPK`, because a transaction can be uncategorized and a
+possible duplicate at the same time. The design's `status` (`confirmed`, `pending_review`) is
+not stored: waiting is the presence of these keys.
+
 `countsAsSpending()` is true for the `expense` and `refund` flows. `SpendingRollup` covers the
-`DAY#`, `MONTH#`, `CAT#`, and `TAG#` items; `dimension` is `TOTAL`, `CAT`, or `TAG`.
-`UserSettings` is the `PROFILE` item in `Reference`; `baseCurrency` is always `USD` in this
-iteration, and `timeZone` (`America/Costa_Rica` by default) decides each transaction's
-`localDate`.
+`DAY#`, `MONTH#`, `CAT#`, and `TAG#` items; `dimension` is `TOTAL`, `CAT`, or `TAG`. Every
+rollup is kept in one currency: `expenseMinor` and `incomeMinor` are minor units of
+`currency`, never converted. Feature 002 writes only the `CAT` and `TAG` items,
+`MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `MONTH#<yyyy-mm>#TAG#<id>#<currency>`; the `TOTAL`
+items arrive with feature 04.
+`UserSettings` is the `PROFILE` item in `Reference` and holds only `weekStart` (default
+`MONDAY`). It has no `timeZone`: each transaction's `localDate` is its Costa Rica date
+(`America/Costa_Rica`), taken from the clock when the transaction is recorded, not from a
+setting. `baseCurrency` is not stored until feature 05.
+
+A `SpendingSlice` is the `Aggregates` item `SLICE#<localDate>#<currency>#<categoryId or
+->#<tagsetKey>` (feature 003, research R3). It sums the `expense` and `refund` transactions
+of one day, currency, category, and tag set (`spentMinor` is expenses minus refunds and may
+be below zero; `count` is the number of transactions). `tagsetKey` is a short hash of the
+sorted `tagIds`, or `-` when there are none. A slice depends on no budget, so creating,
+editing, or deleting a budget, or changing the week-start day, writes none; a budget's
+spending is the sum of its matching slices in its period, read when the page is shown.
 
 `Account.iban` is optional: the account's Costa Rican IBAN (`CR` followed by 20 digits). A
 Costa Rican IBAN contains the bank's local account number, so when a statement row names a
@@ -262,8 +317,11 @@ user registered. Nothing is specific to one user: a transfer to an account that 
 registered stays a payment (see
 [bank formats](bank-formats.md#4-transaction-kind-from-a-statement-row)).
 `Account.cardLast4s` lists the last four digits of every card linked to the account; card
-alert emails name a card, never an account, so they are routed by these digits. `Rule.kind` is
-optional; when set, it replaces the kind a template derived for that merchant (02-S05).
+alert emails name a card, never an account, so they are routed by these digits. A `Rule` is
+always the user's own (there are no global rules) and has at least one of `categoryId` and
+`kind`. `Rule.kind` is optional; when set, it replaces the kind a template derived for that
+merchant on statement rows and alerts, and never the type of a manual entry (02-S05).
+`Category` and `Tag` have no `archived` flag: archiving and renaming stay in the backlog.
 
 ### 1b. Ingestion and investments
 
@@ -384,22 +442,32 @@ classDiagram
         +string transactionId
         +string rawRef
         +string receivedAt
+        +string claimedAt
+    }
+    class UnparsedEntry {
+        +string messageId
+        +string reason
+        +string receivedAt
         +number ttl
     }
     class FileClaim {
         +string fileHash
         +string importId
         +string status
+        +string updatedAt
     }
     class ImportJob {
         +string id
         +string accountId
         +string fileHash
+        +string fileName
         +string status
+        +string updatedAt
         +string failureReason
         +string templateId
         +string statementIban
         +string statementDate
+        +string holderName
         +number imported
         +number merged
         +number skipped
@@ -412,6 +480,10 @@ classDiagram
         +number expectedInMinor
         +number actualOutMinor
         +number actualInMinor
+        +number expectedOutCount
+        +number expectedInCount
+        +number actualOutCount
+        +number actualInCount
         +boolean ok
     }
     class RowError {
@@ -447,14 +519,15 @@ classDiagram
     InvestmentMonthRollup ..> InvestmentTransaction : sums
     IngestToken "1" --> "1" Connection : authenticates
     IngestMessage ..> ParsedTransaction : parsed into
+    IngestMessage "1" --> "0..1" UnparsedEntry : listed while not understood
     FileClaim "1" --> "1" ImportJob : latest import
     ImportJob "1" *-- "*" RowError
     ImportJob "1" *-- "0..1" ChecksumResult
     ImportJob ..> ParsedTransaction : rows parsed into
 ```
 
-`ParsedTransaction` is what a template produces, before currency conversion, duplicate
-matching, and categorization turn it into a `Transaction`. A statement row carries the
+`ParsedTransaction` is what a template produces, before duplicate matching (and, from
+feature 02, categorization) turns it into a `Transaction`. A statement row carries the
 `accountId` chosen for the import and its `line` number; a card alert carries `cardLast4`
 instead, which is resolved to an account. `direction` is `out` or `in`.
 
@@ -478,11 +551,28 @@ shown as stale with its age. `lastError` is `NOT_FOUND`, `UNAVAILABLE`, or
 `UNSUPPORTED_CURRENCY` from the latest failed attempt, so the UI can say why a price is
 missing.
 
+**Email records.** `IngestMessage` is the `MSG#<Message-ID>` item. It has no TTL and holds
+no email content, so it stays as the permanent record that an email was processed and a
+re-sent email is never recorded twice, even after the raw email expired from S3 (30 days).
+A claim still `processing` whose `claimedAt` is more than a minute old belongs to a request
+that has ended (`ApiFn` stops at 15 s), so it can be claimed again, and when processing
+throws the claim is deleted before the `5xx`, so the script's resend is processed instead of
+being answered `duplicate`. `transactionId` is the transaction saved or merged into.
+`UnparsedEntry` is the `UNPARSED#<receivedAt>#<Message-ID>` item listed under "Emails not
+understood", with a DynamoDB TTL of `receivedAt` + 30 days; an entry older than 30 days is
+treated as gone even before the TTL removes it.
+
 **Import records.** `FileClaim` is the `FILE#<sha256>` item: it points at the latest import
-of that file and copies its status, so a file whose import `FAILED` can be uploaded again.
-`ImportJob` keeps the statement's IBAN and date when the file states them (BAC),
-the counts shown in the summary, and the result of comparing the imported totals with the
-totals the bank printed in the file.
+of that file and copies its status and `updatedAt`, so a file whose import `FAILED` can be
+uploaded again, and so can one whose claim is stuck: `UPLOADING` for more than 5 minutes
+(the upload link has expired), `PROCESSING` for more than 2 minutes (`ImportWorkerFn` stops
+at 60 s), or not `DONE` and without `updatedAt`. `ImportJob` keeps the uploaded file's name,
+the statement's IBAN, date, and holder name when the file states them (BAC), the counts shown
+in the summary, and the result of comparing the imported totals with the totals the bank
+printed in the file. Its `updatedAt` is set on every status change, and `getImport` reports
+a job stuck in `UPLOADING` or `PROCESSING` past those limits as `FAILED`. The four `...Count`
+fields of `ChecksumResult` are set only for BAC, whose `Total` line also prints the number of
+debits and credits; `ok` then needs the counts to match as well as the sums.
 
 ---
 ## 2. Next.js layer
@@ -533,11 +623,19 @@ classDiagram
         +put(path, body, token) Response
         +delete(path, token) Response
     }
+    class AuthActions {
+        <<Server Actions>>
+        +signUp(email, password) void
+        +confirmSignUp(email, code) void
+        +signIn(email, password) void
+        +signOut() void
+    }
     class TransactionActions {
         <<Server Actions>>
         +createTransaction(input) Transaction
-        +updateTransaction(id, changes) Transaction
-        +listTransactions(from, to) Transaction[]
+        +updateTransaction(id, changes) TransactionUpdate
+        +listTransactions(from, to) TransactionList
+        +deleteTransaction(id, version) void
     }
     class AccountActions {
         <<Server Actions>>
@@ -549,14 +647,15 @@ classDiagram
         <<Server Actions>>
         +startImport(accountId, fileName, sha256, size) ImportStart
         +getImport(id) ImportJob
+        +reportUploadFailed(id) void
     }
     class ReviewActions {
         <<Server Actions>>
         +listReview() ReviewList
-        +mergeDuplicate(keepId, dropId) void
-        +dismissDuplicate(id) void
+        +mergeDuplicate(keepId, dropId, keepVersion, dropVersion) void
+        +dismissDuplicate(id, version) void
         +retryMessage(messageId) IngestResult
-        +saveRule(merchantKey, categoryId, tagIds, kind) Rule
+        +saveRule(merchantKey, categoryId, tagIds, kind) RuleSaved
     }
     class ConnectionActions {
         <<Server Actions>>
@@ -569,6 +668,7 @@ classDiagram
         <<Server Actions>>
         +createBudget(input) Budget
         +updateBudget(id, changes) Budget
+        +deleteBudget(id, version) void
         +getProgress() BudgetProgress[]
         +getBurndown(id) BurndownSeries
     }
@@ -603,6 +703,7 @@ classDiagram
         +monthlyTotals(from, to) MonthTotal[]
     }
     SessionService --> Session
+    AuthActions --> SessionService
     TransactionActions --> SessionService
     TransactionActions --> ApiClient
     AccountActions --> ApiClient
@@ -623,10 +724,24 @@ edges is drawn to keep the diagram readable. `SessionService` keeps the Cognito 
 token, so browser JavaScript never sees it. The CSV upload itself goes from the browser
 straight to S3 using the presigned form returned by `startImport`.
 
+`AuthActions` are the only actions that do not call `ApiClient`: the sign-up, confirm, and
+sign-in pages (`/sign-up`, `/sign-up/confirm`, `/sign-in`) call Cognito directly
+(`SignUp`, `ConfirmSignUp`, `InitiateAuth` with `USER_PASSWORD_AUTH`), because there is no
+user token yet and they touch no user data. `signIn` hands the tokens to `SessionService`;
+`signOut` clears its cookies. `proxy.ts` sends a request without a session cookie to
+`/sign-in`. `deleteTransaction` (01-S10) sends the version the dialog was opened with.
+`updateTransaction` sends no version and returns `TransactionUpdate {transaction,
+offerRule}`; `offerRule` is `{merchantKey}` when the remember question should be asked, and
+`null` otherwise. `saveRule` returns `RuleSaved {rule, filed}`, where `filed` is the number of
+waiting transactions the new rule filed (02-S05).
+
 A Server Action never throws to the page. It returns `{ok: true, data}` or
 `{ok: false, code, message, fields}`, where `fields` maps a field name to its message for a
 `ValidationError`. The form shows `fields` under the matching `FormField` and anything else in
-a `Toast` (section 2b).
+a `Toast` (section 2b). The loaders of a page's list (`listTransactions`, `listReview`,
+`listConnections`) are the exception: a failed call throws, so the page's `error.tsx` renders
+instead of an empty list, and the shell's stale-connection check shows its own error line
+("The Gmail connection could not be checked. Reload the page to try again.").
 
 ### 2b. App shell and UI kit
 
@@ -954,9 +1069,10 @@ classDiagram
         +number valueCents
     }
     class Meter {
-        +number valueCents
-        +number limitCents
-        +number markerCents
+        +Currency currency
+        +number valueMinor
+        +number limitMinor
+        +number markerMinor
         +string markerLabel
     }
     class scale {
@@ -985,8 +1101,8 @@ classDiagram
 | Chart | Page | Question it answers | Story | Component | Data |
 |---|---|---|---|---|---|
 | Where the money went | Dashboard | Which categories (or tags) took the largest share of what I spent? | 04-S01, 04-S03 | `BarList` | `CategoryShare[]` or `TagTotal[]` |
-| Budgets | Dashboard, Budgets | How much of each budget have I used, and am I ahead of an even pace? | 03-S11 | `Meter` | `BudgetProgress` |
-| Burn-down | Budgets | When in the period did this budget's money go? | 03-S11 | `LineChart` | `BurndownSeries` |
+| Budgets | Dashboard, Budgets | How much of each budget have I used, and am I ahead of an even pace? | 03-S11 | `Meter` | `BudgetProgress` (amounts in the budget's currency) |
+| Burn-down | Budgets | When in the period did this budget's money go? | 03-S11 | `LineChart` | `BurndownSeries` (amounts in the budget's currency) |
 | Money in and out | Dashboard, Money in and out | When did money arrive, and how did spending track it? | 04-S06 | `ColumnChart` | `MonthTotal[]` |
 | What I hold | Portfolio | How is my money split across my holdings? | 07-S02 | `SegmentedBar` | `HoldingValue.marketValueCents`, `shareBps` |
 | Value against what I paid | Portfolio | Is each holding worth more or less than it cost me, fees included? | 07-S02, 07-S04 | `BarList` with marker | `HoldingValue` |
@@ -1078,6 +1194,15 @@ classDiagram
     class SettingsPage {
         <<page /settings>>
     }
+    class SignInPage {
+        <<page /sign-in>>
+    }
+    class SignUpPage {
+        <<page /sign-up>>
+    }
+    class ConfirmSignUpPage {
+        <<page /sign-up/confirm>>
+    }
     class SpendingBreakdown {
         +CategoryShare[] byCategory
         +TagTotal[] byTag
@@ -1089,19 +1214,41 @@ classDiagram
     class TransactionTable {
         +Transaction[] transactions
     }
+    class TransactionRow {
+        <<client component>>
+        +Transaction transaction
+        +open() void
+    }
     class TransactionDialog {
         <<client component>>
         +Transaction transaction
+        +Catalog catalog
         +submit() void
         +offerRule() void
+        +delete() void
     }
     class ReviewInbox {
-        <<client component>>
         +ReviewList list
-        +file(transactionId, categoryId) void
-        +merge(keepId, dropId) void
-        +keepBoth(id) void
-        +retry(messageId) void
+        +string tab
+    }
+    class UncategorizedRow {
+        <<client component>>
+        +string transactionId
+        +file(categoryId) void
+    }
+    class ReviewRow {
+        <<client component>>
+        +string messageId
+        +retry() void
+    }
+    class DuplicatePairs {
+        +DuplicatePair[] pairs
+    }
+    class PairActions {
+        <<client component>>
+        -string keep
+        +merge() void
+        +keepBoth() void
     }
     class BudgetCard {
         +BudgetProgress progress
@@ -1148,6 +1295,11 @@ classDiagram
     class FeeCalculator {
         <<shared pure functions>>
     }
+    class AccountButton {
+        <<client component>>
+        +Account account
+        +open() void
+    }
     class AccountDialog {
         <<client component>>
         +submit() void
@@ -1159,12 +1311,17 @@ classDiagram
         +upload() void
         +poll() void
     }
-    class ConnectionCard {
-        +ConnectionView view
+    class ResultView {
+        +ImportJob job
     }
-    class GmailSetupPanel {
+    class GmailActions {
         <<client component>>
+        +string activeId
+        +boolean reconnect
         +GmailSetup setup
+        +connect() void
+        +replaceKey() void
+        +disconnect() void
     }
     class PreferencesForm {
         <<client component>>
@@ -1182,16 +1339,28 @@ classDiagram
     DashboardPage *-- SpendingBreakdown
     DashboardPage *-- BudgetStrip
     CashflowPage --> AnalyticsLoader
-    TransactionsPage --> TransactionActions
+    TransactionsPage --> TransactionActions : list with latestMonthWithData
+    TransactionsPage --> AccountActions
     TransactionsPage --> CatalogActions
-    TransactionsPage --> AnalyticsLoader : months with data
     TransactionsPage *-- TransactionTable
-    TransactionsPage *-- TransactionDialog
+    TransactionTable *-- TransactionRow
+    TransactionRow *-- TransactionDialog
+    TransactionDialog --> TransactionActions : updateTransaction, deleteTransaction
     TransactionDialog --> ReviewActions : saveRule
+    SignInPage --> AuthActions
+    SignUpPage --> AuthActions
+    ConfirmSignUpPage --> AuthActions
     ReviewPage --> ReviewActions
     ReviewPage --> CatalogActions
     ReviewPage *-- ReviewInbox
-    ReviewInbox --> TransactionActions : updateTransaction
+    ReviewInbox *-- UncategorizedRow
+    UncategorizedRow --> TransactionActions : updateTransaction
+    UncategorizedRow --> ReviewActions : saveRule
+    ReviewInbox *-- ReviewRow
+    ReviewInbox *-- DuplicatePairs
+    DuplicatePairs *-- PairActions
+    ReviewRow --> ReviewActions : retryMessage
+    PairActions --> ReviewActions : mergeDuplicate, dismissDuplicate
     BudgetsPage --> BudgetActions
     BudgetsPage --> CatalogActions
     BudgetsPage *-- BudgetCard
@@ -1208,13 +1377,16 @@ classDiagram
     InvestmentForm --> InvestmentActions : quote, record
     BrokerFeesForm --> InvestmentActions : create, update broker
     AccountsPage --> AccountActions
-    AccountsPage *-- AccountDialog
+    AccountsPage *-- AccountButton
+    AccountButton *-- AccountDialog
     ImportPage --> AccountActions
     ImportPage --> ImportActions
     ImportPage *-- ImportWizard
+    ImportPage *-- ResultView : a past import by id
+    ImportWizard *-- AccountDialog : no account yet
     ConnectionsPage --> ConnectionActions
-    ConnectionsPage *-- ConnectionCard
-    ConnectionsPage *-- GmailSetupPanel
+    ConnectionsPage *-- GmailActions
+    GmailActions --> ConnectionActions : connectGmail, rotateGmail, revokeConnection
     SettingsPage --> SettingsActions
     SettingsPage --> CatalogActions
     SettingsPage *-- PreferencesForm
@@ -1222,7 +1394,15 @@ classDiagram
 ```
 
 The classes of sections 2a to 2c that appear here (`AnalyticsLoader`, the `...Actions`) are
-the same ones; they are not redrawn with their members. Each page below has the same four
+the same ones; they are not redrawn with their members. A class without a stereotype is a
+server component. A page renders its lists on the server and keeps only the part that needs
+the browser in a small client component (a row's own content is rendered on the server and
+passed in as its children):
+`TransactionRow` (opens the detail), `ReviewRow` ("Try again"), `PairActions` (the keep
+choice and the two decisions), `GmailActions` (Connect, Replace the key, Disconnect, their
+confirmations, and the one-time key), and `AccountButton` ("Add an account", "Edit")
+(constitution III; feature 001 T163, T178). Feature 02's "To categorize" rows follow the same
+pattern: `UncategorizedRow` holds the row's category select. Each page below has the same four
 parts: the question it answers, a wireframe (blocks are in reading order; a row of blocks
 is one row of the desktop grid and stacks top to bottom on a phone), a table of its
 sections, and a table of its wording. Text in the wording tables is used as written;
@@ -1294,24 +1474,24 @@ one with data to the current one, so months before the user had any data are not
 #### Transactions `/transactions`
 
 **Question:** what exactly did I spend and receive this month?
-**Data:** `listTransactions(from, to)` for the month, `listCatalog()`, `listAccounts()`, and
-`monthlyTotals` for the `MonthPicker` default.
+**Data:** `listTransactions(from, to)` for the month, which also returns
+`latestMonthWithData` for the `MonthPicker` default, `listAccounts()`, and `listCatalog()`.
 
 ```mermaid
 block-beta
     columns 4
     hdr["PageHeader: Transactions · MonthPicker · primary: Add transaction"]:4
-    sum["Summary line: 42 transactions · $3,314.91 spent · $2,018.67 in"]:4
-    tbl["Section: TransactionTable, grouped by day, newest first<br/>Merchant · Category and tags · Account · Amount<br/>a row opens TransactionDialog"]:4
+    sum["Summary line, per currency: 42 transactions · Spent ₡52,300 · $3,314.91 · In $2,018.67"]:4
+    tbl["Section: TransactionTable, grouped by day, newest first<br/>Merchant · Category and tags · Account · Type · Amount<br/>a row (TransactionRow) opens TransactionDialog"]:4
 ```
 
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader`, `MonthPicker` | Primary "Add transaction" opens the same `QuickAddTransaction` dialog as the shell's button. No form on the page |
-| 2 | Summary | One line of text | Count, spent, and money in for the month |
-| 3 | List | `TransactionTable` (`DataTable`) | Day sub-headers ("Wed, Oct 14"). Columns: merchant; category `Badge` and tag `Badge`s (an uncategorized row shows a warning-tone "Needs a category" badge); account; amount. A CRC amount shows "₡14,000" with "$27.40 at 510.95" under it (05-S01, 05-S02). Money in is `signed` with positive tone. Transfers and card payments are in secondary text with a "Not counted" badge |
-| 4 | Edit | `TransactionDialog` | Category (select), tags (`ChipSelect`), type. After a category or type change it asks whether to remember it (02-S05) |
-| 5 | Add | `QuickAddTransaction` (owned by the shell) | Money out / Money in, amount, currency (defaults to the account's), account, date (today), merchant or description, category ("Choose automatically" by default). Type sits under a `Disclosure` "More options" |
+| 2 | Summary | One line of text | Count, then spent and money in **per currency** for the month; currencies are never added together |
+| 3 | List | `TransactionTable`, rendered on the server, with one `TransactionRow` per transaction | Day sub-headers ("Wed, Oct 14"). Columns: merchant or description; account; type `Badge`; amount in its own currency ("₡14,000", "$27.40"), with no converted amount under it. Money in is `signed` with positive tone; a refund reduces spent. Transfers and card payments are in secondary text with a "Not counted" badge, and their amount is still signed by its direction (+ in, − out), so the row says whether money came in or went out (FR-040). The category `Badge` and every tag `Badge` follow the merchant (an uncategorized row shows a warning-tone "Needs a category" badge) |
+| 4 | Edit | `TransactionDialog`, opened by the row's `TransactionRow` | Read-only: date, account, amount, currency, merchant or description, money in or out, and sources (as in 001). Editable: category (select of the catalog, built-in then own, with no empty choice once a category is set), tags (`ChipSelect`, at most 20), and type (a select of the types of the transaction's direction only: money out offers purchase, SINPE sent, bank transfer sent, between my own accounts, credit card payment; money in offers income, SINPE received, refund, between my own accounts). A line says how it was filed. After a save whose response has `offerRule`, the dialog asks the remember question before it closes (02-S05). "Delete" (`destructive`) opens a `ConfirmDialog` naming the amount, the merchant or description, and the date (01-S10) |
+| 5 | Add | `QuickAddTransaction` (owned by the shell) | Money out / Money in, amount, currency (defaults to the account's), account, date (today), merchant or description, category ("Choose automatically" by default), and a `Disclosure` "More options" with tags (`ChipSelect`). The type is not in the form in feature 002: it is changed after saving, in `TransactionDialog` |
 
 | Where | Text |
 |---|---|
@@ -1319,11 +1499,25 @@ block-beta
 | Fields | "Amount", "Currency", "Account", "Date", "Merchant or description", "Category", "Tags", "Type" |
 | Type options | `purchase` "Purchase" · `sinpe_sent` "SINPE sent" · `payment_sent` "Bank transfer sent" · `refund` "Refund" · `income` "Income" · `sinpe_received` "SINPE received" · `transfer` "Between my own accounts" · `card_payment` "Credit card payment" |
 | Category default | "Choose automatically" |
-| Remember prompt | "Always file {merchant} as {category}?" · buttons "Always", "Only this one" |
+| Remember prompt, category changed | "Always file {merchant} as {category}?" · buttons "Always", "Only this one" |
+| Remember prompt, type changed | "Always record {merchant} as {type}?" · same buttons |
+| Remember prompt, both changed | "Always file {merchant} as {category}, recorded as {type}?" · same buttons |
+| Rule saved | Toast "Rule saved." or, when waiting transactions were filed, "Rule saved. Filed {n} more from {merchant}." A rule with only a type: "Rule saved. {n} more from {merchant} no longer need a category." |
+| Filed by | "Filed by you" · "Filed by your rule for {merchant}" · "Needs a category" |
+| Edit refused | "This transaction changed while you were saving. Reload and try again." · deleted: "This transaction no longer exists. Reload the page." |
+| Category removed | "A category can be changed but not removed." (shown only if the request is sent anyway) |
+| Too many tags | "A transaction can have up to 20 tags." |
 | Saved | Toast "Transaction saved" |
-| Rate unavailable (503) | "The exchange rate for {date} is not available yet. Nothing was saved. Try again in a moment." |
+| Save failed | "The transaction was not saved. Check your connection and try again." |
+| No account yet | "Add an account first" · "Every transaction belongs to an account." · button "Add an account" (opens `AccountDialog`; the entry continues with the new account) |
+| Delete confirm | Title "Delete this transaction?" · "{amount} · {merchant or description} · {date}. It is removed from every list and total." · button "Delete" |
+| Deleted | Toast "Transaction deleted" |
+| Changed since opened (409) | "This transaction changed since you opened it. Reload and try again." |
 | Empty month | "No transactions in {month}" · "Your latest transactions are in {latest month}." · button "Go to {latest month}" |
 | No transactions at all | Same `EmptyState` as the dashboard |
+
+`{merchant}` in the wording is the transaction's `merchantRaw` as stored, never the
+normalized `merchantKey`.
 
 #### Review `/review`
 
@@ -1333,17 +1527,22 @@ block-beta
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader`, `Tabs` | Tabs with counts: "To categorize ({n})", "Possible duplicates ({n})", "Emails not understood ({n})". Opens on the first tab that has items |
-| 2 | To categorize | `ReviewInbox` | One row per transaction: merchant, date, account, amount, and a category select. Choosing a category files the row at once (02-S06); the row leaves the list and a `Toast` offers the rule |
-| 3 | Possible duplicates | `ReviewInbox` | The two transactions side by side with their source, date, account, and amount (01-S04) |
-| 4 | Emails not understood | `ReviewInbox` | Date received, the reason in words, and what to do about it (01-S08c) |
+| 2 | To categorize | `ReviewInbox` | One row per transaction waiting for a category, newest first: merchant, date, account, amount, and a category select. Transfers and card payments are never listed. Choosing a category files the row at once (02-S06); the row leaves the list and a `Toast` offers the rule. After "Always", the list and its counts are read again, because the rule may have filed other rows |
+| 3 | Possible duplicates | `DuplicatePairs`, with `PairActions` per pair | The two transactions side by side with their amount, date, account, and source (01-S04). Before merging, the user chooses which of the two to keep; the kept one's date and id stay (FR-029, research R3) |
+| 4 | Emails not understood | `ReviewInbox`, with `ReviewRow` per email | Date received, the reason in words, and what to do about it (01-S08c) |
 
-When `ReviewList.count` is 0 the page shows one `EmptyState` and no tabs.
+When `ReviewList.count` is 0 the page shows one `EmptyState` and no tabs. `ReviewInbox`
+and `DuplicatePairs` are rendered on the server; `ReviewRow` and `PairActions` hold only
+the buttons and the keep choice.
 
 | Where | Text |
 |---|---|
 | Title | "Review" |
 | Filed toast | "Filed under {category}." · action "Always file {merchant} this way" |
+| Rule saved | The rule-saved toasts of the Transactions page |
+| Keep choice | "If they are the same purchase, keep" · "The first ({date})" · "The second ({date})" |
 | Duplicate buttons | "Same purchase, merge them" (primary) · "Different purchases, keep both" |
+| Decided | Toast "Merged into one transaction" · "Kept as two transactions" |
 | Email row | "{reason}" · button "Try again" · e.g. "Card ending 1111 isn't linked to an account. Add the card to an account, then try again." |
 | All clear | "All caught up" · "Transactions that need a category, look like duplicates, or could not be read will appear here." |
 
@@ -1364,20 +1563,28 @@ block-beta
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader` | Subtitle counts budgets on track and over; primary "New budget" opens `BudgetDialog` |
-| 2 | Cards | `BudgetCard` on the 2-column grid | Name; its categories and tags as `Badge`s; period and `daysLeft`; `Meter` with `markerCents = expectedCents`; the figures; `paceText()`; links "Details" (`?open=id`) and "Edit". Over-limit budgets come first |
-| 3 | Burn-down | `BurndownSection` → `ChartFrame` + `LineChart` | For the open budget only: `cumulativeSpentCents` as the main series, `paceCents` as the `context` series, `limitCents` as the limit line |
-| 4 | Dialog | `BudgetDialog` | Name, limit (USD), period (week, month, quarter, year, custom range with two dates), categories (`ChipSelect`), tags (`ChipSelect`) |
+| 2 | Cards | `BudgetCard` on the 2-column grid | Name; its categories and tags as `Badge`s; period and `daysLeft`; `Meter` with `markerMinor = expectedMinor`; the figures; `paceText()`; links "Details" (`?open=id`) and "Edit". Over-limit budgets come first, and ended custom ranges are listed after the running ones |
+| 3 | Burn-down | `BurndownSection` → `ChartFrame` + `LineChart` | For the open budget only: `cumulativeSpentMinor` as the main series, `paceMinor` as the `context` series, `limitMinor` as the limit line; amounts are formatted in the budget's currency |
+| 4 | Dialog | `BudgetDialog` | Name, currency (`CRC` or `USD`; preselected when all the user's accounts share one, read-only when editing), limit, period (week, month, quarter, year, custom range with two dates), categories (`ChipSelect`), tags (`ChipSelect`); when editing, "Delete budget", which opens a confirmation naming the budget |
 
-`BudgetCard.paceText()` compares `spentCents` with `expectedCents`. The week-start setting is
-not on this page; it is in Settings.
+`BudgetCard.paceText()` compares `spentMinor` with `expectedMinor`. Every amount on the page is
+formatted in the budget's own currency, in whole units (colones or dollars). The week-start
+setting is not on this page; it is in Settings.
 
 | Where | Text |
 |---|---|
 | Figures | "{spent} of {limit} · {percent}% · {remaining} left" or "… · {overBy} over" |
 | Pace | "On pace" (within 5% of the limit either side of the pace), "{amount} ahead of an even pace", "{amount} under an even pace" |
-| Period | "Monthly · {n} days left", "Weekly · ends {day}", "Aug 1 – Dec 15 · {n} days left" |
+| Period | "Monthly · {n} days left", "Weekly · ends {day} · {n} days left", "Aug 1 – Dec 15 · {n} days left"; upcoming custom range: "Starts {date}"; ended: "Ended {date} · final figures" |
 | Dialog titles | "New budget", "Edit budget" |
-| Fields | "Name", "Limit (USD)", "Period", "Categories", "Tags" |
+| Fields | "Name", "Currency", "Limit", "Period", "Start date", "End date", "Categories", "Tags" |
+| Currency hint (editing) | "A budget's currency can't be changed. Create a new budget for the other currency." |
+| Name taken (409) | "You already have a budget called {name}." |
+| Limit reached (409) | "You can have up to 20 budgets. Delete one you no longer keep to add another." |
+| Dates | "The end date must be on or after the start date." |
+| Delete confirmation | Title "Delete {name}?" · "Its progress will be removed. Your transactions, categories, tags, and other budgets stay as they are." · buttons "Delete budget", "Cancel" |
+| Deleted | Toast "Budget deleted" |
+| Edit refused (409) | "This budget changed since you opened it. Reload and try again." |
 | Hint under Categories and Tags | "Leave both empty to count all spending. With tags, a purchase counts if it has any of them." |
 | No tags to choose | "You have no tags yet." · link "Create tags in Settings" |
 | Burn-down title | "{budget}: spending against an even pace" |
@@ -1462,8 +1669,8 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Header | `PageHeader` | Primary "Add an account" opens `AccountDialog` |
-| 2 | List | `DataTable` | Name, bank, currency, IBAN in monospace grouped in fours ("CR94 0102 0000 7052 3696 68"), cards as "•••• 5196", and "Edit" |
+| 1 | Header | `PageHeader` | Primary "Add an account" (`AccountButton`) opens `AccountDialog` |
+| 2 | List | `DataTable`, rendered on the server | Name, bank, currency, IBAN in monospace grouped in fours ("CR94 0102 0000 7052 3696 68"), cards as "•••• 5196", "—" when there is none, and "Edit" (`AccountButton`, opening `AccountDialog` for that account) |
 | 3 | Dialog | `AccountDialog` | Name, bank (BAC Credomatic or Banco Nacional), currency, IBAN (optional), last four digits of each linked card. Bank and currency are read-only once the account has transactions |
 
 | Where | Text |
@@ -1481,9 +1688,10 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 |---|---|---|---|
 | 1 | Header | `PageHeader` | Subtitle "BAC Credomatic and Banco Nacional statements in CSV" |
 | 2 | Steps | `ImportWizard` with `Stepper` | "1 Account", "2 File", "3 Result" |
-| 3 | Step 1 | Account select | The user's accounts; with none, an `EmptyState` linking to Accounts |
-| 4 | Step 2 | File input with drop area | Says which export to download for the chosen account's bank. The browser hashes the file, refuses one over 1 MB, uploads it, and polls `getImport` (01-S02) |
-| 5 | Step 3 | 4 × `StatTile`, `StatusBadge`, `DataTable` | Imported, Between your accounts (`transfers`), Merged with existing, Already imported (`skipped`); whether the totals match the statement; a table of the rows that could not be read (line and reason) |
+| 3 | Step 1 | Account select | The user's accounts; with none, an `EmptyState` whose button opens `AccountDialog` on this page, and the wizard continues with the new account selected (spec Edge Cases) |
+| 4 | Step 2 | File input with drop area | Says which export to download for the chosen account's bank. The browser hashes the file, refuses one over 1 MB, uploads it, and polls `getImport` (01-S02). When the upload to S3 fails, the wizard calls `reportUploadFailed` (`POST /api/imports/{id}/upload-failed`), which frees the file's claim, so the same file can be chosen again at once |
+| 5 | Step 3 | 4 × `StatTile`, `StatusBadge`, `DataTable` | Imported, Between your accounts (`transfers`), Merged with existing, Already imported (`skipped`); whether the totals match the statement (for BAC, the counts of debits and credits too); a table of the rows that could not be read (line and reason) |
+| 6 | Past result | `ResultView`, rendered on the server | `/import?id={importId}`, the target of "See that import's result", shows that import's step 3 instead of the wizard |
 
 | Where | Text |
 |---|---|
@@ -1492,8 +1700,11 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 | File hint | "CSV file, up to 1 MB. Amounts keep the statement's currency." |
 | Progress | "Uploading…", "Reading the statement…" |
 | Totals | "Totals match the statement" (good) · "Totals do not match the statement: {detail}" (warning) |
+| No account | "Add an account first" · "A statement imports into one of your accounts. Add it here, then choose the file." · button "Add an account" |
 | Already imported (409) | "This file was already imported." · link "See that import's result" |
+| Upload failed | "The file could not be uploaded. Try again." |
 | Failed | "The statement could not be read: {reason}. Nothing was imported." · button "Choose another file" |
+| Stopped (reasons of a stuck or interrupted job) | "The import stopped before it finished. Import the file again; rows already saved are skipped." · "The file was not uploaded. Choose it again." |
 | After a result | Buttons "See the transactions", "Import another" |
 
 #### Connections `/connections`
@@ -1502,18 +1713,17 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Header | `PageHeader` | Subtitle from the wording table. Primary "Connect Gmail" only when there is no active connection |
-| 2 | Active connection | `ConnectionCard` | `StatusBadge`; when the last email arrived; what it can read; four small `StatTile`s for the last 7 days; "Replace the key" (`secondary`) and "Disconnect" (`destructive`, through `ConfirmDialog`) (06-S02) |
-| 3 | Set-up | `GmailSetupPanel` | Only right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a) |
-| 4 | Past connections | `Disclosure` | Revoked connections as one line each (key prefix, last email, "Disconnected"), closed by default |
+| 1 | Header | `PageHeader` | Subtitle from the wording table |
+| 2 | Active connection | `Section` "Gmail connection", rendered on the server | `StatusBadge`; the script's last contact (`lastSeenAt`, which every config, email, and heartbeat call updates, so it is not the last email); what it can read. With no connection, the "No connection" `EmptyState`. Feature 001 builds no last-7-days counts (T112) |
+| 3 | Actions and set-up | `GmailActions` | "Connect Gmail" when there is no active connection; otherwise "Replace the key" (`secondary`) and "Disconnect" (`destructive`), each through `ConfirmDialog` (06-S02). Right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a). It stays at one place in the page, so the key is still shown after the page re-renders |
+| 4 | Past connections | `Disclosure` | Revoked connections as one line each (key prefix and "Disconnected"), closed by default |
 
 | Where | Text |
 |---|---|
 | Subtitle | "The only access the app has is the key your Gmail script uses. It never sees your Gmail or bank password." |
-| Status | `working` "Working" · `pending` "Waiting for the first email" · stale "Stopped" |
-| Last seen | "Last email received {date and time}" · "No email received yet" |
+| Status | `active` "Working" · `pending` "Waiting for the first email" · stale "Stopped" |
+| Last contact | "Last contact from your script {date and time}" · "Your script has not made contact yet" |
 | Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards." |
-| Last 7 days tiles | "Imported", "Not understood" (links to Review), "Rejected", "Already known" |
 | Key warning | "This key is shown only once. Copy it now." |
 | Steps | "1. Open script.google.com, create a project, and paste the script into Code.gs." · "2. In Project Settings, under Script properties, add INGEST_TOKEN with the key above." · "3. Choose the setup function, click Run, and approve the Gmail permissions." |
 | Disconnect confirm | Title "Disconnect Gmail?" · "New bank emails will stop arriving. Imported transactions stay." · button "Disconnect" |
@@ -1523,22 +1733,35 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 #### Settings `/settings`
 
 **Question:** how do I change how the app counts and names things?
-**Data:** `getSettings()`, `listCatalog()`.
+**Data:** `listCatalog()`, and `getSettings()` from feature 03. In feature 002 the page has
+only the Categories and Tags sections; Preferences joins it with feature 03, the first that
+reads the week start.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Preferences | `PreferencesForm` | Week starts on (Monday to Sunday), time zone; "Save" |
+| 1 | Preferences (feature 03) | `PreferencesForm` | Week starts on (Monday to Sunday) only; "Save" |
 | 2 | Categories | `CatalogEditor` | Built-in categories with a "Built-in" `Badge`, then the user's own; one inline field "New category" with "Add" |
 | 3 | Tags | `CatalogEditor` | The user's tags; one inline field "New tag" with "Add" |
 
 | Where | Text |
 |---|---|
-| Week start hint | "Weekly budgets are recalculated when you change this." |
-| Saved | Toast "Settings saved" |
+| Week start hint (feature 03) | "Weekly budgets are recalculated when you change this." |
+| Saved (feature 03) | Toast "Settings saved" |
 | Name taken (409) | "You already have a category called {name}." / "… a tag called {name}." |
 | No tags | "No tags yet. Tags group purchases across categories, for example University or Trip to Panama." |
 
-Pages outside the shell (sign-in) use the same `Theme`, `FormField`, and `Button`.
+#### Sign in `/sign-in`, `/sign-up`, `/sign-up/confirm`
+
+Pages outside the shell use the same `Theme`, `FormField`, and `Button`, centred in one
+`Section` at most 400 px wide. They load no data, so they have a loading and an error state
+but no empty state.
+
+| Where | Text |
+|---|---|
+| Sign in | Title "Sign in" · fields "Email", "Password" · button "Sign in" · link "Create an account" |
+| Sign up | Title "Create an account" · fields "Email", "Password" (hint "At least 8 characters, with a number, an upper-case and a lower-case letter.") · button "Create account" · link "I already have an account" |
+| Confirm | Title "Check your email" · "We sent a code to {email}." · field "Code" · button "Confirm" |
+| Errors | Cognito's reason in plain words under the field or in the form, for example "Email or password is wrong." |
 
 ---
 ## 3. API shell and data access
@@ -1581,6 +1804,8 @@ classDiagram
     class UnauthorizedError
     class NotFoundError
     class ConflictError
+    class GoneError
+    class ServiceUnavailableError
     class FxUnavailableError
     class PriceUnavailableError
     class RequestSchemas {
@@ -1618,6 +1843,8 @@ classDiagram
     AppError <|-- UnauthorizedError
     AppError <|-- NotFoundError
     AppError <|-- ConflictError
+    AppError <|-- GoneError
+    AppError <|-- ServiceUnavailableError
     AppError <|-- FxUnavailableError
     AppError <|-- PriceUnavailableError
     ApiHandler --> ErrorHandler
@@ -1644,22 +1871,24 @@ Every router uses `AuthContext` and `RequestSchemas` the way `TransactionsRouter
 that pair of edges is drawn. `IngestRouter` is the exception: it has no Cognito claims and
 authenticates the Gmail ingest token through `ConnectionService` instead.
 `ErrorHandler` maps `ValidationError` to 400, `UnauthorizedError` to 401, `NotFoundError` to
-404, `ConflictError` to 409, `FxUnavailableError` and `PriceUnavailableError` to 503, and
-anything else to 500, always as `{code, message}`.
+404, `ConflictError` to 409, `GoneError` to 410 (an email no longer stored, 01-S08c),
+`ServiceUnavailableError` to 503 `UNAVAILABLE` (the bank's DKIM key could not be looked up
+right now, so the Gmail script sends the alert again), `FxUnavailableError` and
+`PriceUnavailableError` to 503, and anything else to 500, always as `{code, message}`.
 
 **Routes per router.** Each route calls the service method named in its sequence diagram.
 
 | Router | Routes | Service |
 |---|---|---|
-| `TransactionsRouter` | `POST /api/transactions`, `GET /api/transactions`, `PATCH /api/transactions/{id}` | `TransactionService`, `TransactionQueryService` |
+| `TransactionsRouter` | `POST /api/transactions`, `GET /api/transactions`, `DELETE /api/transactions/{id}?version=n`, `PATCH /api/transactions/{id}` | `TransactionService`, `TransactionQueryService` |
 | `AccountsRouter` | `GET /api/accounts`, `POST /api/accounts`, `PATCH /api/accounts/{id}` | `AccountService` |
-| `ImportsRouter` | `POST /api/imports`, `GET /api/imports/{id}` | `ImportService` |
+| `ImportsRouter` | `POST /api/imports`, `GET /api/imports/{id}`, `POST /api/imports/{id}/upload-failed` | `ImportService` |
 | `ReviewRouter` | `GET /api/review`, `POST /api/review/duplicates/merge`, `POST /api/review/duplicates/dismiss`, `POST /api/review/messages/{messageId}/retry` | `ReviewService`, `TransactionService` |
 | `RulesRouter` | `PUT /api/rules/{merchantKey}` | `RuleService` |
 | `ConnectionsRouter` | `POST /api/connections/gmail`, `GET /api/connections`, `POST /api/connections/gmail/{id}/rotate`, `DELETE /api/connections/{id}` | `ConnectionService` |
 | `IngestRouter` | `GET /ingest/gmail/config`, `POST /ingest/gmail`, `POST /ingest/gmail/heartbeat` | `ConnectionService`, `IngestPipeline` |
-| `BudgetsRouter` | `POST /api/budgets`, `PATCH /api/budgets/{id}` | `BudgetService` |
-| `AnalyticsRouter` | `GET /api/analytics/spending`, `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}` | `SpendingAnalyticsService`, `BudgetAnalyticsService` |
+| `BudgetsRouter` | `POST /api/budgets`, `PATCH /api/budgets/{id}`, `DELETE /api/budgets/{id}?version=n` | `BudgetService` |
+| `AnalyticsRouter` | `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}?view=burndown` (feature 03; `GET /api/analytics/spending` and `SpendingAnalyticsService` arrive with feature 04) | `BudgetAnalyticsService` |
 | `InvestmentsRouter` | `POST /api/investments/transactions`, `GET /api/investments/transactions`, `PATCH /api/investments/transactions/{id}`, `GET /api/investments/flows?months=` | `InvestmentService` |
 | `BrokersRouter` | `GET /api/brokers`, `POST /api/brokers`, `PUT /api/brokers/{id}` | `BrokerService` |
 | `PortfolioRouter` | `GET /api/portfolio/valuation`, `GET /api/portfolio/liquidation`, `GET /api/portfolio/quote?ticker=` | `ValuationService` |
@@ -1674,9 +1903,22 @@ for `BUY` and `SELL`, `ticker`, `assetClass`, `quantityMicro`, and `grossCents`.
 `commissionCents` is **optional**: when it is missing the API derives it from the broker's fee
 schedule. `NewBroker` is `{name, fees}` and `BrokerFees` is `{fees, version}`, where `fees` has
 the `FeeSchedule` shape with every `flatCents` ≥ 0 and every `percentBps` from 0 to 9999.
-`RuleInput` gains an optional `kind`. `NewCatalogEntry` is `{name}`, trimmed, 1 to 40
-characters. `SettingsChanges` is `{weekStart?, timeZone?}`, where `weekStart` is a day name
-(`MONDAY` to `SUNDAY`) and `timeZone` is an IANA zone name. `GET /api/investments/flows`
+`NewTransaction` gains `categoryId?` and `tagIds?` (at most 20). `TransactionChanges` is
+`{categoryId?, tagIds?, kind?}` with at least one field; `categoryId` cannot be `null`, tags
+are unique and at most 20, and `kind` must be a type of the transaction's direction (checked
+by the service, because the direction is not in the request). It carries no version: the
+change applies to the latest version. `PATCH /api/transactions/{id}` returns
+`TransactionUpdate {transaction, offerRule}`, where `offerRule` is `{merchantKey}` when the
+category or kind changed and the transaction has a merchant, and `null` otherwise; it
+answers `404` for a deleted transaction and `409` after one automatic retry. `RuleInput` is
+`{categoryId?, tagIds, kind?}` with at least one of `categoryId` and `kind` and at most 20
+tags; `PUT /api/rules/{merchantKey}` takes the key URL-encoded and already normalized, and
+returns `RuleSaved {rule, filed}`. `NewCatalogEntry` is `{name}`, trimmed, 1 to 40
+characters. `NewBudget` is `{name, currency, limitMinor, period, startDate?, endDate?,
+categoryIds, tagIds}`; `BudgetChanges` is `{name?, limitMinor?, period?, startDate?, endDate?,
+categoryIds?, tagIds?, version}` and has no `currency` (a budget's currency is fixed at
+creation). `SettingsChanges` is `{weekStart}`, where `weekStart` is a day name
+(`MONDAY` to `SUNDAY`); there is no time zone setting. `GET /api/investments/flows`
 takes `months` from 1 to 24 (default 12).
 
 ### 3b. Configuration and factories
@@ -1715,7 +1957,7 @@ classDiagram
     class Clock {
         <<interface>>
         +now() Date
-        +today(timeZone) string
+        +today() string
     }
     class SystemClock
     class ApiHandler
@@ -1760,9 +2002,9 @@ classDiagram
         +txn(date, id)$ string
         +inv(date, id)$ string
         +day(date)$ string
-        +month(month, dimension, id)$ string
-        +budgetPeriod(budgetId, periodStart)$ string
-        +budgetDay(budgetId, date)$ string
+        +month(month, dimension, id, currency)$ string
+        +slice(localDate, currency, categoryId, tagsetKey)$ string
+        +budget(id)$ string
         +holding(brokerId, ticker)$ string
         +cash(brokerId)$ string
         +fx(date)$ string
@@ -1772,16 +2014,22 @@ classDiagram
         +broker(id)$ string
         +category(id)$ string
         +tag(id)$ string
+        +rule(merchantKey)$ string
         +profile()$ string
         +file(sha256)$ string
         +rowFingerprint(hash)$ string
         +message(messageId)$ string
+        +unparsed(receivedAt, messageId)$ string
+        +connection(id)$ string
+        +importJob(id)$ string
     }
     class TransactionRepository {
         +get(userId, id) Transaction
         +listByDate(userId, from, to) Transaction[]
+        +latest(userId) Transaction
         +findNear(userId, accountId, from, to) Transaction[]
-        +listReview(userId, reason) Transaction[]
+        +listReview(userId, prefix) Transaction[]
+        +listUncategorized(userId) Transaction[]
         +putItem(txn) TransactItem
         +updateItem(txn, expectedVersion) TransactItem
         +deleteItem(txn) TransactItem
@@ -1796,9 +2044,7 @@ classDiagram
         +getMonth(userId, month, dimension) SpendingRollup[]
         +getMonths(userId, months) SpendingRollup[]
         +getInvestmentMonths(userId, months) InvestmentMonthRollup[]
-        +getBudgetPeriods(userId, keys) BudgetPeriodTotal[]
-        +getBudgetDays(userId, budgetId, from, to) BudgetDayTotal[]
-        +replaceBudgetItems(userId, budgetId, periods, days) void
+        +querySlices(userId, from, to) SpendingSlice[]
         +addItems(deltas) TransactItem[]
         +getHoldings(userId) Holding[]
         +getCash(userId) BrokerCash[]
@@ -1822,31 +2068,37 @@ classDiagram
         +listTags(userId) Tag[]
         +putCategory(userId, category) void
         +putTag(userId, tag) void
-        +getRule(scope, merchantKey) Rule
+        +getRule(userId, merchantKey) Rule
+        +listRules(userId) Rule[]
         +putRule(userId, rule) void
+        +getBudget(userId, id) Budget
         +listBudgets(userId) Budget[]
         +putBudget(userId, budget) void
         +updateBudget(userId, budget, expectedVersion) void
+        +deleteBudget(userId, id, expectedVersion) void
         +getBroker(userId, id) Broker
         +listBrokers(userId) Broker[]
         +putBroker(userId, broker) void
         +updateBroker(userId, broker, expectedVersion) void
     }
     class IngestionRepository {
-        +claimFile(userId, sha256, importId) boolean
-        +setFileStatus(userId, sha256, status) void
-        +claimMessage(userId, messageId) boolean
-        +rowClaimItem(userId, fingerprint, importId) TransactItem
+        +claimFile(userId, sha256, importId, now) FileClaimResult
+        +setFileStatus(userId, sha256, status, at) void
+        +claimMessage(userId, messageId, now) boolean
+        +releaseMessage(userId, messageId) void
+        +rowClaimItem(userId, fingerprint) TransactItem
         +putImport(userId, job) void
         +updateImport(userId, job) void
         +getImport(userId, id) ImportJob
         +getMessage(userId, messageId) IngestMessage
         +updateMessage(userId, message) void
-        +listUnparsed(userId) IngestMessage[]
-        +messageStats(userId, since) DeliveryStats
+        +putUnparsed(userId, entry) void
+        +deleteUnparsed(userId, entry) void
+        +listUnparsed(userId) UnparsedEntry[]
         +getToken(hash) IngestToken
         +listConnections(userId) Connection[]
         +writeConnection(connection, putToken, deleteToken) void
+        +writeConnections(userId, writes) void
         +touchConnection(userId, connectionId, at) void
     }
     class RawObjectStore {
@@ -1871,86 +2123,172 @@ classDiagram
 
 The `claim...` methods are conditional puts with `attribute_not_exists` and return `false`
 when the item already exists. They are how the pipeline makes every source idempotent.
-`claimFile` is the one exception: its condition is `attribute_not_exists(PK) OR #status =
-:failed`, so a file whose last import failed can be claimed again for a new import.
+`claimFile` is the one exception: its condition is `attribute_not_exists(SK) OR #status =
+:failed`, or a claim stuck in `UPLOADING` for more than 5 minutes or in `PROCESSING` for more
+than 2 minutes (by its `updatedAt`), or one without `updatedAt` that is not `DONE`. So a file
+whose last import failed or stopped can be claimed again for a new import, and otherwise
+`FileClaimResult` carries the existing import's id. `claimMessage` also takes back a claim
+still `processing` whose `claimedAt` is more than a minute old, and `releaseMessage` deletes a
+claim that is still `processing` after processing threw.
 `rowClaimItem` does not write: it returns the conditional put of `ROWFP#<hash>` so that
 `TransactionService` writes it in the same `TransactWriteItems` as the transaction, and a row
 is marked as imported only if its transaction was saved. `findAccountByCard` queries the
 user's `ACCOUNT#` items and returns the one whose `cardLast4s` contains `last4` (a user has
-few accounts, so no index is needed). `messageStats` counts the user's `MSG#` items by
-status since a date. `listCategories` returns the `GLOBAL` categories followed by
-the user's own, and `listTags` the user's tags, without archived ones. `getInvestmentMonths` is one `BatchGet` of the
+few accounts, so no index is needed). `writeConnections` writes several connections and
+their `TOKEN#` items in one `TransactWriteItems` (`createGmail`). `listCategories` returns the `GLOBAL` categories followed by
+the user's own, and `listTags` the user's tags. `getCategories(userId, ids)` resolves each id
+under `GLOBAL` or the user's partition, so a built-in id is valid; `getTags` reads the user's
+partition only. `getRule` reads the user's `RULE#<merchantKey>` (an alert or a manual entry
+needs one rule), and `listRules` queries every `RULE#` of the user (a statement import loads
+them once). `listUncategorized` queries the **uncategorized** index by `uncatPK`, newest
+first. Feature 002 builds only `addItems(deltas)` of `AggregateRepository`, one `ADD` update
+per rollup key; its read methods arrive with features 03 and 04, which show the totals.
+`getInvestmentMonths` is one `BatchGet` of the
 `MONTH#<yyyy-mm>#INV` items for the months asked for. Repositories strip `PK` and `SK` before
 returning items, so services never see key strings.
 
 ---
 ## 4. Transactions core
 
-Manual entry, Gmail alerts, and CSV rows all end in `TransactionService`. It converts to USD,
-categorizes, matches budgets, and asks `RollupPlanner` for every rollup change, then writes
-the transaction and all rollups in one `TransactWriteItems`. Updates and merges subtract the
-old contribution and add the new one in the same call, guarded by `version`.
+Manual entry, Gmail alerts, and CSV rows all end in `TransactionService`. It checks the
+account, asks `DuplicateMatcher` whether the transaction matches one already recorded, asks
+`RollupPlanner` for the category, tag, and spending-slice rollup changes, and writes the transaction, its
+source claims, the account's `transactionCount`, and the rollup deltas in one
+`TransactWriteItems`. Merges and deletes are guarded by `version`. Amounts are saved in
+their own currency; nothing is converted (research R1). Manual entries are normalized and
+categorized here; statement rows and alerts arrive from `IngestPipeline` already
+categorized (section 5a).
 
 ```mermaid
 classDiagram
     direction LR
     class TransactionService {
         +create(userId, input) Transaction
-        +save(userId, parsed, categorization, extraItems) Transaction
-        +update(userId, id, changes, actor) Transaction
-        +merge(userId, keepId, dropId, extraItems) Transaction
+        +save(userId, parsed, extraItems) Transaction
+        +saveBatch(userId, rows) Transaction[]
+        +merge(userId, keepId, dropId, versions, extraItems) Transaction
+        +delete(userId, id, version) void
+        +update(userId, id, changes, actor) TransactionUpdate
+        +fileWaiting(userId, rule) number
         -write(oldTxn, newTxn, extraItems) void
+        -retryOnConflict(write) void
     }
-    class TransactionQueryService {
-        +list(userId, from, to, filter) Transaction[]
+    class TransactionUpdate {
+        +Transaction transaction
+        +OfferRule offerRule
+    }
+    class OfferRule {
+        +string merchantKey
     }
     class RollupPlanner {
-        +plan(oldTxn, newTxn, oldBudgets, newBudgets) RollupDelta[]
+        +plan(oldTxn, newTxn) RollupDelta[]
         -spendingDeltas(txn, sign) RollupDelta[]
-        -budgetDeltas(matches, txn, sign) RollupDelta[]
+        -net(deltas) RollupDelta[]
     }
     class RollupDelta {
         +string key
-        +number expenseCents
-        +number incomeCents
+        +number expenseMinor
+        +number incomeMinor
+        +number spentMinor
         +number count
-        +number limitCents
     }
-    class FxService
-    class Categorizer
+    class TransactionQueryService {
+        +list(userId, from, to) TransactionList
+    }
+    class TransactionList {
+        +Transaction[] transactions
+        +string latestMonthWithData
+    }
+    class AlreadyClaimedError
+    class DuplicateMatcher
     class Normalizer
-    class BudgetMatcher
+    class Categorizer
     class ReferenceRepository
     class TransactionRepository
     class AggregateRepository
     class DynamoStore
-    TransactionService --> FxService : toUsd
+    TransactionService --> DuplicateMatcher : findMatch
     TransactionService --> Normalizer : merchantKey
     TransactionService --> Categorizer : manual entries
-    TransactionService --> BudgetMatcher : matching
     TransactionService --> RollupPlanner : plan
-    TransactionService --> ReferenceRepository : budgets, categories, tags
-    TransactionService --> TransactionRepository : txn items
-    TransactionService --> AggregateRepository : rollup items
+    TransactionService --> ReferenceRepository : account, transactionCount item, categories, tags, rule
+    TransactionService --> TransactionRepository : txn items, listUncategorized
+    TransactionService --> AggregateRepository : addItems
     TransactionService --> DynamoStore : transactWrite
+    TransactionService ..> AlreadyClaimedError : throws
+    TransactionService ..> TransactionUpdate : returns
+    TransactionUpdate *-- "0..1" OfferRule
     RollupPlanner ..> RollupDelta : creates
     TransactionQueryService --> TransactionRepository
+    TransactionQueryService ..> TransactionList : returns
 ```
 
-`save` is called by `IngestPipeline` with a categorization it has already done; `create` is
-the manual-entry path and categorizes itself. `RollupPlanner` follows `Transaction.flow()`
-(section 1a): `expense` adds to `expenseCents` and matching budgets, `refund` subtracts from
-them, `income` adds to `incomeCents` only, and `excluded` touches no rollup. When the
-`version` condition fails, `TransactionService` re-reads and retries once, then throws
-`ConflictError`. A missing rate makes `FxService` throw `FxUnavailableError` and nothing is
-written.
+`create` is the manual-entry path: `purchase` for money out and `income` for money in, with
+`sources = [manual]` and `userSetFields = [merchantRaw]` when a description was typed. A
+manual entry is never merged automatically; a near match is saved with
+`possibleDuplicateOf` set. `save` is called by `IngestPipeline` for a statement row or an
+alert. `merge` keeps one transaction with the union of both sources and the richer value of
+each field (research R3) and deletes the other in the same write, decrementing its
+account's counter. The kept transaction is the existing one for an exact match found by the
+pipeline (an alert merging into a statement row takes the alert's merchant unless the
+merchant was set by hand, because a BN statement cuts it at 30 characters), and the one the
+user chose to keep for a pair merged from the review inbox. `delete` (01-S10) removes the
+`TXN#` item with its `version`, decrements the counter, and clears `possibleDuplicateOf` on
+every transaction proposed as its duplicate (found through the review index); the `ROWFP#` and `MSG#`
+claims stay, so a re-import or a re-sent email does not bring it back. A failed `version`
+condition throws `ConflictError` (409).
+
+`create` also takes `categoryId` and `tagIds` from the form. With a category chosen it
+records `categorizedBy = user` and adds `categoryId` (and `tagIds` when chosen) to
+`userSetFields`; with "Choose automatically" it reads the user's rule for the
+`merchantKey` and applies its category and tags, never its kind (FR-020). `update` (02-S02)
+validates the category and tag ids against the catalog, refuses a kind outside the
+transaction's direction, reads the transaction, and writes the new version with
+`categorizedBy = user` when the category changed and every changed field added to
+`userSetFields`, conditional on the version it read; when that condition fails it re-reads and
+applies the same changes once more, then throws `ConflictError`. It returns
+`TransactionUpdate`, whose `offerRule` is `{merchantKey}` when the category or kind changed
+and the transaction has a merchant, and `null` otherwise. `fileWaiting` (02-S05) queries the
+**uncategorized** index for the waiting transactions of the rule's merchant and files them in
+chunks of at most 100 items each (the `TXN#` items, with a version condition each, plus the
+rollup keys the chunk needs), retrying a failed chunk once from a fresh read, and returns how
+many left the "To categorize" list. A merge (research R7) keeps the category, tags, and kind
+the user set by hand on either side, else the side that has a category, and caps the merged
+tags at 20.
+
+Every write goes through `write(oldTxn, newTxn, extraItems)`: it adds
+`RollupPlanner.plan(oldTxn, newTxn)` to the items and sets or removes `uncatPK` and `uncatSK`.
+When DynamoDB cancels the write with `TransactionConflict` (another write is changing the
+same rollup item at that moment), `retryOnConflict` tries again up to 5 times with a random
+wait of 25 to 400 ms; this is separate from the version retry of `update`.
 
 `extraItems` are conditional writes to other tables that must succeed or fail together with
 the transaction; the CSV pipeline passes the row's `ROWFP#` claim. If the transaction is
 cancelled because one of those conditions failed, `save` throws `AlreadyClaimedError` (not an
 HTTP error), and the pipeline counts the row as already imported. Because the claim and the
-transaction are one write, a row that failed for another reason, such as a missing exchange
-rate, is not claimed and imports when the file is uploaded again.
+transaction are one write, a row whose write failed for another reason is not claimed and
+imports when the file is imported again. A statement import does not write the account item
+per row: it adds its saved rows to `transactionCount` in one update at the end (research R6).
+An import that stops on an error still counts the rows it saved; one cut off at the worker's
+time limit may not, which is the one exception to the account lock (spec 001 Edge Cases).
+
+`RollupPlanner` follows `Transaction.flow()` (section 1a): `expense` adds `amountMinor` to
+`expenseMinor`, `refund` subtracts it, `income` adds it to `incomeMinor`, and `excluded`
+touches no rollup; `count` moves by 1 for every counted transaction. It writes one
+`MONTH#<yyyy-mm>#CAT#<id>#<currency>` key for the category, when there is one, and one
+`MONTH#<yyyy-mm>#TAG#<id>#<currency>` key per tag. It subtracts the old version's
+contribution and adds the new one's, then sums the deltas per key and drops every key whose
+net is zero, so each rollup item appears at most once in a `TransactWriteItems` (DynamoDB
+refuses a write that touches one item twice). Feature 03 adds the slice delta to the same
+plan: for an `expense` or `refund`, one `SLICE#<localDate>#<currency>#<categoryId or
+->#<tagsetKey>` key whose `spentMinor` moves by `amountMinor` (added for an expense,
+subtracted for a refund) and whose `count` moves by 1; the old version's slice is subtracted
+and the deltas are netted per key together with the `CAT` and `TAG` deltas, so an edit that
+leaves the slice unchanged writes nothing for it. `RollupPlanner.plan(old, new)` takes no
+budget argument, and `TransactionService` neither reads budgets nor uses `BudgetMatcher`:
+the write depends only on the transaction. Features 04 and 05 add back the rest of the save
+path: the `DAY#` and `MONTH#…#TOTAL` items (04), and `FxService` for transfers between
+accounts in different currencies (05).
 
 ---
 ## 5. Module 01: Accounts and Ingestion
@@ -1968,8 +2306,9 @@ and `bac-notificacion` and `bn-voucher-digital` (card alert emails).
 classDiagram
     direction LR
     class ImportService {
-        +createImport(userId, accountId, sha256, size) ImportStart
+        +createImport(userId, accountId, sha256, size, fileName) ImportStart
         +getImport(userId, importId) ImportJob
+        +markUploadFailed(userId, importId) ImportJob
     }
     class IngestPipeline {
         +processCsv(userId, importId) ImportJob
@@ -2057,17 +2396,17 @@ classDiagram
         +validate(parsed) ParsedTransaction
     }
     class DuplicateMatcher {
-        +findMatch(userId, parsed) DuplicateMatch
-        -windowFor(source) number
+        +findMatch(userId, candidate) DuplicateMatch
+        +matchAll(candidates, existing) DuplicateMatch[]
+        -classify(candidate, existing) string
     }
     class DuplicateMatch {
         +string type
         +Transaction existing
     }
     class TransactionService
-    class Categorizer
     class Normalizer
-    class FxService
+    class Categorizer
     class IngestionRepository
     class ReferenceRepository
     class RawObjectStore
@@ -2075,7 +2414,7 @@ classDiagram
     Template <|.. CsvTemplate
     Template <|.. EmailTemplate
     CsvTemplate *-- KindRule
-    ImportService --> IngestionRepository : claimFile, putImport
+    ImportService --> IngestionRepository : claimFile, putImport, setFileStatus
     ImportService --> ReferenceRepository : account exists
     ImportService --> RawObjectStore : presignCsvUpload
     IngestPipeline --> RawObjectStore : read CSV or email
@@ -2085,13 +2424,12 @@ classDiagram
     IngestPipeline --> EmailTemplateParser
     IngestPipeline --> KindResolver
     IngestPipeline --> ParsedRowSchema
-    IngestPipeline --> Normalizer
-    IngestPipeline --> Categorizer
-    IngestPipeline --> FxService
+    IngestPipeline --> Normalizer : merchantKey
+    IngestPipeline --> Categorizer : the user's rules
     IngestPipeline --> DuplicateMatcher
     IngestPipeline --> TransactionService : save or merge
     IngestPipeline --> IngestionRepository : claims, import status
-    IngestPipeline --> ReferenceRepository : account, accounts, account by card
+    IngestPipeline --> ReferenceRepository : account, accounts, account by card, rules
     TemplateRegistry --> CsvReader : normalize
     CsvTemplateParser ..> CsvTemplate
     CsvTemplateParser --> CsvReader : split
@@ -2108,7 +2446,18 @@ classDiagram
     DuplicateMatcher ..> DuplicateMatch : returns
 ```
 
-**`processCsv` step by step.**
+**`ImportService`.** `createImport` claims `FILE#` and writes `IMPORT#` as `UPLOADING` with
+the file's name and `updatedAt`. `getImport` reports a job still `UPLOADING` 5 minutes after
+its last change ("The file was not uploaded. Choose it again.") or still `PROCESSING` 2
+minutes after it ("The import stopped before it finished. Import the file again; rows already
+saved are skipped.") as `FAILED`. `markUploadFailed` serves `POST
+/api/imports/{id}/upload-failed`: the wizard calls it when the browser's upload fails, and it
+sets the job and `FILE#` to `FAILED` ("The file could not be uploaded. Try again."), so the
+same file can be chosen again at once; a job that is no longer `UPLOADING` is a `409`.
+
+**`processCsv` step by step.** The job and `FILE#` are set to `PROCESSING` when it starts. An
+error thrown at any step ends both `FAILED` with "The import stopped before it finished.
+Import the file again; rows already saved are skipped." instead of leaving them stuck.
 
 1. Read `IMPORT#` (for `accountId`) and the account, then the object's bytes.
    `CsvReader.decode` tries UTF-8 and falls back to Windows-1252.
@@ -2119,14 +2468,29 @@ classDiagram
    the account's bank, the file's currency is not the account's currency, or the detail
    header is not the expected one. The import is then `FAILED` with that reason, and
    `FILE#` is set to `FAILED` so the file can be uploaded again.
-4. For each row: `parseRow` → `ParsedRowSchema.validate` (a failure becomes a `RowError` with
-   the line number and reason) → `KindResolver.resolve` (with the IBANs of all the user's
-   accounts and the preamble's holder name) → `Normalizer` → `Categorizer` (a user rule may
-   replace the kind) → `FxService.toUsd` → `DuplicateMatcher` → `TransactionService.save` or
-   `merge`, passing `rowClaimItem` as an extra item. `AlreadyClaimedError` counts the row as
-   skipped. Rows whose kind is `transfer` are counted in `transfers` as well as `imported`.
-5. Compare the imported out and in totals with the printed totals into `ChecksumResult`,
-   then write `IMPORT#` (`DONE`, counts, row errors, checksum) and set `FILE#` to `DONE`.
+4. The user's rules are loaded once for the whole import (`ReferenceRepository.listRules`,
+   one query) into a `RuleSet`. Every row first goes through `parseRow` →
+   `ParsedRowSchema.validate` (a failure becomes a `RowError` with the line number and
+   reason) → `KindResolver.resolve` (with the IBANs of all the user's accounts and the
+   preamble's holder name) → `Normalizer` → `Categorizer` (a user rule may replace the
+   kind). Then the account's transactions
+   from the first row's date − 3 days to the last row's date + 3 days are loaded in one
+   paginated query, `DuplicateMatcher.matchAll` matches the rows in file order in memory
+   (each existing transaction to at most one row), and the rows are written 16 at a time
+   with `TransactionService.save` or `merge`, passing `rowClaimItem` as an extra item.
+   New rows that add to a rollup are grouped by the rollup items they touch and written
+   several per write with `TransactionService.saveBatch` (at most 100 items); no two
+   writes in flight touch the same rollup item, and a batch refused by a row claim is
+   written again row by row (002 research R8).
+   `AlreadyClaimedError` counts the row as already imported (`skipped`). Rows whose kind is
+   `transfer` are counted in `transfers` as well as `imported`. The saved rows are added to
+   the account's `transactionCount` in one update. Categorizing before the match means a
+   merged transaction already carries its categorization, so the merge can compare the two
+   sides (research R7).
+5. Compare the out and in totals of the rows, including those skipped as already imported,
+   with the printed totals into `ChecksumResult` (for BAC, also the number of debits and of
+   credits on its `Total` line), then write `IMPORT#` (`DONE`, counts, row errors, checksum)
+   and set `FILE#` to `DONE`.
 
 `rowFingerprint` is the SHA-256 of `accountId | templateId | localDate | statementRef |
 amountMinor | direction`; the row's position in the file is not part of it, so an overlapping
@@ -2135,13 +2499,24 @@ statement downloaded later skips the rows already imported.
 **`processEmail`.** `TemplateRegistry.match` picks the template by sender and subject,
 `DkimVerifier` checks the signature against its `dkimDomain`, `EmailTemplateParser.parse`
 turns the HTML into text and reads the fields, and `ReferenceRepository.findAccountByCard`
-resolves the card to an account. A missing field, an unknown transaction type, or an unknown
+resolves the card to an account. The alert is then normalized and categorized with the
+one rule it needs (`ReferenceRepository.getRule`), before `DuplicateMatcher`, as a statement
+row is. A missing field, an unknown transaction type, or an unknown
 card leaves the message `unparsed` with a reason (`FIELD_MISSING:<field>`,
-`UNKNOWN_TYPE:<type>`, `UNKNOWN_CARD:<last4>`).
+`UNKNOWN_TYPE:<type>`, `UNKNOWN_CARD:<last4>`). Only a definite DKIM failure is `rejected`:
+when the bank's key cannot be looked up (a DNS failure or a DKIM `temperror`),
+`DkimVerifier` throws `ServiceUnavailableError` (503). Any error thrown after the `MSG#`
+claim releases it (`releaseMessage`) before the `5xx`, so the script's resend is processed
+and not answered `duplicate`. The result, and the `MSG#` item, carry the `transactionId`
+saved or merged into.
 
 `DuplicateMatch.type` is `exact` (merge into the existing transaction), `near` (save with
-`possibleDuplicateOf` set), or `none`. The match key is the original amount, the account, and
-a date window of the same day when a statement gives the transaction date. Templates live in
+`possibleDuplicateOf` set), or `none`. **Exact**: one side is a statement row and the other an
+alert email, with the same account, currency, amount, and `localDate`, and the existing
+transaction does not already carry the candidate's source. **Near**: same account, currency,
+and amount, dates up to 3 days apart, the two share no source, and neither lists the other in
+`declinedDuplicateIds`. Two rows of the same statement never match (they share the `csv`
+source), and a manual entry is only ever a near match. Templates live in
 code under `api/src/ingest/templates/`. The golden tests read the redacted samples in
 `docs/samples/` and assert the results listed in [Bank Formats](bank-formats.md).
 
@@ -2163,13 +2538,6 @@ classDiagram
     class ConnectionView {
         +Connection connection
         +boolean stale
-        +DeliveryStats lastSevenDays
-    }
-    class DeliveryStats {
-        +number imported
-        +number unparsed
-        +number rejected
-        +number duplicate
     }
     class GmailSetup {
         +string connectionId
@@ -2182,45 +2550,60 @@ classDiagram
     class ReviewService {
         +list(userId) ReviewList
         +listDuplicates(userId) DuplicatePair[]
-        +dismiss(userId, transactionId) void
+        +dismiss(userId, transactionId, version) void
         +retry(userId, messageId) IngestResult
     }
     class ReviewList {
         +Transaction[] uncategorized
         +DuplicatePair[] duplicates
-        +IngestMessage[] unparsed
+        +UnparsedEntry[] unparsed
         +number count
     }
     class IngestPipeline
     class TemplateRegistry
     class IngestionRepository
     class TransactionRepository
-    ConnectionService --> IngestionRepository : TOKEN#, CONN#, messageStats
+    ConnectionService --> IngestionRepository : TOKEN#, CONN#
     ConnectionService --> TemplateRegistry : senderAllowlist
     ConnectionService ..> GmailSetup : returns
     ConnectionService ..> ConnectionView : returns
-    ConnectionView *-- DeliveryStats
     IngestPipeline --> DkimVerifier
-    ReviewService --> TransactionRepository : review GSI
-    ReviewService --> IngestionRepository : unparsed MSG#
+    ReviewService --> TransactionRepository : review GSI, uncategorized index
+    ReviewService --> IngestionRepository : MSG#, UNPARSED#
     ReviewService --> IngestPipeline : retry processEmail
     ReviewService ..> ReviewList : returns
 ```
 
+`ConnectionService.createGmail` first revokes every connection of the user that is not
+`revoked` (deletes its `TOKEN#` item and sets `status = revoked`) and creates the new
+`pending` one in the same `TransactWriteItems`, so a user has at most one working key
+(Clarification 4). `rotate` swaps the token on the same connection and sets it `pending`.
 `ConnectionService.authenticate` hashes the bearer token and looks up `TOKEN#<sha256>`. A
 revoked token has no item, so the lookup fails and `IngestRouter` returns `401`. The token is
 returned only once, from `createGmail` or `rotate`, and is never stored or logged.
 `isStale(now)` on `Connection` compares `lastSeenAt` with a 24-hour threshold (01-S09).
-`ConnectionView.lastSevenDays` counts the emails received in the last 7 days by outcome, so
-the Connections page shows, for example, "12 imported, 1 not understood, 0 rejected" and a
-problem with a template or with DKIM is visible instead of silent.
+`ConnectionView.connection` carries only `id`, `status`, `tokenPrefix`, `lastSeenAt`,
+`createdAt`, and `revokedAt`, never the token's hash or the owner. Feature 001 builds no
+delivery counts per outcome (task T112): the Connections page shows the status and the
+script's last contact. `rotate` and `revoke` of an unknown connection are `404`.
 
 `DkimVerifier.verify` passes when at least one valid signature's `d=` equals `dkimDomain` or
-is a subdomain of it; other signatures on the same email are ignored. `ReviewList.unparsed`
+is a subdomain of it; other signatures on the same email are ignored. It returns `false` only
+for a definite failure, and throws `ServiceUnavailableError` when the DNS lookup fails or the
+bank's signature gives a `temperror`. `ReviewList.unparsed`
 shows each message's reason in words ("Card ending 1111 isn't linked to an account").
-`ReviewService.retry` reads the `MSG#` item and calls `processEmail` again with its stored
-`rawRef`, after the `MSG#` status is reset, so an email can be processed once its card has
-been added to an account or a template has been fixed.
+`ReviewService.retry` reads the `MSG#` item, sets it to `processing` (keeping its reason), and
+calls `processEmail` again with its stored `rawRef` and `receivedAt`, so an email can be
+processed once its card has been added to an account or a template has been fixed. The
+`UNPARSED#` entry is removed only once that ends `imported` or `rejected`; a still-`unparsed`
+outcome rewrites it with the new reason. If processing throws, the `MSG#` item goes back to
+`unparsed` with its reason and the entry stays, so the email is still listed and can be
+retried (task T179); a retry left `processing` for over a minute can be retried again. An
+email received more than 30 days ago is gone: retry throws `GoneError` (410) and removes the
+entry, and `list` does not show it (FR-025a). `ReviewList.uncategorized` is read with
+`TransactionRepository.listUncategorized`, newest first, and `count` is the sum of the three
+lists, the number the shell's Review badge shows. `dismiss` adds each transaction's id to the
+other's `declinedDuplicateIds`.
 
 ### 5c. Accounts
 
@@ -2252,38 +2635,68 @@ classDiagram
     class Normalizer {
         +normalize(merchantRaw) string
     }
+    class RuleSet {
+        +Map rules
+        +get(merchantKey) Rule
+    }
     class Categorizer {
-        +categorize(userId, merchantKey) Categorization
+        +categorize(ruleSet, merchantKey) Categorization
     }
     class Categorization {
         +string categoryId
         +string[] tagIds
         +TransactionKind kind
-        +string categorizedBy
-        +string status
+        +CategorizedBy categorizedBy
     }
     class RuleService {
-        +upsert(userId, merchantKey, categoryId, tagIds, kind) Rule
+        +upsert(userId, merchantKey, categoryId, tagIds, kind) RuleSaved
+    }
+    class RuleSaved {
+        +Rule rule
+        +number filed
     }
     class ReferenceRepository
-    Categorizer --> ReferenceRepository : user rule, then GLOBAL rule
+    class TransactionService
+    Categorizer --> RuleSet : the user's rule for the key
     Categorizer ..> Categorization : returns
+    RuleSet ..> ReferenceRepository : loaded by listRules or getRule
+    RuleService --> Normalizer : key already normalized
     RuleService --> ReferenceRepository : validate IDs, putRule
+    RuleService --> TransactionService : fileWaiting
+    RuleService ..> RuleSaved : returns
 ```
 
-`Normalizer` lower-cases the merchant text, strips digits, store numbers, and padding, and
-returns a stable `merchantKey` such as `automercado`. `Categorizer` returns
-`categorizedBy = rule` for a user rule, `global` for a global rule, and status
-`pending_review` with no category when nothing matches. It is deterministic. When the rule
-that matched has a `kind`, `Categorization.kind` carries it and replaces the kind the template
-derived (for example, a rule that files the BAC row `DTR:inversiones_hapi_VT` as a
-`transfer`, because it is money sent to the user's own broker account). A manual entry keeps the kind the user picked. Category, tag, and kind
-changes on an existing transaction go through `TransactionService.update` (section 4), and a
-category set by the user (`categorizedBy = user`) is never replaced by a merge.
+`Normalizer` lower-cases the merchant text, removes every character that is not a letter, a
+digit, or white space, removes every run of 1 to 5 digits (store numbers), collapses white
+space, and trims, so `AUTOMERCADO ESCAZU 042` and `Automercado  Escazu 17` both give
+`automercado escazu`. A run of 6 or more digits is kept, so `TEF A : 987654321` gives
+`tef a 987654321` and transfers to different accounts stay different merchants. Accents are
+kept, and an empty result means the transaction has no merchant: no rule can cover it.
+
+`RuleSet` holds the user's rules by key: a statement import loads them once with
+`listRules`, and an alert or a manual entry loads the one it needs with `getRule`.
+`Categorizer` returns the rule's category, tags, and kind with `categorizedBy = rule` when the
+user has a rule for the key, and no category (`categorizedBy` empty) otherwise. There are no
+global rules. It is deterministic. When the rule has a `kind`, `Categorization.kind` carries
+it and replaces the kind the template derived for a statement row or an alert (for example, a
+rule that files the BAC row `DTR:inversiones_hapi_VT` as a `transfer`, because it is money
+sent to the user's own broker account). A manual entry keeps the kind the user picked.
+Category, tag, and kind changes on an existing transaction go through
+`TransactionService.update` (section 4), and a merge never replaces a value the user set by
+hand (`userSetFields`).
+
+`RuleService.upsert` checks that the key is already normalized (`normalize(key) === key`),
+validates the ids, and puts `RULE#<merchantKey>`, replacing any earlier rule for that
+merchant. It then calls `TransactionService.fileWaiting`, and returns `RuleSaved {rule,
+filed}`. A rule with a category files every waiting transaction of its merchant; a rule with
+only a kind changes the kind where it may (not a manual entry, kind not set by hand), and
+counts in `filed` those that become `transfer` or `card_payment`. Transactions that already
+have a category are never changed.
 
 There is no catch-all: no rule and no fallback ever files a transaction under "Other" or any
 other category on its own. A transaction that no rule settles stays without a category
-("Uncategorized") and waits in the review inbox until the user decides.
+("Uncategorized") and, unless it is a transfer or a card payment, waits in the review inbox
+until the user decides.
 
 ### Catalog and settings
 
@@ -2313,7 +2726,6 @@ classDiagram
         +Category[] categories
         +run() void
     }
-    class BudgetService
     class ReferenceRepository
     class Category
     class Tag
@@ -2323,26 +2735,27 @@ classDiagram
     Catalog *-- Category
     Catalog *-- Tag
     SettingsService --> ReferenceRepository : getSettings, putSettings
-    SettingsService --> BudgetService : rebuildWeekly when weekStart changes
     SettingsService ..> UserSettings : returns
     GlobalCatalogSeed --> ReferenceRepository : GLOBAL CAT# items
 ```
 
 - **`CatalogService.list`** returns the global categories followed by the user's own, and the
-  user's tags, each sorted by name, without archived entries. It is the one source for every
-  category select and tag `ChipSelect` in the UI.
+  user's tags, each sorted by name (`localeCompare` with the `es` locale). It is the one
+  source for every category select and tag `ChipSelect` in the UI.
 - **`createCategory` and `createTag`** write a `CAT#<id>` or `TAG#<id>` item under the user's
-  partition with `scope = user` and a generated id. `assertNameFree` compares names without
+  partition with `scope = user` and a ULID id. `assertNameFree` compares names without
   case or surrounding spaces against the global and the user's entries and throws
   `ConflictError` (409) when the name is taken. Renaming and archiving stay in the backlog
   with the rule editor (02-S04).
-- **`SettingsService.get`** returns the `PROFILE` item, or the defaults (`timeZone`
-  `America/Costa_Rica`, `weekStart` `MONDAY`) when the user has none yet. **`update`** writes
-  it; when `weekStart` changed, it then calls `BudgetService.rebuildWeekly(userId)`, which
-  rebuilds the rollups of every weekly budget with the same backfill as 03-S10, so the change
-  takes effect at once.
+- **`SettingsService`** arrives with feature 03, the first that reads the week start; the
+  Settings page of feature 002 has only the Categories and Tags sections.
+  **`SettingsService.get`** returns the `PROFILE` item, or the default
+  (`weekStart` `MONDAY`, no `timeZone`) when the user has none yet. **`update`** writes the
+  `PROFILE` item and calls nothing else: weekly periods are computed from `weekStart` when
+  the Budgets page is read, so every weekly budget follows the new day at once.
 - **`GlobalCatalogSeed`** writes the global categories below as `PK = GLOBAL`, `SK =
-  CAT#<id>`, `scope = global` items when the stacks are deployed (see the
+  CAT#<id>`, `scope = global` items when the Data stack is created and whenever the list of
+  items changes, because the items are the custom resource's parameters (see the
   [architecture](architecture.md)). It is idempotent: running it again overwrites the same
   items. There are no global tags; tags are always the user's own.
 
@@ -2371,22 +2784,19 @@ classDiagram
     class BudgetService {
         +create(userId, input) Budget
         +update(userId, budgetId, changes) Budget
-        +rebuildWeekly(userId) void
-        -backfill(userId, budget) void
+        +delete(userId, budgetId, version) void
     }
     class BudgetMatcher {
-        +matches(txn, budget) boolean
-        +matching(txn, budgets) BudgetMatch[]
-    }
-    class BudgetMatch {
-        +string budgetId
-        +string periodStart
-        +number limitCents
+        +matches(slice, budget) boolean
     }
     class PeriodCalculator {
-        +periodStart(localDate, budget, weekStart) string
-        +periods(budget, count, today) string[]
-        +daysInPeriod(periodStart, budget) number
+        <<shared/>>
+        +periodStart(date, budget, weekStart) string
+        +periodEnd(date, budget, weekStart) string
+        +daysInPeriod(date, budget, weekStart) number
+        +daysLeft(today, budget, weekStart) number
+        +elapsedDays(today, budget, weekStart) number
+        +state(today, budget) BudgetState
     }
     class BudgetAnalyticsService {
         +progress(userId, today) BudgetProgress[]
@@ -2394,56 +2804,81 @@ classDiagram
     }
     class BudgetProgress {
         +Budget budget
+        +BudgetState state
         +string periodStart
         +string periodEnd
         +number daysLeft
-        +number spentCents
-        +number limitCents
-        +number remainingCents
+        +number spentMinor
+        +number limitMinor
+        +number remainingMinor
+        +number overByMinor
         +number percent
-        +number overByCents
-        +number expectedCents
+        +number expectedMinor
+        +Pace pace
+        +number paceByMinor
     }
     class BurndownSeries {
         +string[] dates
-        +number[] cumulativeSpentCents
-        +number[] paceCents
-        +number limitCents
+        +number[] cumulativeSpentMinor
+        +number[] paceMinor
+        +number limitMinor
     }
+    class SpendingSlice
     class ReferenceRepository
-    class TransactionRepository
     class AggregateRepository
-    BudgetService --> ReferenceRepository : validate IDs, BUDGET#
-    BudgetService --> TransactionRepository : listByDate for backfill
-    BudgetService --> AggregateRepository : replaceBudgetItems
-    BudgetService --> BudgetMatcher
-    BudgetService --> PeriodCalculator
-    BudgetMatcher --> PeriodCalculator
-    BudgetMatcher ..> BudgetMatch : returns
-    BudgetAnalyticsService --> ReferenceRepository : listBudgets
-    BudgetAnalyticsService --> AggregateRepository : P# and D# items
+    BudgetService --> ReferenceRepository : validate IDs, listBudgets, putBudget, updateBudget, deleteBudget
+    BudgetAnalyticsService --> ReferenceRepository : listBudgets, getBudget, getSettings
+    BudgetAnalyticsService --> AggregateRepository : querySlices
+    BudgetAnalyticsService --> BudgetMatcher
     BudgetAnalyticsService --> PeriodCalculator
+    BudgetMatcher ..> SpendingSlice : reads
     BudgetAnalyticsService ..> BudgetProgress : returns
     BudgetAnalyticsService ..> BurndownSeries : returns
 ```
 
-`BudgetMatcher.matches` returns true when `txn.countsAsSpending()`, the transaction's
-category is in `categoryIds` (or the list is empty), and it has any of `tagIds` (or the list
-is empty). `BudgetProgress.percent` is `round(spent / limit × 100)` with no upper bound, so
-an exceeded budget reads above 100. `BurndownSeries.paceCents` is the even-spending line,
-`limit × day ÷ daysInPeriod`. The week-start day and time zone come from the user's settings.
+`BudgetService` validates and stores the budget item and nothing else. `create` checks that
+the category and tag ids exist, that no other budget has the same `nameKey` (the name trimmed
+and lower-cased), and that the user has fewer than 20 budgets, then puts `BUDGET#<id>`.
+`update` is conditional on `version` and never changes `currency`. `delete` removes the item
+with its `version` (`409` when it changed, `404` when it is gone) and touches no transaction,
+category, tag, slice, or other budget. There is no backfill and no `rebuildWeekly`: no budget
+holds a total, so a new, edited, or deleted budget, or a new week-start day, needs no
+recount.
 
-`BudgetProgress.expectedCents` is the same even pace for today only, `round(limit ×
-elapsedDays ÷ daysInPeriod)`, where `elapsedDays` counts today. It is the pace tick on the
-budget's `Meter` and the basis of the card's pace sentence (section 2d). `periodStart`,
-`periodEnd`, and `daysLeft` (days after today until the period ends) come from
-`PeriodCalculator` and label the card. `BurndownSeries.dates` holds every date of the period,
-`paceCents` has one value per date, and `cumulativeSpentCents` has one value per date up to
-and including today (so it is shorter than `dates` until the period ends); the chart then
-shows the rest of the period as empty and not as flat spending. `limitCents` is the limit
-line.
-`BudgetService.rebuildWeekly` runs `backfill` for each of the user's weekly budgets; it is
-called only by `SettingsService` when the week-start day changes.
+`BudgetMatcher.matches(slice, budget)` returns true when `slice.currency` equals
+`budget.currency`, the slice's category is in `categoryIds` (or the list is empty), and the
+slice has any of `tagIds` (or the list is empty). A slice holds only spending (`expense` and
+`refund` flows), so income, transfers, and card payments never reach the matcher, and a
+transaction counts at most once per budget because it is in exactly one slice.
+
+`PeriodCalculator` lives in `shared/`, so the API and the budget dialog and cards use the
+same rules. It works on `yyyy-mm-dd` Costa Rica dates. `periodStart`, `periodEnd`,
+`daysInPeriod`, `daysLeft` (days after today until the period ends), and `elapsedDays`
+(days from the start to today, today included) follow the budget's `period` and the user's
+`weekStart`; `state` is `running`, `upcoming` (a custom range before its start), or `ended`
+(a custom range after its end), and is derived, never stored.
+
+`BudgetAnalyticsService.progress(userId, today)` lists the budgets, computes each one's
+current period, queries the slices of the date ranges those periods cover with
+`AggregateRepository.querySlices`, and sums `spentMinor` over the matching slices of each
+budget at read time; nothing is recounted. `BudgetProgress.percent` is
+`round(spent × 100 ÷ limit)` with no upper bound, so an exceeded budget reads above 100 and
+a budget with more refunds than purchases reads below 0. `remainingMinor` is limit minus
+spent and `overByMinor` is `max(0, spent − limit)`. `expectedMinor` is the even pace for
+today only, `round(limit × elapsedDays ÷ daysInPeriod)`; it is the pace tick on the budget's
+`Meter` and the basis of the card's pace sentence (section 2d). `pace` is `on` when spent is
+within 5% of the limit of `expectedMinor`, otherwise `ahead` or `under`, and `paceByMinor` is
+the distance from `expectedMinor`. The list is ordered with running and upcoming budgets by
+`percent` descending, then ended custom ranges by `endDate` descending.
+
+`BudgetAnalyticsService.burndown(userId, budgetId, today)` sums the matching slices of the
+budget's current period per date. `BurndownSeries.dates` holds every date of the period,
+`paceMinor` is the even-spending line `limit × day ÷ daysInPeriod` with one value per date,
+and `cumulativeSpentMinor` has one value per date up to and including today (so it is shorter
+than `dates` until the period ends); the chart then shows the rest of the period as empty
+and not as flat spending. `limitMinor` is the limit line. All amounts are minor units of the
+budget's currency, and the week-start day comes from the user's settings (the dates are
+Costa Rica dates, not a setting).
 
 ---
 ## 8. Module 04: Dashboard
@@ -2903,8 +3338,12 @@ classDiagram
   query `from:(notificacionbac@baccredomatic.cr OR bncontacto@bncr.fi.cr)
   -label:financeapp-processed` built from `IngestConfig.senders`, and sends each message's raw
   MIME (`getRawContent()`) to `POST /ingest/gmail`.
-- A message is labelled only after a `2xx` response, so failures are retried on the next run.
-  A `401` removes the trigger, because the token was revoked.
+- A message is labelled only after a `2xx` response, so failures (including the `503` for a
+  DKIM key that could not be looked up) are retried on the next run. A `401` removes the
+  trigger, because the token was revoked.
+- `run()` sends every message of each thread the search returns. A later alert in a labelled
+  thread is unlabelled, so the thread is found again; its earlier messages are answered
+  `duplicate` by their permanent `MSG#` claims (feature 001 T162).
 - Every run ends with `POST /ingest/gmail/heartbeat`, which keeps the connection from being
   marked stale during a week with no purchases.
 - The token is read from `PropertiesService`, never written in the script source.

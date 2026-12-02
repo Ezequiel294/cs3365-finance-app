@@ -58,7 +58,7 @@ confirms that baseline (constitution V).
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T008 Confirm feature 001 is done: every task in `specs/001-accounts-and-transaction-ingestion/tasks.md` is checked, `npm test` and `npm run typecheck` pass on this branch, and the 001 stacks are deployed; record the baseline commit in `specs/002-categorization-and-rules/demo.md`
+- [X] T008 Confirm feature 001 is done: every task in `specs/001-accounts-and-transaction-ingestion/tasks.md` is checked, `npm test` and `npm run typecheck` pass on this branch, and the 001 stacks are deployed; record the baseline commit in `specs/002-categorization-and-rules/demo.md`
 
 **Checkpoint**: Foundation ready; user story work can begin
 

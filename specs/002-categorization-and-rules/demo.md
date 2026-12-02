@@ -266,16 +266,17 @@ accuracy.test.ts` (SC-003: 30 corrections answered "Always", then 90 new transac
 other case, padding, and store numbers: **90/90 = 100%** filed as expected, at least 80%
 required), and `app/lib/filing-label.test.ts` ("Filed by your rule for {merchant}").
 
-The tests and code were written before an interrupted run; this run checked that each test
-catches a bug by breaking the code on purpose and restoring it (`~/tmp/p002/mutate.sh`, 16
+The tests and code were written by an earlier run that was interrupted; this run checked that
+each test catches a bug by breaking the code on purpose and restoring it (`~/tmp/p002/mutate.sh`, 16
 mutations): the categorizer answering "no rule" always (5 failures), the rule set finding
 nothing (4), the CSV categorize call removed (3) or reading another user's rules (3), the
 alert categorize call removed (1) or reading another user's rule (2), the rule's kind never
 applied (2), a manual entry's hand tags replaced (1) or its kind taken from the rule (1), the
 manual-entry lookup removed (3, including the accuracy test), the rule label removed (1), and
-a new row's rule category dropped (2). Two merge mutations (the row's category never taken, its tags
-never added) failed no test, so the two merge tests above were added; those and two more (the row's category taken over
-the kept one, tags set by hand replaced) now each fail one of them.
+a new row's rule category dropped (2). Two merge mutations (the row's category never taken,
+its tags never added) failed no test, so the two merge tests above were added; those and two
+more (the row's category taken over the kept one, tags set by hand replaced) now each fail
+one of them.
 `npm run test -- accuracy` runs the SC-003 test alone without an extra script.
 
 `npm run typecheck`: clean. `npx vitest run`: 69 files, 432 tests, all pass. `npx next
@@ -318,3 +319,112 @@ Still needs a person: the "Filed by your rule for {merchant}" line and "Choose
 automatically" in a browser, and S5.1 and S5.3 by alert email, which needs a real mailbox
 (the redacted sample alerts fail DKIM on the deployed app, as in 001's demo; the unit tests
 cover both).
+
+## Phase 8: Polish
+
+### T092: logs
+
+`api/test/unit/logging.test.ts` gained three cases that run through the real handlers with
+the Powertools logger captured: a category edit and a rule save that files two waiting
+transactions (each saved, then failed with a store error carrying the items), a catalog
+create (saved and failed), and a statement import filed by the user's rules (processed and
+failed). None may log an amount, a merchant text, the merchant key (also URL-encoded), or a
+category name. The first case **failed** on the old code: a failed `PUT /api/rules/{key}`
+logged its path, `/api/rules/super%20fresh`, so a 500 put the merchant in CloudWatch. The
+central error handler now logs `/api/rules/{merchantKey}` (`routeForLog` in
+`api/src/error-handler.ts`). The other cases passed at once.
+
+### T093: 001's SC-004 (15 s) with rows covered by rules
+
+`api/scripts/generate-statement.ts` gained `--merchants=A,B,...`: every row's description is
+one of the given texts in turn plus a store number (kinds, amounts, and totals unchanged;
+`generate-statement.test.ts` checks the four keys, 1,250 rows each, and that the default file
+is byte for byte the same). The file: `node api/scripts/generate-statement.ts perf.csv 5000
+--merchants="SODA LA ESQUINA,FARMACIA FISCHEL,GASOLINERA DELTA,LIBRERIA LEHMANN"`, 423,145
+bytes. Each test user got three rules (Eating out, Health, Fuel, all with one tag), so 3,750
+rows (75%) are covered and 1,250 wait (`~/tmp/p002/perf.sh`).
+
+1. First run (`synthetic-p3-002perf`, the Phase 7 code): **`FAILED` after 1.5 s** of worker
+   time, "The import stopped before it finished", with `TransactionCanceledException` in the
+   worker's log. The 16 row writes in flight all updated the same category and tag rollup
+   items; DynamoDB cancelled them with `TransactionConflict` until a row used up R8's 5
+   retries. Research R8 was revised first (`revise(implement): batch rule-filed import rows
+   by rollup item`, with the class diagram and the 01-S02 sequence), then
+   `process-csv-rollups.test.ts` was written against a store that cancels a write touching a
+   rollup item another write is changing, refuses writes over 100 items, and cancels a whole
+   write on an existing row claim. Both its tests **failed** on the old code (the import
+   ended `FAILED`). `processCsv` now groups new rule-filed rows by the rollup items they touch
+   and writes up to 49 of them per `TransactWriteItems` with `TransactionService.saveBatch`,
+   never runs two writes that share a rollup item at once, and writes a batch refused by a
+   row claim again row by row. Four mutations of the new code (no key check, no batching, no
+   row-by-row fallback, no 100-item cap) each fail those tests.
+2. Second run (`synthetic-p3-002perf2`, cold start): `DONE`, 5,000 imported, 0 row errors,
+   totals match. Worker `Duration: 9962.44 ms` (init 358 ms); `DONE` first seen 12.1 s after
+   the upload completed (each poll is a 1 s Lambda invoke). 1,250 rows wait in Review; the
+   Fuel total for October holds 1,250 transactions.
+3. Third run (`synthetic-p3-002perf3`, warm): `DONE`, 5,000 imported, worker 10,592 ms,
+   `DONE` seen 12.0 s after the upload.
+
+**SC-004 (15 s) is met** with three quarters of the rows filed by rules: about 10 to 10.6 s of
+worker time plus the browser's 2 s poll, about the same as 001's measurement without rules.
+
+### T094: 360 px, states, and accessibility
+
+Checked in the code of `/settings` (`CatalogEditor`), `/transactions` with
+`TransactionDialog`, `/review` (`UncategorizedRow`), and `QuickAddTransaction`, against class
+diagram 2b rule 8. Each route has `loading.tsx` (a skeleton) and `error.tsx` (an error state
+with "Try again"); Settings shows "No tags yet…" and the tag pickers a hint with a link to
+Settings when there are no tags. No fixed width wider than 360 px; rows stack below the `sm`
+breakpoint. Colours of text on their backgrounds are at least 4.5:1 (secondary `#52514e`,
+negative `#b42828`, white on accent `#256abf`); a pressed tag chip shows "✓" as well as its
+colour, and `aria-pressed`; every action is a `button`, link, `select`, or form, so it is
+reachable by keyboard; `:focus-visible` draws a 2 px outline everywhere. **One failure,
+fixed**: the category `select` in each "To categorize" row had only a screen-reader label;
+it now has a visible "Category" label (the row's text completes it for screen readers).
+Deployed with the rest of the phase. Without a session `/review` answers `307` to
+`/sign-in`, and the API `401`.
+
+Still needs a person: the four screens at 360 px in a signed-in browser, including their
+loading and error states and a keyboard-only pass.
+
+### T095: quickstart scenarios on the deployed app
+
+Run by invoking `ApiFn` as `synthetic-p3-002q` with one account "BAC dólares" and the BAC
+sample imported (`~/tmp/p002/quickstart.sh`), after the Phase 8 deploy:
+
+| Story | Step | Result |
+|---|---|---|
+| 02-S02a | `GET /api/catalog` | 16 categories, all built-in; no tags ✅ |
+| 02-S02a | Add tag University; then `university`; category Groceries | `201`; `409` "You already have a tag called University."; `409` "You already have a category called Groceries." ✅ |
+| 02-S06 | `GET /api/review` after the import | 63 waiting, `count` 63, no transfer listed ✅ |
+| 02-S06 | File one row as Groceries | `200`, `offerRule: {merchantKey: "sinpe movil promerica"}`; count 63 → 62 ✅ |
+| 02-S06 | 20 rows in under 2 minutes (SC-002) | Needs a person; Phase 5's demo records the API timing |
+| 02-S02 | A purchase → Eating out + University + Hobby, then remove Hobby | `categorizedBy: "user"`, 2 tags then 1 ✅ |
+| 02-S02 | `aws dynamodb get-item` on Aggregates for November | Eating out: 1,250 minor units, 1 transaction; University: the same; Hobby: 0 and 0 after the removal ✅ |
+| 02-S05 | Three waiting "SPOTIFY P1/P2/P3" entries; Subscriptions on one; `PUT` the offered rule `spotify p` | `filed: 2` ✅ |
+| 02-S03 | Manual entry "SPOTIFY P9" without a category | Subscriptions, `categorizedBy: "rule"`, not waiting ✅ |
+| 02-S03 | Manual entry "TIENDA NUEVA" | No category, waiting ✅ |
+| 02-S05 | `DTR:inversiones_hapi_VT` → type `transfer`; `PUT` the rule with type `transfer` | `offerRule: {merchantKey: "dtr inversiones hapi vt"}`; rule saved, `filed: 0` (no other waiting row); a later statement row from it arrives as a transfer (Phase 7 table) ✅ |
+| 02-S03 | Alert merged into a hand-filed transaction | Needs a real mailbox (the sample alerts fail DKIM on the deployed app); covered by `transaction-service.merge.test.ts` |
+
+Section 2's backfill ran after the first 002 deployment (Phase 5).
+
+`npm run typecheck`: clean. `npx vitest run`: 70 files, 439 tests, all pass. `npx next build`:
+succeeds. Deploy: no `AWS::SSM::Parameter`; Data unchanged, Api and Web `UPDATE_COMPLETE`.
+
+### Synthetic data clean-up
+
+After the runs above, every item whose `PK` begins with `USER#synthetic-` was deleted from
+the four `FinanceAppP3Data` tables (`~/tmp/p002/cleanup.mjs`: a scan filtered on that
+prefix, refusing any other key, then `BatchWriteItem` deletes), and the synthetic users'
+objects in the raw-ingest bucket. The users were `synthetic-p3-002`, `-002b`, `-002u5`,
+`-002u5b`, `-002perf`, `-002perf2`, `-002perf3`, and `-002q`. No item of any other user
+existed; the 16 `GLOBAL` catalog items were kept.
+
+| Table or bucket | Deleted | Left |
+|---|---|---|
+| `Transactions` items | 10,457 | 0 |
+| `Reference` items | 34 | 16 (`GLOBAL` catalog) |
+| `Ingestion` items | 10,325 | 0 |
+| `Aggregates` items | 32 | 0 |
+| raw-ingest objects (`imports/synthetic-…`) | 6 | 0 |

@@ -298,11 +298,17 @@ describe("IngestPipeline.processCsv with the user's rules (02-S03, research R3)"
 
   it("categorizes in the parse step, so the row given to the save already carries it (before the duplicate check)", async () => {
     const seen: { merchantRaw: string; categoryId?: string }[] = [];
-    const svc = (ctx.pipeline as unknown as { deps: { transactions: { saveMatched: (...a: unknown[]) => Promise<unknown> } } }).deps.transactions;
+    const svc = (ctx.pipeline as unknown as { deps: { transactions: { saveMatched: (...a: unknown[]) => Promise<unknown>; saveBatch: (...a: unknown[]) => Promise<unknown> } } }).deps.transactions;
     const original = svc.saveMatched.bind(svc);
     svc.saveMatched = async (...args: unknown[]) => {
       seen.push(args[1] as { merchantRaw: string; categoryId?: string });
       return original(...args);
+    };
+    // A rule-filed row may be saved in a batch (research R8).
+    const originalBatch = svc.saveBatch.bind(svc);
+    svc.saveBatch = async (...args: unknown[]) => {
+      for (const r of args[1] as { parsed: { merchantRaw: string; categoryId?: string } }[]) seen.push(r.parsed);
+      return originalBatch(...args);
     };
     await startImport(ctx, "imp-r", BAC_USD, "bac-statement-usd.csv");
     expect(seen.find((p) => p.merchantRaw.startsWith("SINPE MOVIL Gasolina"))?.categoryId).toBe("fuel");

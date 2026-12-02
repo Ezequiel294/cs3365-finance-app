@@ -20,12 +20,20 @@ export function toResponse(error: unknown): { status: number; body: ErrorBody } 
   return { status: 500, body: { code: 'INTERNAL', message: 'Something went wrong. Try again.' } };
 }
 
+/**
+ * The path as logged: a rule's path segment is its merchant key, which names a merchant, so it
+ * is replaced by the route's placeholder (constitution VII).
+ */
+export function routeForLog(pathname: string): string {
+  return pathname.replace(/^(\/api\/rules\/)[^/]+/, '$1{merchantKey}');
+}
+
 /** Registers the central handler on a Powertools router (research R12). */
 export function registerErrorHandler(app: Router, logger: AppLogger): void {
   app.errorHandler(Error, async (error, reqCtx) => {
     const { status, body } = toResponse(error);
     if (status >= 500) {
-      logger.requestFailed(error, { method: reqCtx.req.method, route: new URL(reqCtx.req.url).pathname });
+      logger.requestFailed(error, { method: reqCtx.req.method, route: routeForLog(new URL(reqCtx.req.url).pathname) });
     }
     return json(status, body);
   });

@@ -248,10 +248,10 @@ inbox.
 
 **Purpose**: Checks that span every story
 
-- [ ] T092 [P] Extend `api/test/unit/logging.test.ts`: a category edit, a rule save with filing, a catalog create, and a categorized import never log an amount, merchant text, merchant key, or category name tied to a merchant (constitution VII)
-- [ ] T093 [P] Re-measure 001's SC-004: add an option to `api/scripts/generate-statement.ts` that repeats a few merchant texts across the 5,000 rows, save rules for those merchants for the test user so at least half the rows are covered, upload the file, and record whether it is still within 15 s in `specs/002-categorization-and-rules/demo.md` (research R8); if it is not, record the time and revise research R8 in a `revise(implement)` commit before changing the code
-- [ ] T094 Check `/settings`, `/transactions` with `TransactionDialog`, `/review`, and the quick-add dialog at 360 px wide, their loading, empty, and error states, and class diagram 2b rule 8 (contrast, nothing told by colour alone, visible labels and focus, keyboard reachability); fix what fails in the page's own files
-- [ ] T095 Run every scenario of `specs/002-categorization-and-rules/quickstart.md` on the deployed app and record the results in `specs/002-categorization-and-rules/demo.md`
+- [x] T092 [P] Extend `api/test/unit/logging.test.ts`: a category edit, a rule save with filing, a catalog create, and a categorized import never log an amount, merchant text, merchant key, or category name tied to a merchant (constitution VII)
+- [x] T093 [P] Re-measure 001's SC-004: add an option to `api/scripts/generate-statement.ts` that repeats a few merchant texts across the 5,000 rows, save rules for those merchants for the test user so at least half the rows are covered, upload the file, and record whether it is still within 15 s in `specs/002-categorization-and-rules/demo.md` (research R8); if it is not, record the time and revise research R8 in a `revise(implement)` commit before changing the code
+- [x] T094 Check `/settings`, `/transactions` with `TransactionDialog`, `/review`, and the quick-add dialog at 360 px wide, their loading, empty, and error states, and class diagram 2b rule 8 (contrast, nothing told by colour alone, visible labels and focus, keyboard reachability); fix what fails in the page's own files
+- [x] T095 Run every scenario of `specs/002-categorization-and-rules/quickstart.md` on the deployed app and record the results in `specs/002-categorization-and-rules/demo.md`
 
 ---
 

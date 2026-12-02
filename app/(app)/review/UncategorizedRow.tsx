@@ -47,19 +47,22 @@ export function UncategorizedRow({ id, label, merchant, categories, children }: 
   return (
     <li className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between">
       <div className="min-w-0">{children}</div>
-      <label className="sr-only" htmlFor={`cat-${id}`}>
-        Category for {label}
-      </label>
-      <select id={`cat-${id}`} defaultValue="" disabled={pending} onChange={(e) => file(e.target.value)} className={`${inputClass} sm:w-56`}>
-        <option value="" disabled>
-          Choose a category
-        </option>
-        {categories.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name}
+      {/* A visible label (class diagram 2b rule 8); the row's text completes it for screen readers. */}
+      <div className="flex flex-col gap-1 sm:w-56">
+        <label className="text-sm font-medium" htmlFor={`cat-${id}`}>
+          Category<span className="sr-only"> for {label}</span>
+        </label>
+        <select id={`cat-${id}`} defaultValue="" disabled={pending} onChange={(e) => file(e.target.value)} className={inputClass}>
+          <option value="" disabled>
+            Choose a category
           </option>
-        ))}
-      </select>
+          {categories.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.name}
+            </option>
+          ))}
+        </select>
+      </div>
     </li>
   );
 }

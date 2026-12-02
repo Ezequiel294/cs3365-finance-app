@@ -236,6 +236,31 @@ export class TransactionService {
     return { status: "saved", near: match.type === "near", transactionId: txn.id };
   }
 
+  /**
+   * Saves several new statement rows in one write (research R8): each row's TXN# item and its
+   * extra items (the row claim), plus the rows' netted rollup items once. The caller keeps the
+   * write within 100 items. A refused condition (a row claimed before) is an
+   * AlreadyClaimedError for the whole batch, which the caller writes again row by row.
+   */
+  async saveBatch(userId: string, rows: { parsed: ParsedTransaction; near?: Transaction; extraItems: TransactItem[] }[]): Promise<SaveResult[]> {
+    const built = rows.map((r) => {
+      const txn = this.buildFromParsed(userId, r.parsed);
+      if (r.near) this.flagNear(txn, r.near.id);
+      if (txn.reviewSK) txn.reviewPK = `USER#${userId}`;
+      setMerchantKey(txn);
+      setIndexKeys(userId, txn);
+      return txn;
+    });
+    const items = built.flatMap((txn, i) => [this.txns.putItem(userId, txn), ...rows[i].extraItems]);
+    try {
+      await this.write(userId, undefined, built, items);
+    } catch (e) {
+      if (isConditionFailure(e) && !isTransactionConflict(e)) throw new AlreadyClaimedError();
+      throw e;
+    }
+    return built.map((txn, i) => ({ status: "saved" as const, near: Boolean(rows[i].near), transactionId: txn.id }));
+  }
+
   private flagNear(txn: Transaction, existingId: string): void {
     txn.possibleDuplicateOf = existingId;
     txn.reviewSK = `DUPLICATE#${txn.localDate}#${txn.id}`;

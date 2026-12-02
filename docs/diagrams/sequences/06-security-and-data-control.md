@@ -32,7 +32,7 @@ sequenceDiagram
     API->>CS: list(userId)
     CS->>Ing: Query CONN#
     CS-->>UI: Gmail connection with status, token prefix, lastSeenAt
-    UI-->>U: ConnectionCard: StatusBadge "Working", when the last email arrived,<br/>what it can read, and the last 7 days as four StatTiles
+    UI-->>U: Gmail connection Section: StatusBadge "Working", the script's last contact,<br/>and what it can read. GmailActions holds Replace the key and Disconnect
     U->>UI: "Disconnect"
     UI-->>U: ConfirmDialog "Disconnect Gmail?":<br/>"New bank emails will stop arriving. Imported transactions stay."
     U->>UI: Confirm

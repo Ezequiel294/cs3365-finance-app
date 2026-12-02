@@ -45,7 +45,7 @@ sequenceDiagram
     participant AS as AccountService
     participant Ref as Reference
 
-    U->>UI: Accounts, "Add an account" (AccountDialog): "BAC colones", BAC, CRC,<br/>IBAN CR00010200000123456781, card 1111
+    U->>UI: Accounts, "Add an account" (AccountButton opens AccountDialog): "BAC colones",<br/>BAC, CRC, IBAN CR00010200000123456781, card 1111
     UI->>Web: createAccount(input)
     Web->>API: POST /api/accounts
     API->>API: Validate body (Zod): bank BAC or BN, currency CRC or USD,<br/>IBAN CR plus 20 digits, cards of 4 digits
@@ -78,6 +78,9 @@ from `http://localhost:3000`, and its event notification (prefix `imports/`, suf
 starts `ImportWorkerFn`, which runs the same `IngestPipeline` that emails use. The file is
 matched to a bank template, checked against the chosen account, and then each row is saved
 independently: a bad row is reported with its line number and reason while the rest import.
+An import that cannot finish never stays waiting: a failed upload is reported by the wizard,
+a worker error ends the import `FAILED`, and a job left `UPLOADING` or `PROCESSING` past its
+time limit is reported `FAILED` and its file can be imported again.
 
 ```mermaid
 sequenceDiagram
@@ -100,63 +103,77 @@ sequenceDiagram
     UI->>UI: SHA-256 of the file (crypto.subtle), refuse empty or over 1 MiB
     UI->>Web: startImport(accountId, fileName, sha256, size)
     Web->>API: POST /api/imports
-    API->>Imp: createImport(userId, accountId, sha256, size)
+    API->>Imp: createImport(userId, accountId, sha256, size, fileName)
     Imp->>Ref: Get ACCOUNT#id (must exist)
-    Imp->>Ing: Put FILE#sha256 (importId, UPLOADING)<br/>if it does not exist or its status is FAILED
+    Imp->>Ing: Put FILE#sha256 (importId, UPLOADING, updatedAt) if it does not exist,<br/>its status is FAILED, or it is stuck (UPLOADING over 5 min, PROCESSING over 2 min)
     alt File already imported or being imported
         Ing-->>Imp: ConditionalCheckFailed
         Imp-->>UI: 409 already imported, with that import's id
         UI-->>U: "This file was already imported", link to that import's result
-    else New file, or a retry of a failed one
-        Imp->>Ing: Put IMPORT#id (UPLOADING, accountId)
+    else New file, or a retry of a failed or stuck one
+        Imp->>Ing: Put IMPORT#id (UPLOADING, accountId, fileName, updatedAt)
         Imp->>S3: Presigned POST imports/userId/id.csv (1 byte to 1 MiB, 5 min)
         Imp-->>UI: importId + upload form
         UI->>S3: POST the file with the form fields
-        S3-)W: ObjectCreated event
-        W->>W: URL-decode the key into userId and importId
-        W->>Ing: Update IMPORT#id (PROCESSING)
-        W->>P: processCsv(userId, importId)
-        P->>Ref: Get ACCOUNT#id and query every ACCOUNT# (the user's IBANs)
-        P->>Ref: Query begins_with RULE# (the user's rules, once per import)
-        P->>S3: Get the object's bytes
-        P->>P: Decode as UTF-8, else Windows-1252, then split lines
-        P->>T: detect(lines)
-        P->>P: checkFile(template, account, preamble)
-        alt Not a BAC or BN statement, other bank, other currency, or unexpected columns
-            P->>Ing: Update IMPORT#id (FAILED, reason) and FILE#sha256 (FAILED)
-        else File accepted
-            P->>P: parseRow, validate (Zod), and resolve the kind of every row<br/>(an invalid row becomes a row error with its line number and reason)
-            P->>P: Normalizer.normalize and Categorizer.categorize(ruleSet, merchantKey)<br/>for every valid row (a rule's kind replaces the resolved kind)
-            P->>DM: Load the account's transactions from the first date minus 3 days<br/>to the last date plus 3 days (findNear, one paginated query)
-            loop Each valid row, 16 at a time
-                P->>DM: Match in memory (exact, near, or none),<br/>each existing transaction to at most one row
-                Note right of P: New rows that add to a rollup are grouped by the rollup<br/>items they touch and saved several per write with saveBatch<br/>of at most 100 items. No two writes in flight share a<br/>rollup item. A batch refused by a row claim is saved<br/>again row by row. See 002 research R8
-                P->>TS: save or merge(row, extra item ROWFP#hash)
-                Note right of TS: One TransactWriteItems: TXN (uncatPK and uncatSK<br/>while it waits for a category), the category and tag<br/>rollup deltas and the SLICE# ADD in Aggregates (no budgets read),<br/>and the row claim
-                alt Row claim already exists
-                    TS-->>P: AlreadyClaimedError, counted as already imported
-                else Saved, or merged with an email
-                    TS-->>P: transaction
+        alt The upload fails
+            UI->>Web: reportUploadFailed(importId)
+            Web->>API: POST /api/imports/id/upload-failed
+            API->>Imp: markUploadFailed(userId, id)
+            Imp->>Ing: Update IMPORT#id (FAILED, reason) and FILE#sha256 (FAILED),<br/>or 409 if the job is no longer UPLOADING
+            UI-->>U: "The file could not be uploaded. Try again.",<br/>and the same file can be chosen again at once
+        else Uploaded
+            S3-)W: ObjectCreated event
+            W->>W: URL-decode the key into userId and importId
+            W->>P: processCsv(userId, importId)
+            P->>Ing: Update IMPORT#id and FILE#sha256 (PROCESSING, updatedAt)
+            Note over P: From here, an error at any step sets IMPORT#id and FILE#sha256<br/>to FAILED with "The import stopped before it finished."
+            P->>Ref: Get ACCOUNT#id and query every ACCOUNT# (the user's IBANs)
+            P->>Ref: Query begins_with RULE# (the user's rules, once per import)
+            P->>S3: Get the object's bytes
+            P->>P: Decode as UTF-8, else Windows-1252, then split lines
+            P->>T: detect(lines)
+            P->>P: checkFile(template, account, preamble)
+            alt Not a BAC or BN statement, other bank, other currency, or unexpected columns
+                P->>Ing: Update IMPORT#id (FAILED, reason) and FILE#sha256 (FAILED)
+            else File accepted
+                P->>P: parseRow, validate (Zod), and resolve the kind of every row<br/>(an invalid row becomes a row error with its line number and reason)
+                P->>P: Normalizer.normalize and Categorizer.categorize(ruleSet, merchantKey)<br/>for every valid row (a rule's kind replaces the resolved kind)
+                P->>DM: Load the account's transactions from the first date minus 3 days<br/>to the last date plus 3 days (findNear, one paginated query)
+                loop Each valid row, 16 at a time
+                    P->>DM: Match in memory (exact, near, or none),<br/>each existing transaction to at most one row
+                    Note right of P: New rows that add to a rollup are grouped by the rollup<br/>items they touch and saved several per write with saveBatch<br/>of at most 100 items. No two writes in flight share a<br/>rollup item. A batch refused by a row claim is saved<br/>again row by row. See 002 research R8
+                    P->>TS: save or merge(row, extra item ROWFP#hash)
+                    Note right of TS: One TransactWriteItems: TXN (uncatPK and uncatSK<br/>while it waits for a category), the category and tag<br/>rollup deltas and the SLICE# ADD in Aggregates (no budgets read),<br/>and the row claim
+                    alt Row claim already exists
+                        TS-->>P: AlreadyClaimedError, counted as already imported
+                    else Saved, or merged with an email
+                        TS-->>P: transaction
+                    end
                 end
+                P->>Ref: ADD the saved rows to ACCOUNT#id transactionCount (one update)
+                P->>P: Compare the out and in totals of the rows, including those already imported,<br/>with the totals printed in the file (for BAC, also the debit and credit counts)
+                P->>Ing: Update IMPORT#id (DONE, counts, row errors, checksum)<br/>and FILE#sha256 (DONE)
             end
-            P->>Ref: ADD the saved rows to ACCOUNT#id transactionCount (one update)
-            P->>P: Compare out and in totals with the totals printed in the file
-            P->>Ing: Update IMPORT#id (DONE, counts, row errors, checksum)<br/>and FILE#sha256 (DONE)
+            loop Every 2 s until DONE or FAILED
+                UI->>Web: getImport(id)
+                Web->>API: GET /api/imports/id
+                API->>Imp: getImport(userId, id)
+                Imp->>Ing: Get IMPORT#id
+                Imp->>Imp: A job UPLOADING over 5 min or PROCESSING over 2 min<br/>since its updatedAt is reported FAILED
+                API-->>UI: Status, counts, failure reason
+            end
+            UI-->>U: ImportWizard step 3: four StatTiles (imported, between your accounts,<br/>merged, already imported), a StatusBadge for whether the totals match,<br/>and a table of each unreadable row, or the failure reason
         end
-        loop Every 2 s until DONE or FAILED
-            UI->>Web: getImport(id)
-            Web->>API: GET /api/imports/id
-            API->>Imp: getImport(userId, id)
-            Imp->>Ing: Get IMPORT#id
-            API-->>UI: Status, counts, failure reason
-        end
-        UI-->>U: ImportWizard step 3: four StatTiles (imported, between your accounts,<br/>merged, already imported), a StatusBadge for whether the totals match,<br/>and a table of each unreadable row
     end
 ```
 
 Re-running an import is safe: a row is claimed by its fingerprint in the same write that
 saves its transaction, so rows that were saved are skipped and rows that were not saved
-(for example because the worker stopped) import on the next try. Importing the BAC sample
+(for example because the worker stopped) import on the next try. The file's claim does not
+block that re-run: it is `FAILED`, or it is taken back once it has been `UPLOADING` for more
+than 5 minutes (the upload link has expired) or `PROCESSING` for more than 2 (the worker stops
+at 60 s). `/import?id=` shows the result of a past import (`ResultView`), which is where the
+"already imported" link leads. Importing the BAC sample
 into "BAC dólares" gives 65 rows, of which 58 are transfers between the holder's own
 accounts, and totals that match the bank's (see
 [Bank Formats](../bank-formats.md#5-import-checks-and-expected-results)). The transfers are
@@ -245,14 +262,14 @@ sequenceDiagram
     API->>RS: list(userId)
     RS->>Tx: Query review GSI (reviewPK = USER#id, reviewSK begins_with DUPLICATE#)
     RS-->>UI: Pairs with amount, currency, date, account, sources, versions
-    Note over UI: ReviewInbox shows each pair side by side
+    Note over UI: DuplicatePairs, rendered on the server, shows each pair side by side<br/>with its account, and PairActions holds the keep choice and the buttons
     alt Merge
-        U->>UI: "Same purchase, merge them" (keeps A, merges B into it)
+        U->>UI: Chooses which transaction to keep (A), then "Same purchase, merge them"
         UI->>Web: mergeDuplicate(keepId, dropId, keepVersion, dropVersion)
         Web->>API: POST /api/review/duplicates/merge
         API->>TS: merge(userId, keepId, dropId, versions)
         TS->>Tx: Get both
-        TS->>TS: Union of sources, the richer value of each field,<br/>values set by hand kept (research R3). Category, tags, and type:<br/>the side that set them by hand, else the side with a category (002, R7)
+        TS->>TS: A keeps its id and date. Union of sources, the richer value of each field,<br/>values set by hand kept (research R3). Category, tags, and type:<br/>the side that set them by hand, else the side with a category (002, R7)
         TS->>Tx: TransactWriteItems
         Note right of Tx: Update A (version check, uncatPK and uncatSK set or removed),<br/>delete B (version check), subtract 1 from B's ACCOUNT#<br/>transactionCount, subtract both sides' category and tag<br/>rollups and SLICE# items and add the merged ones (netted per key,<br/>no budgets read)
         TS-->>UI: 200 merged
@@ -338,7 +355,7 @@ sequenceDiagram
     CS->>Ing: TransactWriteItems
     Note right of Ing: For a connection that is not revoked: delete its TOKEN#,<br/>set it revoked. Put CONN#gmail#id (pending, tokenPrefix),<br/>put TOKEN#hash (userId, connId)
     CS-->>UI: Token (shown once) and script
-    UI-->>U: GmailSetupPanel: "This key is shown only once", CopyField with the key,<br/>three numbered steps, CopyField with the script
+    UI-->>U: GmailActions: "This key is shown only once", CopyField with the key,<br/>three numbered steps, CopyField with the script
     U->>GS: Paste script, store token in PropertiesService, run setup()
     GS->>API: GET /ingest/gmail/config (Bearer token)
     API->>CS: authenticate(token)
@@ -359,7 +376,9 @@ sequenceDiagram
 Every 5 minutes the script sends new BAC and BN alert emails. An email is labelled as
 processed only after a `2xx`, so a failed call is retried on the next run. The template
 decides which DKIM domain must have signed the email, and the card's last four digits decide
-the account.
+the account. A failure that may be temporary never loses an alert: a DKIM key that cannot be
+looked up is a `503`, and any error releases the email's `MSG#` claim before the `5xx`, so the
+resend is processed instead of being answered `duplicate`.
 
 ```mermaid
 sequenceDiagram
@@ -378,13 +397,13 @@ sequenceDiagram
     participant TS as TransactionService
 
     GS->>GS: Search from:(BAC and BN alert senders) -label:financeapp-processed
-    loop Each email
+    loop Each message of each thread found
         GS->>API: POST /ingest/gmail (Bearer token, raw MIME)
         API->>CS: authenticate(token)
         CS->>Ing: Get TOKEN#hash, update lastSeenAt
         API->>S3: Put raw/userId/messageId.eml (expires after 30 days)
         API->>P: processEmail(userId, messageId, rawRef)
-        P->>Ing: Put MSG#messageId (attribute_not_exists, no TTL)
+        P->>Ing: Put MSG#messageId (processing, claimedAt, no TTL) if it does not exist,<br/>or it is still processing with claimedAt over 1 minute old
         alt Already processed, even if its transaction was deleted
             P-->>GS: 200 duplicate
         else New
@@ -397,7 +416,11 @@ sequenceDiagram
                 P-->>GS: 200 unparsed
             else bac-notificacion or bn-voucher-digital
                 P->>DK: verify(raw MIME, template.dkimDomain)
-                alt No valid signature from that domain
+                alt The bank's key could not be looked up (DNS failure or DKIM temperror)
+                    DK-->>P: ServiceUnavailableError
+                    P->>Ing: Delete MSG# (release the claim)
+                    P-->>GS: 503 UNAVAILABLE, nothing recorded
+                else No valid signature from that domain
                     P->>Ing: Update MSG# (rejected)
                     P-->>GS: 200 rejected
                 else Verified
@@ -412,23 +435,23 @@ sequenceDiagram
                         P->>P: Categorizer.categorize(ruleSet, merchantKey): the rule's category,<br/>tags, and kind (replacing the template's), or no category
                         P->>DM: findMatch(account, currency, amount, dates within 3 days)
                         alt Exact match from a statement
-                            P->>TS: merge(existing, email fields)
+                            P->>TS: merge(existing, email fields), the alert's merchant<br/>unless the row's was set by hand
                         else Near match
                             P->>TS: save(flagged possibleDuplicateOf)
                         else No match
                             P->>TS: save(transaction)
                         end
                         Note right of TS: Same write as 01-S02: TXN with uncatPK and uncatSK<br/>while it waits, and the category and tag rollup deltas<br/>plus the SLICE# ADD (no budgets read)
-                        P->>Ing: Update MSG# (imported, transactionId)
-                        P-->>GS: 200 imported
+                        P->>Ing: Update MSG# (imported, transactionId saved or merged into)
+                        P-->>GS: 200 imported, transactionId
                     end
                 end
             end
         end
-        GS->>GS: Add label financeapp-processed
+        GS->>GS: After a 2xx, add label financeapp-processed
     end
     GS->>API: POST /ingest/gmail/heartbeat
-    Note over GS,API: A 5xx response leaves the email unlabelled,<br/>so it is sent again on the next run
+    Note over GS,API: A 5xx response leaves the email unlabelled, so it is sent again<br/>on the next run. An error after the claim deletes MSG# before the 5xx,<br/>so that resend is not a duplicate
 ```
 
 The BAC sample becomes a ₡2,000.00 `purchase` at `FM ESC AVENIDA ESCAZU` on the account
@@ -464,19 +487,30 @@ sequenceDiagram
     RS->>Ing: Get MSG#messageId
     alt No such email
         RS-->>UI: 404
-    else Status is not unparsed
+    else Status is not unparsed (and not a retry left processing over 1 min)
         RS-->>UI: 409 nothing to retry
     else Received more than 30 days ago
         RS->>Ing: Delete UNPARSED# entry
         RS-->>UI: 410 the email is no longer stored
         UI-->>U: "Add the purchase by hand or import its statement."
     else Unparsed
-        RS->>Ing: Update MSG# (processing, if still unparsed), delete UNPARSED# entry
-        RS->>P: processEmail(userId, messageId, rawRef, retry)
-        Note right of P: Same steps as 01-S08b after the MSG# claim,<br/>reading the email already stored in S3
-        P-->>RS: imported, unparsed with a new reason, or rejected
-        RS-->>UI: 200 result
-        UI-->>U: The row leaves the inbox, or shows its new reason
+        RS->>Ing: Update MSG# (processing, keeping its reason, claimedAt)
+        RS->>P: processEmail(userId, messageId, rawRef, receivedAt, retry)
+        Note right of P: Same steps as 01-S08b after the MSG# claim,<br/>reading the email already stored in S3.<br/>A throw does not release the claim (the retry owns it)
+        alt Processing throws (for example DKIM 503)
+            RS->>Ing: Update MSG# (unparsed, same reason)
+            RS-->>UI: The error (503 or 500)
+            UI-->>U: The error, and the email stays listed to try again
+        else Imported or rejected
+            P-->>RS: imported or rejected
+            RS->>Ing: Delete UNPARSED# entry
+            RS-->>UI: 200 result
+            UI-->>U: The row leaves the inbox
+        else Unparsed with a new reason
+            P-->>RS: unparsed (MSG# and the same UNPARSED# entry rewritten)
+            RS-->>UI: 200 result
+            UI-->>U: The row shows its new reason
+        end
     end
 ```
 
@@ -543,17 +577,17 @@ sequenceDiagram
     participant RP as RollupPlanner
     participant Ref as Reference
 
-    U->>UI: Transactions, open a row (TransactionDialog), Delete
+    U->>UI: Transactions, open a row (TransactionRow opens TransactionDialog), Delete
     UI-->>U: ConfirmDialog names the amount, the merchant or description, and the date
     U->>UI: Confirm "Delete"
     UI->>Web: deleteTransaction(id, version)
     Web->>API: DELETE /api/transactions/id?version=n
     API->>TS: delete(userId, id, version)
-    TS->>Tx: Get TXN (and the partner named by possibleDuplicateOf, if any)
+    TS->>Tx: Get TXN, and query the review GSI for every transaction<br/>whose possibleDuplicateOf is this id
     TS->>RP: plan(transaction, nothing)
     RP-->>TS: Negative category and tag deltas
     TS->>Tx: TransactWriteItems
-    Note right of Tx: Delete TXN (version check, its uncatPK goes with it),<br/>clear possibleDuplicateOf and the review keys on the partner,<br/>subtract 1 from ACCOUNT# transactionCount in Reference,<br/>ADD the negative rollup deltas and subtract the<br/>SLICE# item in Aggregates (no budgets read)
+    Note right of Tx: Delete TXN (version check, its uncatPK goes with it),<br/>clear possibleDuplicateOf and the review keys on each of them,<br/>subtract 1 from ACCOUNT# transactionCount in Reference,<br/>ADD the negative rollup deltas and subtract the<br/>SLICE# item in Aggregates (no budgets read)
     alt Version changed since it was opened
         TS-->>UI: 409 "This transaction changed since you opened it. Reload and try again."
         UI-->>U: Toast with the message, nothing deleted

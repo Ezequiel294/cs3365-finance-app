@@ -6,10 +6,11 @@ The editable draw.io version with AWS icons is [`architecture.drawio`](./archite
 ```mermaid
 flowchart LR
     %% External actors
-    browser["User browser<br/>server-rendered pages and SVG charts<br/>client components: nav menu, dialogs,<br/>forms, toasts"]
+    browser["User browser<br/>server-rendered pages, lists, and SVG charts<br/>client components: nav menu, dialogs, forms,<br/>their buttons, toasts, import wizard"]
     gmail["Gmail inbox + Apps Script<br/>(runs every 5 min)"]
     bccr["BCCR exchange-rate API<br/>(external)"]
     prices["Market price APIs (external)<br/>Yahoo Finance chart API, no key<br/>Twelve Data, optional fallback"]
+    dns["Public DNS (external)<br/>the banks' DKIM keys"]
 
     subgraph aws["AWS Cloud"]
         subgraph global["Global edge"]
@@ -30,7 +31,7 @@ flowchart LR
                 apigw["API Gateway (HTTP API)<br/>Cognito JWT authorizer<br/>/api/* · /ingest/gmail"]
                 apifn["Lambda: ApiFn<br/>router → services → repositories<br/>+ IngestPipeline (email)"]
                 s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, expire after 30 days<br/>CORS: POST from app origin")]
-                worker["Lambda: ImportWorkerFn<br/>CSV statements<br/>(same code bundle)"]
+                worker["Lambda: ImportWorkerFn<br/>CSV statements, 3,008 MB, 60 s<br/>(same code bundle)"]
                 ssm["SSM Parameter Store<br/>BCCR token, optional<br/>Twelve Data key (SecureString)"]
                 cognito["Cognito<br/>user pool + app client"]
             end
@@ -40,7 +41,7 @@ flowchart LR
                 tInv[("InvestmentTransactions")]
                 tAgg[("Aggregates<br/>rollups · holdings · budgets · FX")]
                 tRef[("Reference<br/>categories · tags · budgets<br/>accounts · rules · brokers")]
-                tIng[("Ingestion<br/>connections · tokens<br/>messages · imports")]
+                tIng[("Ingestion<br/>connections · tokens<br/>messages · imports<br/>TTL on unparsed entries")]
                 seed["Deploy-time seed<br/>(custom resource)<br/>GlobalCatalogSeed"]
             end
 
@@ -74,6 +75,7 @@ flowchart LR
     apifn -.->|reads token| ssm
     apifn -->|"CRC/USD reference rates<br/>(FxService, cached, feature 05)"| bccr
     apifn -->|"quotes + FX pairs<br/>(PriceClient, cached 15 min)"| prices
+    apifn -->|"DKIM key lookup<br/>(a failed lookup is a 503,<br/>the script resends)"| dns
     apifn -.-> cw
     worker -.-> cw
     nx -.-> cw
@@ -103,7 +105,7 @@ rollups (per month and currency); its holdings, budget, and FX items, and the
 | Server Actions | Next.js server | The UI controllers: every create, edit, and delete goes through one, which calls `/api/*` with the user's token |
 | App shell and UI kit | Next.js server, with a few client components | The navigation and about twenty shared components (`PageHeader`, `StatTile`, `DataTable`, `Dialog`, `EmptyState`, ...), styled with Tailwind CSS v4 from one set of design tokens. No component library |
 | Chart components | Next.js server | Hand-written SVG and HTML (`BarList`, `SegmentedBar`, `ColumnChart`, `LineChart`, `Meter`). No chart library and no client JavaScript |
-| Client components | Browser | Only what needs the browser: the nav menu, dialogs and their forms, chip pickers, copy buttons, toasts, the import wizard |
+| Client components | Browser | Only what needs the browser: the nav menu, dialogs and their forms, chip pickers, copy buttons, toasts, the import wizard, and the small components that open a dialog or send one decision from a server-rendered list (for example `TransactionRow`, `PairActions`, `AccountButton`) |
 | Loading and error states | Next.js server and browser | A `loading.tsx` skeleton and an `error.tsx` per route |
 
 Charts are rendered on the server so that a page's answer is in the first HTML the phone
@@ -127,7 +129,17 @@ components from the same specification instead of each choosing its own.
   depend on each other. The bucket has an event notification for `ObjectCreated` with
   prefix `imports/` and suffix `.csv` that invokes `ImportWorkerFn`. Raw emails are stored
   under `raw/` and never start the worker. Objects under `raw/` and `imports/` expire after
-  30 days. `ImportWorkerFn` reads no exchange rate: statement amounts keep their currency.
+  30 days. `ImportWorkerFn` reads no exchange rate: statement amounts keep their currency. It
+  runs with 3,008 MB and a 60 s timeout; a 5,000-row file takes about 10 s, spent waiting on
+  its conditional writes (research R10 of feature 001). When the browser's upload fails, the
+  wizard reports it (`POST /api/imports/{id}/upload-failed`) and the file's claim is freed. A
+  claim left `UPLOADING` after the upload link expired (5 minutes) or `PROCESSING` past the
+  worker's limit (2 minutes) is taken back, so the file can be imported again.
+- **Bank alert emails.** `ApiFn` checks each alert's DKIM signature against the bank's key in
+  public DNS. When the key cannot be looked up (a DNS failure or a DKIM `temperror`), it
+  answers `503` and releases the email's claim, so the Gmail script sends it again on its next
+  run instead of the alert being rejected. The `Ingestion` table has DynamoDB TTL on `ttl`,
+  which removes "Emails not understood" entries after 30 days.
 - **Supported banks.** The ingestion paths read BAC Credomatic and Banco Nacional statements
   and alert emails only; their formats are in [Bank Formats](bank-formats.md).
 - **Global catalog seed.** The Data stack contains a CloudFormation custom resource

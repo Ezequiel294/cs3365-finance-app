@@ -442,6 +442,7 @@ classDiagram
         +string transactionId
         +string rawRef
         +string receivedAt
+        +string claimedAt
     }
     class UnparsedEntry {
         +string messageId
@@ -453,16 +454,20 @@ classDiagram
         +string fileHash
         +string importId
         +string status
+        +string updatedAt
     }
     class ImportJob {
         +string id
         +string accountId
         +string fileHash
+        +string fileName
         +string status
+        +string updatedAt
         +string failureReason
         +string templateId
         +string statementIban
         +string statementDate
+        +string holderName
         +number imported
         +number merged
         +number skipped
@@ -475,6 +480,10 @@ classDiagram
         +number expectedInMinor
         +number actualOutMinor
         +number actualInMinor
+        +number expectedOutCount
+        +number expectedInCount
+        +number actualOutCount
+        +number actualInCount
         +boolean ok
     }
     class RowError {
@@ -545,15 +554,25 @@ missing.
 **Email records.** `IngestMessage` is the `MSG#<Message-ID>` item. It has no TTL and holds
 no email content, so it stays as the permanent record that an email was processed and a
 re-sent email is never recorded twice, even after the raw email expired from S3 (30 days).
+A claim still `processing` whose `claimedAt` is more than a minute old belongs to a request
+that has ended (`ApiFn` stops at 15 s), so it can be claimed again, and when processing
+throws the claim is deleted before the `5xx`, so the script's resend is processed instead of
+being answered `duplicate`. `transactionId` is the transaction saved or merged into.
 `UnparsedEntry` is the `UNPARSED#<receivedAt>#<Message-ID>` item listed under "Emails not
 understood", with a DynamoDB TTL of `receivedAt` + 30 days; an entry older than 30 days is
 treated as gone even before the TTL removes it.
 
 **Import records.** `FileClaim` is the `FILE#<sha256>` item: it points at the latest import
-of that file and copies its status, so a file whose import `FAILED` can be uploaded again.
-`ImportJob` keeps the statement's IBAN and date when the file states them (BAC),
-the counts shown in the summary, and the result of comparing the imported totals with the
-totals the bank printed in the file.
+of that file and copies its status and `updatedAt`, so a file whose import `FAILED` can be
+uploaded again, and so can one whose claim is stuck: `UPLOADING` for more than 5 minutes
+(the upload link has expired), `PROCESSING` for more than 2 minutes (`ImportWorkerFn` stops
+at 60 s), or not `DONE` and without `updatedAt`. `ImportJob` keeps the uploaded file's name,
+the statement's IBAN, date, and holder name when the file states them (BAC), the counts shown
+in the summary, and the result of comparing the imported totals with the totals the bank
+printed in the file. Its `updatedAt` is set on every status change, and `getImport` reports
+a job stuck in `UPLOADING` or `PROCESSING` past those limits as `FAILED`. The four `...Count`
+fields of `ChecksumResult` are set only for BAC, whose `Total` line also prints the number of
+debits and credits; `ok` then needs the counts to match as well as the sums.
 
 ---
 ## 2. Next.js layer
@@ -628,6 +647,7 @@ classDiagram
         <<Server Actions>>
         +startImport(accountId, fileName, sha256, size) ImportStart
         +getImport(id) ImportJob
+        +reportUploadFailed(id) void
     }
     class ReviewActions {
         <<Server Actions>>
@@ -718,7 +738,10 @@ waiting transactions the new rule filed (02-S05).
 A Server Action never throws to the page. It returns `{ok: true, data}` or
 `{ok: false, code, message, fields}`, where `fields` maps a field name to its message for a
 `ValidationError`. The form shows `fields` under the matching `FormField` and anything else in
-a `Toast` (section 2b).
+a `Toast` (section 2b). The loaders of a page's list (`listTransactions`, `listReview`,
+`listConnections`) are the exception: a failed call throws, so the page's `error.tsx` renders
+instead of an empty list, and the shell's stale-connection check shows its own error line
+("The Gmail connection could not be checked. Reload the page to try again.").
 
 ### 2b. App shell and UI kit
 
@@ -1191,6 +1214,11 @@ classDiagram
     class TransactionTable {
         +Transaction[] transactions
     }
+    class TransactionRow {
+        <<client component>>
+        +Transaction transaction
+        +open() void
+    }
     class TransactionDialog {
         <<client component>>
         +Transaction transaction
@@ -1200,12 +1228,27 @@ classDiagram
         +delete() void
     }
     class ReviewInbox {
-        <<client component>>
         +ReviewList list
-        +file(transactionId, categoryId) void
-        +merge(keepId, dropId) void
-        +keepBoth(id) void
-        +retry(messageId) void
+        +string tab
+    }
+    class UncategorizedRow {
+        <<client component>>
+        +string transactionId
+        +file(categoryId) void
+    }
+    class ReviewRow {
+        <<client component>>
+        +string messageId
+        +retry() void
+    }
+    class DuplicatePairs {
+        +DuplicatePair[] pairs
+    }
+    class PairActions {
+        <<client component>>
+        -string keep
+        +merge() void
+        +keepBoth() void
     }
     class BudgetCard {
         +BudgetProgress progress
@@ -1252,6 +1295,11 @@ classDiagram
     class FeeCalculator {
         <<shared pure functions>>
     }
+    class AccountButton {
+        <<client component>>
+        +Account account
+        +open() void
+    }
     class AccountDialog {
         <<client component>>
         +submit() void
@@ -1263,12 +1311,17 @@ classDiagram
         +upload() void
         +poll() void
     }
-    class ConnectionCard {
-        +ConnectionView view
+    class ResultView {
+        +ImportJob job
     }
-    class GmailSetupPanel {
+    class GmailActions {
         <<client component>>
+        +string activeId
+        +boolean reconnect
         +GmailSetup setup
+        +connect() void
+        +replaceKey() void
+        +disconnect() void
     }
     class PreferencesForm {
         <<client component>>
@@ -1290,7 +1343,8 @@ classDiagram
     TransactionsPage --> AccountActions
     TransactionsPage --> CatalogActions
     TransactionsPage *-- TransactionTable
-    TransactionsPage *-- TransactionDialog
+    TransactionTable *-- TransactionRow
+    TransactionRow *-- TransactionDialog
     TransactionDialog --> TransactionActions : updateTransaction, deleteTransaction
     TransactionDialog --> ReviewActions : saveRule
     SignInPage --> AuthActions
@@ -1299,7 +1353,14 @@ classDiagram
     ReviewPage --> ReviewActions
     ReviewPage --> CatalogActions
     ReviewPage *-- ReviewInbox
-    ReviewInbox --> TransactionActions : updateTransaction
+    ReviewInbox *-- UncategorizedRow
+    UncategorizedRow --> TransactionActions : updateTransaction
+    UncategorizedRow --> ReviewActions : saveRule
+    ReviewInbox *-- ReviewRow
+    ReviewInbox *-- DuplicatePairs
+    DuplicatePairs *-- PairActions
+    ReviewRow --> ReviewActions : retryMessage
+    PairActions --> ReviewActions : mergeDuplicate, dismissDuplicate
     BudgetsPage --> BudgetActions
     BudgetsPage --> CatalogActions
     BudgetsPage *-- BudgetCard
@@ -1316,13 +1377,16 @@ classDiagram
     InvestmentForm --> InvestmentActions : quote, record
     BrokerFeesForm --> InvestmentActions : create, update broker
     AccountsPage --> AccountActions
-    AccountsPage *-- AccountDialog
+    AccountsPage *-- AccountButton
+    AccountButton *-- AccountDialog
     ImportPage --> AccountActions
     ImportPage --> ImportActions
     ImportPage *-- ImportWizard
+    ImportPage *-- ResultView : a past import by id
+    ImportWizard *-- AccountDialog : no account yet
     ConnectionsPage --> ConnectionActions
-    ConnectionsPage *-- ConnectionCard
-    ConnectionsPage *-- GmailSetupPanel
+    ConnectionsPage *-- GmailActions
+    GmailActions --> ConnectionActions : connectGmail, rotateGmail, revokeConnection
     SettingsPage --> SettingsActions
     SettingsPage --> CatalogActions
     SettingsPage *-- PreferencesForm
@@ -1330,7 +1394,15 @@ classDiagram
 ```
 
 The classes of sections 2a to 2c that appear here (`AnalyticsLoader`, the `...Actions`) are
-the same ones; they are not redrawn with their members. Each page below has the same four
+the same ones; they are not redrawn with their members. A class without a stereotype is a
+server component. A page renders its lists on the server and keeps only the part that needs
+the browser in a small client component (a row's own content is rendered on the server and
+passed in as its children):
+`TransactionRow` (opens the detail), `ReviewRow` ("Try again"), `PairActions` (the keep
+choice and the two decisions), `GmailActions` (Connect, Replace the key, Disconnect, their
+confirmations, and the one-time key), and `AccountButton` ("Add an account", "Edit")
+(constitution III; feature 001 T163, T178). Feature 02's "To categorize" rows follow the same
+pattern: `UncategorizedRow` holds the row's category select. Each page below has the same four
 parts: the question it answers, a wireframe (blocks are in reading order; a row of blocks
 is one row of the desktop grid and stacks top to bottom on a phone), a table of its
 sections, and a table of its wording. Text in the wording tables is used as written;
@@ -1410,15 +1482,15 @@ block-beta
     columns 4
     hdr["PageHeader: Transactions · MonthPicker · primary: Add transaction"]:4
     sum["Summary line, per currency: 42 transactions · Spent ₡52,300 · $3,314.91 · In $2,018.67"]:4
-    tbl["Section: TransactionTable, grouped by day, newest first<br/>Merchant · Category and tags · Account · Type · Amount<br/>a row opens TransactionDialog"]:4
+    tbl["Section: TransactionTable, grouped by day, newest first<br/>Merchant · Category and tags · Account · Type · Amount<br/>a row (TransactionRow) opens TransactionDialog"]:4
 ```
 
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader`, `MonthPicker` | Primary "Add transaction" opens the same `QuickAddTransaction` dialog as the shell's button. No form on the page |
 | 2 | Summary | One line of text | Count, then spent and money in **per currency** for the month; currencies are never added together |
-| 3 | List | `TransactionTable` (`DataTable`) | Day sub-headers ("Wed, Oct 14"). Columns: merchant or description; account; type `Badge`; amount in its own currency ("₡14,000", "$27.40"), with no converted amount under it. Money in is `signed` with positive tone; a refund reduces spent. Transfers and card payments are in secondary text with a "Not counted" badge. The category `Badge` and every tag `Badge` follow the merchant (an uncategorized row shows a warning-tone "Needs a category" badge) |
-| 4 | Edit | `TransactionDialog` | Read-only: date, account, amount, currency, merchant or description, money in or out, and sources (as in 001). Editable: category (select of the catalog, built-in then own, with no empty choice once a category is set), tags (`ChipSelect`, at most 20), and type (a select of the types of the transaction's direction only: money out offers purchase, SINPE sent, bank transfer sent, between my own accounts, credit card payment; money in offers income, SINPE received, refund, between my own accounts). A line says how it was filed. After a save whose response has `offerRule`, the dialog asks the remember question before it closes (02-S05). "Delete" (`destructive`) opens a `ConfirmDialog` naming the amount, the merchant or description, and the date (01-S10) |
+| 3 | List | `TransactionTable`, rendered on the server, with one `TransactionRow` per transaction | Day sub-headers ("Wed, Oct 14"). Columns: merchant or description; account; type `Badge`; amount in its own currency ("₡14,000", "$27.40"), with no converted amount under it. Money in is `signed` with positive tone; a refund reduces spent. Transfers and card payments are in secondary text with a "Not counted" badge, and their amount is still signed by its direction (+ in, − out), so the row says whether money came in or went out (FR-040). The category `Badge` and every tag `Badge` follow the merchant (an uncategorized row shows a warning-tone "Needs a category" badge) |
+| 4 | Edit | `TransactionDialog`, opened by the row's `TransactionRow` | Read-only: date, account, amount, currency, merchant or description, money in or out, and sources (as in 001). Editable: category (select of the catalog, built-in then own, with no empty choice once a category is set), tags (`ChipSelect`, at most 20), and type (a select of the types of the transaction's direction only: money out offers purchase, SINPE sent, bank transfer sent, between my own accounts, credit card payment; money in offers income, SINPE received, refund, between my own accounts). A line says how it was filed. After a save whose response has `offerRule`, the dialog asks the remember question before it closes (02-S05). "Delete" (`destructive`) opens a `ConfirmDialog` naming the amount, the merchant or description, and the date (01-S10) |
 | 5 | Add | `QuickAddTransaction` (owned by the shell) | Money out / Money in, amount, currency (defaults to the account's), account, date (today), merchant or description, category ("Choose automatically" by default), and a `Disclosure` "More options" with tags (`ChipSelect`). The type is not in the form in feature 002: it is changed after saving, in `TransactionDialog` |
 
 | Where | Text |
@@ -1456,17 +1528,21 @@ normalized `merchantKey`.
 |---|---|---|---|
 | 1 | Header | `PageHeader`, `Tabs` | Tabs with counts: "To categorize ({n})", "Possible duplicates ({n})", "Emails not understood ({n})". Opens on the first tab that has items |
 | 2 | To categorize | `ReviewInbox` | One row per transaction waiting for a category, newest first: merchant, date, account, amount, and a category select. Transfers and card payments are never listed. Choosing a category files the row at once (02-S06); the row leaves the list and a `Toast` offers the rule. After "Always", the list and its counts are read again, because the rule may have filed other rows |
-| 3 | Possible duplicates | `ReviewInbox` | The two transactions side by side with their source, date, account, and amount (01-S04) |
-| 4 | Emails not understood | `ReviewInbox` | Date received, the reason in words, and what to do about it (01-S08c) |
+| 3 | Possible duplicates | `DuplicatePairs`, with `PairActions` per pair | The two transactions side by side with their amount, date, account, and source (01-S04). Before merging, the user chooses which of the two to keep; the kept one's date and id stay (FR-029, research R3) |
+| 4 | Emails not understood | `ReviewInbox`, with `ReviewRow` per email | Date received, the reason in words, and what to do about it (01-S08c) |
 
-When `ReviewList.count` is 0 the page shows one `EmptyState` and no tabs.
+When `ReviewList.count` is 0 the page shows one `EmptyState` and no tabs. `ReviewInbox`
+and `DuplicatePairs` are rendered on the server; `ReviewRow` and `PairActions` hold only
+the buttons and the keep choice.
 
 | Where | Text |
 |---|---|
 | Title | "Review" |
 | Filed toast | "Filed under {category}." · action "Always file {merchant} this way" |
 | Rule saved | The rule-saved toasts of the Transactions page |
+| Keep choice | "If they are the same purchase, keep" · "The first ({date})" · "The second ({date})" |
 | Duplicate buttons | "Same purchase, merge them" (primary) · "Different purchases, keep both" |
+| Decided | Toast "Merged into one transaction" · "Kept as two transactions" |
 | Email row | "{reason}" · button "Try again" · e.g. "Card ending 1111 isn't linked to an account. Add the card to an account, then try again." |
 | All clear | "All caught up" · "Transactions that need a category, look like duplicates, or could not be read will appear here." |
 
@@ -1593,8 +1669,8 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Header | `PageHeader` | Primary "Add an account" opens `AccountDialog` |
-| 2 | List | `DataTable` | Name, bank, currency, IBAN in monospace grouped in fours ("CR94 0102 0000 7052 3696 68"), cards as "•••• 5196", and "Edit" |
+| 1 | Header | `PageHeader` | Primary "Add an account" (`AccountButton`) opens `AccountDialog` |
+| 2 | List | `DataTable`, rendered on the server | Name, bank, currency, IBAN in monospace grouped in fours ("CR94 0102 0000 7052 3696 68"), cards as "•••• 5196", "—" when there is none, and "Edit" (`AccountButton`, opening `AccountDialog` for that account) |
 | 3 | Dialog | `AccountDialog` | Name, bank (BAC Credomatic or Banco Nacional), currency, IBAN (optional), last four digits of each linked card. Bank and currency are read-only once the account has transactions |
 
 | Where | Text |
@@ -1612,9 +1688,10 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 |---|---|---|---|
 | 1 | Header | `PageHeader` | Subtitle "BAC Credomatic and Banco Nacional statements in CSV" |
 | 2 | Steps | `ImportWizard` with `Stepper` | "1 Account", "2 File", "3 Result" |
-| 3 | Step 1 | Account select | The user's accounts; with none, an `EmptyState` linking to Accounts |
-| 4 | Step 2 | File input with drop area | Says which export to download for the chosen account's bank. The browser hashes the file, refuses one over 1 MB, uploads it, and polls `getImport` (01-S02) |
-| 5 | Step 3 | 4 × `StatTile`, `StatusBadge`, `DataTable` | Imported, Between your accounts (`transfers`), Merged with existing, Already imported (`skipped`); whether the totals match the statement; a table of the rows that could not be read (line and reason) |
+| 3 | Step 1 | Account select | The user's accounts; with none, an `EmptyState` whose button opens `AccountDialog` on this page, and the wizard continues with the new account selected (spec Edge Cases) |
+| 4 | Step 2 | File input with drop area | Says which export to download for the chosen account's bank. The browser hashes the file, refuses one over 1 MB, uploads it, and polls `getImport` (01-S02). When the upload to S3 fails, the wizard calls `reportUploadFailed` (`POST /api/imports/{id}/upload-failed`), which frees the file's claim, so the same file can be chosen again at once |
+| 5 | Step 3 | 4 × `StatTile`, `StatusBadge`, `DataTable` | Imported, Between your accounts (`transfers`), Merged with existing, Already imported (`skipped`); whether the totals match the statement (for BAC, the counts of debits and credits too); a table of the rows that could not be read (line and reason) |
+| 6 | Past result | `ResultView`, rendered on the server | `/import?id={importId}`, the target of "See that import's result", shows that import's step 3 instead of the wizard |
 
 | Where | Text |
 |---|---|
@@ -1623,8 +1700,11 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 | File hint | "CSV file, up to 1 MB. Amounts keep the statement's currency." |
 | Progress | "Uploading…", "Reading the statement…" |
 | Totals | "Totals match the statement" (good) · "Totals do not match the statement: {detail}" (warning) |
+| No account | "Add an account first" · "A statement imports into one of your accounts. Add it here, then choose the file." · button "Add an account" |
 | Already imported (409) | "This file was already imported." · link "See that import's result" |
+| Upload failed | "The file could not be uploaded. Try again." |
 | Failed | "The statement could not be read: {reason}. Nothing was imported." · button "Choose another file" |
+| Stopped (reasons of a stuck or interrupted job) | "The import stopped before it finished. Import the file again; rows already saved are skipped." · "The file was not uploaded. Choose it again." |
 | After a result | Buttons "See the transactions", "Import another" |
 
 #### Connections `/connections`
@@ -1633,18 +1713,17 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Header | `PageHeader` | Subtitle from the wording table. Primary "Connect Gmail" only when there is no active connection |
-| 2 | Active connection | `ConnectionCard` | `StatusBadge`; when the last email arrived; what it can read; four small `StatTile`s for the last 7 days; "Replace the key" (`secondary`) and "Disconnect" (`destructive`, through `ConfirmDialog`) (06-S02) |
-| 3 | Set-up | `GmailSetupPanel` | Only right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a) |
-| 4 | Past connections | `Disclosure` | Revoked connections as one line each (key prefix, last email, "Disconnected"), closed by default |
+| 1 | Header | `PageHeader` | Subtitle from the wording table |
+| 2 | Active connection | `Section` "Gmail connection", rendered on the server | `StatusBadge`; the script's last contact (`lastSeenAt`, which every config, email, and heartbeat call updates, so it is not the last email); what it can read. With no connection, the "No connection" `EmptyState`. Feature 001 builds no last-7-days counts (T112) |
+| 3 | Actions and set-up | `GmailActions` | "Connect Gmail" when there is no active connection; otherwise "Replace the key" (`secondary`) and "Disconnect" (`destructive`), each through `ConfirmDialog` (06-S02). Right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a). It stays at one place in the page, so the key is still shown after the page re-renders |
+| 4 | Past connections | `Disclosure` | Revoked connections as one line each (key prefix and "Disconnected"), closed by default |
 
 | Where | Text |
 |---|---|
 | Subtitle | "The only access the app has is the key your Gmail script uses. It never sees your Gmail or bank password." |
-| Status | `working` "Working" · `pending` "Waiting for the first email" · stale "Stopped" |
-| Last seen | "Last email received {date and time}" · "No email received yet" |
+| Status | `active` "Working" · `pending` "Waiting for the first email" · stale "Stopped" |
+| Last contact | "Last contact from your script {date and time}" · "Your script has not made contact yet" |
 | Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards." |
-| Last 7 days tiles | "Imported", "Not understood" (links to Review), "Rejected", "Already known" |
 | Key warning | "This key is shown only once. Copy it now." |
 | Steps | "1. Open script.google.com, create a project, and paste the script into Code.gs." · "2. In Project Settings, under Script properties, add INGEST_TOKEN with the key above." · "3. Choose the setup function, click Run, and approve the Gmail permissions." |
 | Disconnect confirm | Title "Disconnect Gmail?" · "New bank emails will stop arriving. Imported transactions stay." · button "Disconnect" |
@@ -1726,6 +1805,7 @@ classDiagram
     class NotFoundError
     class ConflictError
     class GoneError
+    class ServiceUnavailableError
     class FxUnavailableError
     class PriceUnavailableError
     class RequestSchemas {
@@ -1764,6 +1844,7 @@ classDiagram
     AppError <|-- NotFoundError
     AppError <|-- ConflictError
     AppError <|-- GoneError
+    AppError <|-- ServiceUnavailableError
     AppError <|-- FxUnavailableError
     AppError <|-- PriceUnavailableError
     ApiHandler --> ErrorHandler
@@ -1790,8 +1871,10 @@ Every router uses `AuthContext` and `RequestSchemas` the way `TransactionsRouter
 that pair of edges is drawn. `IngestRouter` is the exception: it has no Cognito claims and
 authenticates the Gmail ingest token through `ConnectionService` instead.
 `ErrorHandler` maps `ValidationError` to 400, `UnauthorizedError` to 401, `NotFoundError` to
-404, `ConflictError` to 409, `GoneError` to 410 (an email no longer stored, 01-S08c), `FxUnavailableError` and `PriceUnavailableError` to 503, and
-anything else to 500, always as `{code, message}`.
+404, `ConflictError` to 409, `GoneError` to 410 (an email no longer stored, 01-S08c),
+`ServiceUnavailableError` to 503 `UNAVAILABLE` (the bank's DKIM key could not be looked up
+right now, so the Gmail script sends the alert again), `FxUnavailableError` and
+`PriceUnavailableError` to 503, and anything else to 500, always as `{code, message}`.
 
 **Routes per router.** Each route calls the service method named in its sequence diagram.
 
@@ -1799,7 +1882,7 @@ anything else to 500, always as `{code, message}`.
 |---|---|---|
 | `TransactionsRouter` | `POST /api/transactions`, `GET /api/transactions`, `DELETE /api/transactions/{id}?version=n`, `PATCH /api/transactions/{id}` | `TransactionService`, `TransactionQueryService` |
 | `AccountsRouter` | `GET /api/accounts`, `POST /api/accounts`, `PATCH /api/accounts/{id}` | `AccountService` |
-| `ImportsRouter` | `POST /api/imports`, `GET /api/imports/{id}` | `ImportService` |
+| `ImportsRouter` | `POST /api/imports`, `GET /api/imports/{id}`, `POST /api/imports/{id}/upload-failed` | `ImportService` |
 | `ReviewRouter` | `GET /api/review`, `POST /api/review/duplicates/merge`, `POST /api/review/duplicates/dismiss`, `POST /api/review/messages/{messageId}/retry` | `ReviewService`, `TransactionService` |
 | `RulesRouter` | `PUT /api/rules/{merchantKey}` | `RuleService` |
 | `ConnectionsRouter` | `POST /api/connections/gmail`, `GET /api/connections`, `POST /api/connections/gmail/{id}/rotate`, `DELETE /api/connections/{id}` | `ConnectionService` |
@@ -1999,10 +2082,11 @@ classDiagram
         +updateBroker(userId, broker, expectedVersion) void
     }
     class IngestionRepository {
-        +claimFile(userId, sha256, importId) boolean
-        +setFileStatus(userId, sha256, status) void
-        +claimMessage(userId, messageId) boolean
-        +rowClaimItem(userId, fingerprint, importId) TransactItem
+        +claimFile(userId, sha256, importId, now) FileClaimResult
+        +setFileStatus(userId, sha256, status, at) void
+        +claimMessage(userId, messageId, now) boolean
+        +releaseMessage(userId, messageId) void
+        +rowClaimItem(userId, fingerprint) TransactItem
         +putImport(userId, job) void
         +updateImport(userId, job) void
         +getImport(userId, id) ImportJob
@@ -2011,10 +2095,10 @@ classDiagram
         +putUnparsed(userId, entry) void
         +deleteUnparsed(userId, entry) void
         +listUnparsed(userId) UnparsedEntry[]
-        +messageStats(userId, since) DeliveryStats
         +getToken(hash) IngestToken
         +listConnections(userId) Connection[]
         +writeConnection(connection, putToken, deleteToken) void
+        +writeConnections(userId, writes) void
         +touchConnection(userId, connectionId, at) void
     }
     class RawObjectStore {
@@ -2039,14 +2123,19 @@ classDiagram
 
 The `claim...` methods are conditional puts with `attribute_not_exists` and return `false`
 when the item already exists. They are how the pipeline makes every source idempotent.
-`claimFile` is the one exception: its condition is `attribute_not_exists(PK) OR #status =
-:failed`, so a file whose last import failed can be claimed again for a new import.
+`claimFile` is the one exception: its condition is `attribute_not_exists(SK) OR #status =
+:failed`, or a claim stuck in `UPLOADING` for more than 5 minutes or in `PROCESSING` for more
+than 2 minutes (by its `updatedAt`), or one without `updatedAt` that is not `DONE`. So a file
+whose last import failed or stopped can be claimed again for a new import, and otherwise
+`FileClaimResult` carries the existing import's id. `claimMessage` also takes back a claim
+still `processing` whose `claimedAt` is more than a minute old, and `releaseMessage` deletes a
+claim that is still `processing` after processing threw.
 `rowClaimItem` does not write: it returns the conditional put of `ROWFP#<hash>` so that
 `TransactionService` writes it in the same `TransactWriteItems` as the transaction, and a row
 is marked as imported only if its transaction was saved. `findAccountByCard` queries the
 user's `ACCOUNT#` items and returns the one whose `cardLast4s` contains `last4` (a user has
-few accounts, so no index is needed). `messageStats` counts the user's `MSG#` items by
-status since a date. `listCategories` returns the `GLOBAL` categories followed by
+few accounts, so no index is needed). `writeConnections` writes several connections and
+their `TOKEN#` items in one `TransactWriteItems` (`createGmail`). `listCategories` returns the `GLOBAL` categories followed by
 the user's own, and `listTags` the user's tags. `getCategories(userId, ids)` resolves each id
 under `GLOBAL` or the user's partition, so a built-in id is valid; `getTags` reads the user's
 partition only. `getRule` reads the user's `RULE#<merchantKey>` (an alert or a manual entry
@@ -2140,8 +2229,12 @@ manual entry is never merged automatically; a near match is saved with
 `possibleDuplicateOf` set. `save` is called by `IngestPipeline` for a statement row or an
 alert. `merge` keeps one transaction with the union of both sources and the richer value of
 each field (research R3) and deletes the other in the same write, decrementing its
-account's counter. `delete` (01-S10) removes the `TXN#` item with its `version`, decrements
-the counter, and clears `possibleDuplicateOf` on its partner; the `ROWFP#` and `MSG#`
+account's counter. The kept transaction is the existing one for an exact match found by the
+pipeline (an alert merging into a statement row takes the alert's merchant unless the
+merchant was set by hand, because a BN statement cuts it at 30 characters), and the one the
+user chose to keep for a pair merged from the review inbox. `delete` (01-S10) removes the
+`TXN#` item with its `version`, decrements the counter, and clears `possibleDuplicateOf` on
+every transaction proposed as its duplicate (found through the review index); the `ROWFP#` and `MSG#`
 claims stay, so a re-import or a re-sent email does not bring it back. A failed `version`
 condition throws `ConflictError` (409).
 
@@ -2176,6 +2269,8 @@ HTTP error), and the pipeline counts the row as already imported. Because the cl
 transaction are one write, a row whose write failed for another reason is not claimed and
 imports when the file is imported again. A statement import does not write the account item
 per row: it adds its saved rows to `transactionCount` in one update at the end (research R6).
+An import that stops on an error still counts the rows it saved; one cut off at the worker's
+time limit may not, which is the one exception to the account lock (spec 001 Edge Cases).
 
 `RollupPlanner` follows `Transaction.flow()` (section 1a): `expense` adds `amountMinor` to
 `expenseMinor`, `refund` subtracts it, `income` adds it to `incomeMinor`, and `excluded`
@@ -2211,8 +2306,9 @@ and `bac-notificacion` and `bn-voucher-digital` (card alert emails).
 classDiagram
     direction LR
     class ImportService {
-        +createImport(userId, accountId, sha256, size) ImportStart
+        +createImport(userId, accountId, sha256, size, fileName) ImportStart
         +getImport(userId, importId) ImportJob
+        +markUploadFailed(userId, importId) ImportJob
     }
     class IngestPipeline {
         +processCsv(userId, importId) ImportJob
@@ -2318,7 +2414,7 @@ classDiagram
     Template <|.. CsvTemplate
     Template <|.. EmailTemplate
     CsvTemplate *-- KindRule
-    ImportService --> IngestionRepository : claimFile, putImport
+    ImportService --> IngestionRepository : claimFile, putImport, setFileStatus
     ImportService --> ReferenceRepository : account exists
     ImportService --> RawObjectStore : presignCsvUpload
     IngestPipeline --> RawObjectStore : read CSV or email
@@ -2350,7 +2446,18 @@ classDiagram
     DuplicateMatcher ..> DuplicateMatch : returns
 ```
 
-**`processCsv` step by step.**
+**`ImportService`.** `createImport` claims `FILE#` and writes `IMPORT#` as `UPLOADING` with
+the file's name and `updatedAt`. `getImport` reports a job still `UPLOADING` 5 minutes after
+its last change ("The file was not uploaded. Choose it again.") or still `PROCESSING` 2
+minutes after it ("The import stopped before it finished. Import the file again; rows already
+saved are skipped.") as `FAILED`. `markUploadFailed` serves `POST
+/api/imports/{id}/upload-failed`: the wizard calls it when the browser's upload fails, and it
+sets the job and `FILE#` to `FAILED` ("The file could not be uploaded. Try again."), so the
+same file can be chosen again at once; a job that is no longer `UPLOADING` is a `409`.
+
+**`processCsv` step by step.** The job and `FILE#` are set to `PROCESSING` when it starts. An
+error thrown at any step ends both `FAILED` with "The import stopped before it finished.
+Import the file again; rows already saved are skipped." instead of leaving them stuck.
 
 1. Read `IMPORT#` (for `accountId`) and the account, then the object's bytes.
    `CsvReader.decode` tries UTF-8 and falls back to Windows-1252.
@@ -2380,8 +2487,10 @@ classDiagram
    the account's `transactionCount` in one update. Categorizing before the match means a
    merged transaction already carries its categorization, so the merge can compare the two
    sides (research R7).
-5. Compare the imported out and in totals with the printed totals into `ChecksumResult`,
-   then write `IMPORT#` (`DONE`, counts, row errors, checksum) and set `FILE#` to `DONE`.
+5. Compare the out and in totals of the rows, including those skipped as already imported,
+   with the printed totals into `ChecksumResult` (for BAC, also the number of debits and of
+   credits on its `Total` line), then write `IMPORT#` (`DONE`, counts, row errors, checksum)
+   and set `FILE#` to `DONE`.
 
 `rowFingerprint` is the SHA-256 of `accountId | templateId | localDate | statementRef |
 amountMinor | direction`; the row's position in the file is not part of it, so an overlapping
@@ -2394,7 +2503,12 @@ resolves the card to an account. The alert is then normalized and categorized wi
 one rule it needs (`ReferenceRepository.getRule`), before `DuplicateMatcher`, as a statement
 row is. A missing field, an unknown transaction type, or an unknown
 card leaves the message `unparsed` with a reason (`FIELD_MISSING:<field>`,
-`UNKNOWN_TYPE:<type>`, `UNKNOWN_CARD:<last4>`).
+`UNKNOWN_TYPE:<type>`, `UNKNOWN_CARD:<last4>`). Only a definite DKIM failure is `rejected`:
+when the bank's key cannot be looked up (a DNS failure or a DKIM `temperror`),
+`DkimVerifier` throws `ServiceUnavailableError` (503). Any error thrown after the `MSG#`
+claim releases it (`releaseMessage`) before the `5xx`, so the script's resend is processed
+and not answered `duplicate`. The result, and the `MSG#` item, carry the `transactionId`
+saved or merged into.
 
 `DuplicateMatch.type` is `exact` (merge into the existing transaction), `near` (save with
 `possibleDuplicateOf` set), or `none`. **Exact**: one side is a statement row and the other an
@@ -2424,13 +2538,6 @@ classDiagram
     class ConnectionView {
         +Connection connection
         +boolean stale
-        +DeliveryStats lastSevenDays
-    }
-    class DeliveryStats {
-        +number imported
-        +number unparsed
-        +number rejected
-        +number duplicate
     }
     class GmailSetup {
         +string connectionId
@@ -2456,11 +2563,10 @@ classDiagram
     class TemplateRegistry
     class IngestionRepository
     class TransactionRepository
-    ConnectionService --> IngestionRepository : TOKEN#, CONN#, messageStats
+    ConnectionService --> IngestionRepository : TOKEN#, CONN#
     ConnectionService --> TemplateRegistry : senderAllowlist
     ConnectionService ..> GmailSetup : returns
     ConnectionService ..> ConnectionView : returns
-    ConnectionView *-- DeliveryStats
     IngestPipeline --> DkimVerifier
     ReviewService --> TransactionRepository : review GSI, uncategorized index
     ReviewService --> IngestionRepository : MSG#, UNPARSED#
@@ -2476,16 +2582,23 @@ classDiagram
 revoked token has no item, so the lookup fails and `IngestRouter` returns `401`. The token is
 returned only once, from `createGmail` or `rotate`, and is never stored or logged.
 `isStale(now)` on `Connection` compares `lastSeenAt` with a 24-hour threshold (01-S09).
-`ConnectionView.lastSevenDays` counts the emails received in the last 7 days by outcome, so
-the Connections page shows, for example, "12 imported, 1 not understood, 0 rejected" and a
-problem with a template or with DKIM is visible instead of silent.
+`ConnectionView.connection` carries only `id`, `status`, `tokenPrefix`, `lastSeenAt`,
+`createdAt`, and `revokedAt`, never the token's hash or the owner. Feature 001 builds no
+delivery counts per outcome (task T112): the Connections page shows the status and the
+script's last contact. `rotate` and `revoke` of an unknown connection are `404`.
 
 `DkimVerifier.verify` passes when at least one valid signature's `d=` equals `dkimDomain` or
-is a subdomain of it; other signatures on the same email are ignored. `ReviewList.unparsed`
+is a subdomain of it; other signatures on the same email are ignored. It returns `false` only
+for a definite failure, and throws `ServiceUnavailableError` when the DNS lookup fails or the
+bank's signature gives a `temperror`. `ReviewList.unparsed`
 shows each message's reason in words ("Card ending 1111 isn't linked to an account").
-`ReviewService.retry` reads the `MSG#` item and calls `processEmail` again with its stored
-`rawRef`, after the `MSG#` status is reset and the `UNPARSED#` entry removed, so an email can
-be processed once its card has been added to an account or a template has been fixed. An
+`ReviewService.retry` reads the `MSG#` item, sets it to `processing` (keeping its reason), and
+calls `processEmail` again with its stored `rawRef` and `receivedAt`, so an email can be
+processed once its card has been added to an account or a template has been fixed. The
+`UNPARSED#` entry is removed only once that ends `imported` or `rejected`; a still-`unparsed`
+outcome rewrites it with the new reason. If processing throws, the `MSG#` item goes back to
+`unparsed` with its reason and the entry stays, so the email is still listed and can be
+retried (task T179); a retry left `processing` for over a minute can be retried again. An
 email received more than 30 days ago is gone: retry throws `GoneError` (410) and removes the
 entry, and `list` does not show it (FR-025a). `ReviewList.uncategorized` is read with
 `TransactionRepository.listUncategorized`, newest first, and `count` is the sum of the three
@@ -3225,8 +3338,12 @@ classDiagram
   query `from:(notificacionbac@baccredomatic.cr OR bncontacto@bncr.fi.cr)
   -label:financeapp-processed` built from `IngestConfig.senders`, and sends each message's raw
   MIME (`getRawContent()`) to `POST /ingest/gmail`.
-- A message is labelled only after a `2xx` response, so failures are retried on the next run.
-  A `401` removes the trigger, because the token was revoked.
+- A message is labelled only after a `2xx` response, so failures (including the `503` for a
+  DKIM key that could not be looked up) are retried on the next run. A `401` removes the
+  trigger, because the token was revoked.
+- `run()` sends every message of each thread the search returns. A later alert in a labelled
+  thread is unlabelled, so the thread is found again; its earlier messages are answered
+  `duplicate` by their permanent `MSG#` claims (feature 001 T162).
 - Every run ends with `POST /ingest/gmail/heartbeat`, which keeps the connection from being
   marked stale during a week with no purchases.
 - The token is read from `PropertiesService`, never written in the script source.

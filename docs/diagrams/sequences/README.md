@@ -26,7 +26,7 @@ listed at the end and form part of the product backlog.
 
 | Participant | What it is |
 |---|---|
-| `Browser` | The Next.js UI running in the user's browser. The component names in its messages (`BarList`, `BudgetCard`, `Dialog`, ...) are classes of [class diagram section 2](../class-diagram.md#2-nextjs-layer) |
+| `Browser` | The Next.js UI running in the user's browser. The component names in its messages (`BarList`, `BudgetCard`, `Dialog`, ...) are classes of [class diagram section 2](../class-diagram.md#2-nextjs-layer). Pages and their lists are rendered on the server; the browser runs only the client components (dialogs and their forms, the buttons that open them or send a row's decision, the import wizard) |
 | `Next.js server` | The Next.js server Lambda behind CloudFront (Server Actions and Route Handlers) |
 | `ApiFn router` | API Gateway (HTTP API) plus the Powertools router inside `ApiFn` |
 | `...Service`, `...Pipeline`, `...Calculator` | Classes inside `ApiFn` or `ImportWorkerFn` (same code bundle) |
@@ -58,7 +58,8 @@ Rules that apply to every diagram, so they are not repeated in each one:
    feature 04 the daily and monthly totals to the same write.
 4. **Errors.** Services throw typed errors, and one central handler maps them to
    `{code, message}` with an HTTP status. Diagrams show only the error branches that change
-   what the user sees.
+   what the user sees. A `503` on `/ingest/gmail` (the bank's DKIM key could not be looked up)
+   and any other `5xx` there leave the email for the script to send again.
 5. **Logging.** Nothing logs amounts, merchant names, account numbers, or email bodies.
 6. **What the user sees.** The last `Web-->>UI` or `UI-->>U` messages of a diagram name the
    page section and the component that shows the result. Text in quotes is an example of
@@ -79,7 +80,7 @@ Rules that apply to every diagram, so they are not repeated in each one:
 | `InvestmentTx` | `INV#<date>#<id>`. GSI **ticker** (`USER#id#<ticker>`) |
 | `Aggregates` | `DAY#<date>#TOTAL`, `MONTH#<yyyy-mm>#TOTAL`, `MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `#TAG#<id>#<currency>` (the category and tag rollups, from feature 02), `#INV`, `SLICE#<localDate>#<currency>#<categoryId or ->#<tagsetKey>` (the spending slices, from feature 03: `spentMinor`, `count`, `categoryId`, `tagIds`), `HOLDING#<broker>#<ticker>`, `CASH#<broker>`. Global: `PK = FX#USD-CRC#<date>`, `PK = PRICE#<ticker>` (`marketTime` is shown to the user; fresh for 15 min by `retrievedAt`; DynamoDB TTL 30 days so the last known price survives) |
 | `Reference` | `PROFILE` (week start only), `ACCOUNT#` (bank, currency, `iban`, `cardLast4s`, `transactionCount`), `CAT#`, `TAG#`, `RULE#<merchantKey>` (the user's only: optional category, tags, optional kind), `BUDGET#<id>` (`currency`, `limitMinor`), `BROKER#` (fee schedule). Global (`PK = GLOBAL`): `CAT#` (the sixteen categories seeded at deploy); there are no global rules |
-| `Ingestion` | `CONN#gmail#<id>`, `MSG#<Message-ID>` (status, reason, rawRef, `receivedAt`; no TTL, so a re-sent email is never recorded twice), `UNPARSED#<receivedAt>#<Message-ID>` (an email not understood; TTL 30 days), `IMPORT#<id>`, `FILE#<sha256>` (latest importId and its status; reclaimable when `FAILED`), `ROWFP#<hash>` (written in the same transaction as the row's `TXN`). Lookup: `PK = TOKEN#<sha256>` |
+| `Ingestion` | `CONN#gmail#<id>`, `MSG#<Message-ID>` (status, reason, rawRef, `receivedAt`, `claimedAt`, `transactionId`; no TTL, so a re-sent email is never recorded twice; a claim still `processing` after 1 minute is taken back, and one is deleted when processing throws, so the resend is processed), `UNPARSED#<receivedAt>#<Message-ID>` (an email not understood; DynamoDB TTL on `ttl`, 30 days), `IMPORT#<id>` (status and `updatedAt`, file name, counts, checksum), `FILE#<sha256>` (latest importId, its status and `updatedAt`; reclaimable when `FAILED` or stuck: `UPLOADING` over 5 minutes, `PROCESSING` over 2 minutes), `ROWFP#<hash>` (written in the same transaction as the row's `TXN`). Lookup: `PK = TOKEN#<sha256>` |
 
 ## Index (in scope)
 

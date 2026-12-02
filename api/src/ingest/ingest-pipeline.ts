@@ -344,15 +344,18 @@ export class IngestPipeline {
   }
 
   /** Reads one alert email into a transaction (01-S08, contracts/gmail-ingest.md order). */
-  /** Re-runs a stored email for a retry, skipping the claim (01-S08c). */
-  async reprocessFromStore(userId: string, messageId: string): Promise<IngestResult> {
+  /**
+   * Re-runs a stored email for a retry, skipping the claim (01-S08c). The stored `receivedAt`
+   * keeps the `UNPARSED#` key the same, so a still-unparsed outcome rewrites that entry (T179).
+   */
+  async reprocessFromStore(userId: string, messageId: string, receivedAt?: string): Promise<IngestResult> {
     const rawRef = `raw/${userId}/${messageId}.eml`;
     const mime = await this.deps.raw.getObject(rawRef);
     const mail = await simpleParser(Buffer.from(mime));
     const meta: EmailMeta = {
       sender: mail.from?.value?.[0]?.address ?? "",
       subject: mail.subject ?? "",
-      receivedAt: (mail.date ?? this.deps.clock.now()).toISOString(),
+      receivedAt: receivedAt ?? (mail.date ?? this.deps.clock.now()).toISOString(),
     };
     return this.processEmail(userId, messageId, rawRef, meta, { skipClaim: true });
   }
@@ -367,7 +370,8 @@ export class IngestPipeline {
       return await this.readEmail(userId, messageId, rawRef, meta);
     } catch (e) {
       // Release the claim, so the script's resend after this 5xx is processed (FR-021, FR-026).
-      await d.ingestion.releaseMessage?.(userId, messageId).catch(() => undefined);
+      // A retry (skipClaim) owns its record and puts it back to unparsed itself (T179).
+      if (!options.skipClaim) await d.ingestion.releaseMessage?.(userId, messageId).catch(() => undefined);
       throw e;
     }
   }

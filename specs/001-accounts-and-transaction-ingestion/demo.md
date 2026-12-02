@@ -463,6 +463,10 @@ remaining cost is about 2 ms per row across 16 concurrent `TransactWriteItems`. 
 10 s needs a design decision (more concurrency, more memory, or a different SC-004 target),
 so it was not changed here.
 
+> **SC-004 revised later.** Commit `4e54ea6` set SC-004 to 15 s from the Phase 13
+> measurements (`docs/requirements-changes.md`, Import speed). This run's 10.6 s of worker
+> time is within it.
+
 ### T143: TLS
 
 `openssl s_client` (OpenSSL 4.0.3 with `@SECLEVEL=0`, so the client offers TLS 1.0 and 1.1)
@@ -558,7 +562,7 @@ helper's test was first run against a copy of the old behavior and failed.
 | T148 | `app/lib/quick-add.test.ts`: `pickerAccounts` | The quick-add picker is derived from the `accounts` prop plus accounts added from the entry |
 | T149 | same file: `-50`, `5,000`, `12a`, `12.345` were read as amounts | `toMinor` accepts only digits with up to two decimals |
 | T150 | `process-csv.test.ts` (PROCESSING at start; a write error ended in a throw), `import-service.test.ts` (upload failure, stuck jobs), `imports-router.test.ts`, `ingestion-repository.test.ts` (claim rule) | The worker sets the job and `FILE#` claim to `PROCESSING`; an error ends them `FAILED` with a reason; the wizard reports a failed upload through `POST /api/imports/{id}/upload-failed`; a claim stuck in `UPLOADING` over 5 minutes or `PROCESSING` over 2 can be claimed again, and `GET /api/imports/{id}` reports such a job as `FAILED` |
-| T151 | `synth.test.ts`: worker memory | `ImportWorkerFn` memory 1,024 → 3,008 MB. SC-004 is still not met (below) |
+| T151 | `synth.test.ts`: worker memory | `ImportWorkerFn` memory 1,024 → 3,008 MB. SC-004 is still not met (below; met once SC-004 became 15 s) |
 | T152 | `process-csv.test.ts`: a BAC file with a changed detail header imported with row errors | The BAC detail header is compared with the template; a difference fails the file with "The statement's columns are not the expected ones for BAC." The BN header is line 1, which detection already compares in full, so a BN file with other columns is "not a BAC or Banco Nacional statement" |
 | T153 | `ingestion-repository.test.ts`, `app/lib/review-reasons.test.ts` | `deleteUnparsed` deletes the item; `listUnparsed` skips entries an earlier retry left without a reason; `reasonText(undefined)` gives the default text |
 | T154 | `process-email.test.ts`: a failed save left the claim, so the resend was `duplicate`; `ingestion-repository.test.ts` | The claim is released when processing throws, and a `processing` claim over 1 minute old can be claimed again |
@@ -585,6 +589,11 @@ waits on 5,000 conditional `TransactWriteItems`, 16 in flight (about 31 ms per r
 not on CPU. 3,008 MB is kept as the best measured setting (research R10 records it), T151 stays
 unchecked, and the SC-004 target is unchanged. Meeting it needs another decision: more writes
 in flight, or a different target.
+
+> **SC-004 revised later.** The team chose a different target: commit `4e54ea6` set SC-004 to
+> 15 s after the upload completes (`docs/requirements-changes.md`, Import speed; spec.md
+> SC-004; research R10) and checked T151. The runs above, 10.3 to 11.9 s from upload to
+> `DONE`, meet it.
 
 ### T156–T166
 
@@ -682,6 +691,8 @@ to `/sign-in` (`307`), and `/sign-in` serves `200`.
   (T176), `POST /ingest/gmail` returns its `transactionId` (T172), and a reply in a labelled
   alert thread is still sent by the script (T162).
 - SC-004 (T151) is still open: about 10 s of worker time for 5,000 rows at any memory size.
+  **Revised later:** since `4e54ea6` SC-004 is 15 s (`docs/requirements-changes.md`, Import
+  speed) and T151 is checked; the measured 10.3 to 11.9 s from upload to `DONE` meet it.
 
 ### Phase 13 synthetic data clean-up
 
@@ -699,3 +710,40 @@ owner in any table.
 
 Afterwards a scan found no items in any of the three tables and no objects in the bucket.
 No table, bucket, or stack was deleted.
+
+### T178: the Accounts page on the server
+
+Added after the final `speckit.analyze` run of 2026-12-02 (finding C2): the Accounts page body
+was one client component.
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T178 | `app/lib/account-row.test.ts`: `accountRow` (bank name, IBAN in fours, masked cards, "—" when missing) did not exist | `accounts/page.tsx` renders the header, empty state, and table on the server with `accountRow`; the browser runs only `AccountButton` ("Add an account" and each row's "Edit") with its `AccountDialog`, keyed by account as in T146. `AccountsClient.tsx` and `accounts/formatting.ts` are removed |
+
+Tests: `npx vitest run`, 51 files, 291 tests, all pass. `npm run typecheck` and
+`npx next build` are clean.
+
+**Not deployed from this branch.** The `FinanceAppP3` stacks are being deployed by feature
+002 at the same time, so T178 reaches AWS with feature 002's next deploy after 001 is merged
+into it. On that deployed app a person checks, signed in, that the Accounts page lists the
+accounts, that "Add an account" and "Edit" open the form, and that editing a BN or USD account
+still starts from its own bank and currency.
+
+### T179: a failed retry keeps the email retryable
+
+Added after the final `speckit.analyze` run of 2026-12-02 (finding I6): `ReviewService.retry`
+set the `MSG#` record to `processing` and deleted the `UNPARSED#` entry before reprocessing, so
+a retry that threw (a DKIM `503`, a failed read or write) left the email in no list, a second
+retry answered `404`, and the script never resent it because it had labelled it.
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T179 | `review-service.retry.test.ts`: after a throwing retry the record stayed `processing` and a second retry answered `409`; a retry left `processing` over a minute could not be retried; the pipeline was not given the stored `receivedAt`. `process-email.test.ts` (the real pipeline): `reprocessFromStore` deleted the record it did not claim, and after a failed save or a DKIM `503` the `MSG#` record was gone | `retry` keeps the reason on the `processing` record, reprocesses with the stored `receivedAt`, and deletes the `UNPARSED#` entry only once the retry ends `imported` or `rejected` (a still-`unparsed` outcome rewrites the same entry). When reprocessing throws, the record goes back to `unparsed` with its reason, the entry stays, and the error reaches the user; a second retry then records the alert. `processEmail` no longer releases a claim on a retry (`skipClaim`), and a retry left `processing` for over a minute can be retried again (T154) |
+
+Seven of the ten new tests failed on the old code; the other three guard outcomes that already
+worked (a retry ending `rejected`, a still-unknown card, and the `409` cases). Tests: `npx vitest run`, 51
+files, 301 tests, all pass. `npm run typecheck` and `npx next build` are clean.
+
+**Not deployed from this branch**, for the same reason as T178: T179 reaches AWS with feature
+002's next deploy after 001 is merged into it. On that deployed app a person checks, signed in,
+that a retry of an email under "Emails not understood" still records it once its card is added.

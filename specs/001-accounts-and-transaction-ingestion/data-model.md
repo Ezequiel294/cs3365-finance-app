@@ -92,7 +92,7 @@ may be deleted by the user. There is no edit of amount, date, account, or descri
 |---|---|---|
 | `id`, `accountId`, `fileHash`, `fileName` | string | `fileHash` is the browser's SHA-256 |
 | `status` | `ImportStatus` | `UPLOADING` → `PROCESSING` → `DONE` or `FAILED`. The worker sets `PROCESSING` when it starts; a worker error or a failed upload sets `FAILED` |
-| `updatedAt` | ISO string | **Δ** Set on every status change. A job still `UPLOADING` 5 minutes after its last change (the upload link has expired) or still `PROCESSING` 2 minutes after it (the worker's limit is 60 s) is reported as `FAILED`: "The import stopped before it finished. Import the file again; rows already saved are skipped." |
+| `updatedAt` | ISO string | **Δ** Set on every status change. A job still `UPLOADING` 5 minutes after its last change (the upload link has expired) or still `PROCESSING` 2 minutes after it (the worker's limit is 60 s) is reported as `FAILED`, with "The file was not uploaded. Choose it again." or "The import stopped before it finished. Import the file again; rows already saved are skipped." respectively |
 | `failureReason` | string? | One of the four reasons of `bank-formats.md` §5 |
 | `templateId`, `statementIban`, `statementDate`, `holderName` | string? | From the file's preamble (BAC) |
 | `imported`, `transfers`, `merged`, `skipped` | number | Counts shown in step 3 (FR-018) |
@@ -120,12 +120,19 @@ content: the permanent record that an email was processed (FR-026, research R7).
 put `attribute_not_exists(SK)`, **Δ** or a claim still `processing` whose `claimedAt` is more
 than 1 minute old (`ApiFn` stops at 15 s, so that request has ended). When processing throws,
 the claim is deleted before the `5xx`, so the script's resend is processed and not answered
-`duplicate` (FR-021, FR-026). `transactionId` is the transaction saved or merged into.
+`duplicate` (FR-021, FR-026). **Δ** A retry (01-S08c) does not take this claim: it sets the
+record to `processing` keeping its `reason` (with `claimedAt`), and when reprocessing throws
+it puts the record back to `unparsed` with that reason instead of deleting it, because the
+script will not resend an email it already labelled (T179). A retry left `processing` for
+more than 1 minute can be retried again. `transactionId` is the transaction saved or merged
+into.
 
 ### Unparsed entry (`UnparsedEntry`) — `SK = UNPARSED#<receivedAt>#<messageId>` **Δ**
 
 `{messageId, reason, receivedAt, ttl}` with `ttl = receivedAt + 30 days`. Listed under
-"Emails not understood"; deleted on a successful retry or by TTL (FR-024, FR-025a). Because
+"Emails not understood"; deleted when a retry ends `imported` or `rejected`, or by TTL
+(FR-024, FR-025a). A retry that ends `unparsed` rewrites it with the new reason, and one that
+throws leaves it in place (T179). Because
 TTL deletion lags, an entry with `receivedAt` more than 30 days old is treated as gone by the
 list and by retry, even if it still exists.
 
@@ -171,6 +178,7 @@ Import:      UPLOADING → PROCESSING → DONE
 Message:     processing → imported | duplicate | rejected | unparsed
              processing → (error) claim deleted; (stuck > 1 min) claimed again
              unparsed → (retry) processing → …      unparsed entry expires after 30 days
+             retry processing → (error) unparsed, reason kept; (stuck > 1 min) retried again
 Connection:  pending → active → revoked
              active → (24 h without contact) shown as stopped → (rotate) pending
              any non-revoked → (Connect Gmail again) revoked, and a new pending connection

@@ -199,15 +199,15 @@ results of `bank-formats.md` §5.
 - [X] T075 [P] [US4] Implement `api/src/ingest/csv-reader.ts`, `amount-parser.ts`, and `date-parser.ts`
 - [X] T076 [P] [US4] Implement the statement templates `api/src/ingest/templates/bn-consulta-saldos.ts` and `bac-transacciones-mes.ts` exactly as bank-formats.md §2–§4
 - [X] T077 [US4] Implement `api/src/ingest/template-registry.ts` (`detect`), `csv-template-parser.ts` (`extract`, `parseRow`), `kind-resolver.ts`, and `parsed-row-schema.ts`
-- [X] T078 [US4] Add `importJob()`, `file()`, `rowFingerprint()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/ingestion-repository.ts` (`claimFile`, `setFileStatus`, `rowClaimItem`, `putImport`, `updateImport`, `getImport`) per `data-model.md ImportJob.status`, `ImportJob.failureReason`, `ImportJob.rowErrors`, `ImportJob.checksum`, `FileClaim.status`, and `RowClaim.hash`
+- [X] T078 [US4] Add `importJob()`, `file()`, `rowFingerprint()` to `api/src/repositories/keys.ts` and implement `api/src/repositories/ingestion-repository.ts` (`claimFile`, `setFileStatus`, `rowClaimItem`, `putImport`, `updateImport`, `getImport`) per `data-model.md ImportJob.fileHash`, `ImportJob.status`, `ImportJob.failureReason`, `ImportJob.rowErrors`, `ImportJob.checksum`, `FileClaim.status`, and `RowClaim.hash`
 - [X] T079 [US4] Implement `api/src/repositories/raw-object-store.ts` (`presignCsvUpload`, `getObject`)
 - [X] T080 [US4] Add `save(userId, parsed, extraItems)` and `AlreadyClaimedError` to `api/src/services/transaction-service.ts`, storing `data-model.md Transaction.sourceRefs` and `Transaction.occurredAt`
 - [X] T081 [US4] Implement `processCsv` in `api/src/ingest/ingest-pipeline.ts` per class diagram 5a without FX or categorization: parse and validate all rows, write with concurrency 16, update the account counter once, compare totals, set `IMPORT#` and `FILE#` (research R10)
 - [X] T082 [US4] Implement `api/src/services/import-service.ts`, `api/src/routers/imports.ts` (mounted in `api/src/handlers/api.ts`), and `api/src/handlers/import-worker.ts`
-- [X] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
+- [X] T083 [US4] Add the `Ingestion` table to `infra/lib/data-stack.ts`; add the `raw-ingest` bucket (no CORS, lifecycle), `ImportWorkerFn` (1,024 MB, later 3,008 MB by research R10; 60 s, S3 event) and grants to `infra/lib/api-stack.ts`; add the CORS custom resource to `infra/lib/web-stack.ts`
 - [X] T084 [P] [US4] Add `Stepper`, `StatTile`, and `StatusBadge` to `app/ui/`
 - [X] T085 [US4] Implement `app/actions/imports.ts` (`startImport`, `getImport`)
-- [X] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases)
+- [X] T086 [US4] Build `app/(app)/import/page.tsx`, `loading.tsx`, `error.tsx`, and `ImportWizard.tsx` (client) per class diagram 2d "Import a statement": SHA-256 in the browser, files over 1 MiB or empty refused before upload, presigned POST, polling every 2 s, the four result tiles, totals badge, unreadable-rows table, "already imported" link, failure reason, help text per bank; with no account, an `EmptyState` asking to add one first, linking to Accounts (spec Edge Cases; superseded by T169, which opens the account form in the wizard)
 - [X] T087 [US4] Add "Import a statement" under More in `app/(app)/layout.tsx`
 - [X] T088 [US4] Build, run all tests, deploy, run the 01-S02 scenarios of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
@@ -264,7 +264,7 @@ on the account holding the card; the golden tests cover both sample alerts.
 - [X] T104 [US6] Add `putRawEmail` to `api/src/repositories/raw-object-store.ts`
 - [X] T105 [P] [US6] Implement `api/src/ingest/html-text.ts`, the email templates `api/src/ingest/templates/bac-notificacion.ts` and `bn-voucher-digital.ts`, and `match`/`senderAllowlist` in `template-registry.ts`
 - [X] T106 [US6] Implement `api/src/ingest/email-template-parser.ts` (`mailparser`) and `api/src/ingest/dkim-verifier.ts` (`mailauth`, injectable resolver)
-- [X] T107 [US6] Implement `processEmail` in `api/src/ingest/ingest-pipeline.ts` per contracts/gmail-ingest.md processing order, using `TransactionService.save`
+- [X] T107 [US6] Implement `processEmail` in `api/src/ingest/ingest-pipeline.ts` per contracts/gmail-ingest.md processing order, using `TransactionService.save`, setting `data-model.md MessageClaim.reason` and `UnparsedEntry.reason`
 - [X] T108 [US6] Implement `api/src/services/connection-service.ts` (research R8) and `api/src/gmail-script/Code.gs` (class diagram 11: `setup`, `run`, label after `2xx`, `401` removes the trigger, heartbeat, key from Script Properties, certificates validated)
 - [X] T109 [US6] Implement `api/src/routers/connections.ts` and `api/src/routers/ingest.ts`, mounted in `api/src/handlers/api.ts`; add the `/ingest/gmail*` routes without the JWT authorizer to `infra/lib/api-stack.ts`
 - [X] T110 [P] [US6] Add `CopyField` to `app/ui/`
@@ -295,7 +295,7 @@ understood"; after adding the card, "Try again" records it.
 - [X] T118 [US7] Implement `api/src/services/review-service.ts` (`list` with unparsed emails only, `retry`) and `listUnparsed` in `api/src/repositories/ingestion-repository.ts` (`data-model.md UnparsedEntry.ttl`)
 - [X] T119 [US7] Implement `api/src/routers/review.ts` (mounted in `api/src/handlers/api.ts`) and `app/actions/review.ts` (`listReview`, `retryMessage`)
 - [X] T120 [P] [US7] Add `Tabs` to `app/ui/`
-- [X] T121 [US7] Build `app/(app)/review/page.tsx`, `loading.tsx`, `error.tsx`, and `ReviewInbox.tsx` (client) with the "Emails not understood" tab: date received, reason in words (data-model.md reasons table), "Try again"; "All caught up" when empty
+- [X] T121 [US7] Build `app/(app)/review/page.tsx`, `loading.tsx`, `error.tsx`, and `ReviewInbox.tsx` (client) with the "Emails not understood" tab: date received, reason in words (the reasons table of `data-model.md UnparsedEntry.reason`, and `MessageClaim.reason`), "Try again"; "All caught up" when empty
 - [X] T122 [US7] Add Review with its count badge as a primary item in `app/(app)/layout.tsx`
 - [X] T123 [US7] Build, run all tests, deploy, run the 01-S08c scenario of quickstart.md and 01-S08 scenario 9 (the email listed under "Emails not understood" with its reason), and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
@@ -362,7 +362,7 @@ its date; Reconnect issues a new key and the old one is refused.
 **Purpose**: Checks that span every story
 
 - [X] T141 [P] Write `api/test/unit/logging.test.ts`: run a manual entry, a statement import, and an email through mocked services and assert the logger never received an amount, merchant, account number, or email body (constitution VII)
-- [X] T142 [P] Add `api/scripts/generate-statement.ts` that writes a 5,000-row BAC-format file, upload it on the deployed app, and record whether SC-004 (10 s) is met in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T142 [P] Add `api/scripts/generate-statement.ts` that writes a 5,000-row BAC-format file, upload it on the deployed app, and record whether SC-004 (10 s, now 15 s) is met in `specs/001-accounts-and-transaction-ingestion/demo.md`
 - [X] T143 Measure the lowest TLS version the deployed CloudFront and API Gateway endpoints accept (`openssl s_client -tls1`, `-tls1_1`, `-tls1_2`) and write it into the Transport row of `docs/requirements-changes.md` as a `revise(implement)` commit (research R14)
 - [X] T144 Check every page at 360 px wide, its loading, empty, and error states, and class diagram 2b rule 8 (text contrast at least 4.5:1, nothing told by colour alone, visible labels and focus, every action reachable by keyboard); fix what fails in the page's own files
 - [X] T145 Run every scenario of `specs/001-accounts-and-transaction-ingestion/quickstart.md` on the deployed app and record the results in `specs/001-accounts-and-transaction-ingestion/demo.md`
@@ -464,15 +464,15 @@ Task: "Stepper, StatTile, StatusBadge in app/ui/"
 - [x] T147 Keep the submitted account values in state in `app/(app)/accounts/AccountDialog.tsx` so a refused save keeps what was typed per US1/AC2 (partial)
 - [x] T148 Derive the quick-add account picker in `app/(app)/QuickAddTransaction.tsx` from the `accounts` prop so a newly added account appears without a reload per US1/AC1, FR-006 (partial)
 - [x] T149 Refuse an amount with a minus sign or other non-numeric characters in `toMinor` in `app/(app)/QuickAddTransaction.tsx`, with a test, per US2/AC4 (contradicts)
-- [x] T150 Mark the import `PROCESSING` at the start, mark the job and `FILE#` claim `FAILED` when `processCsv` throws or the upload fails, and let a stuck claim be claimed again, per FR-017, Edge Cases (interrupted import) (partial)
+- [x] T150 Mark the import `PROCESSING` at the start, mark the job and `FILE#` claim `FAILED` when `processCsv` throws or the upload fails, and let a stuck claim be claimed again, per FR-017, Edge Cases (interrupted import), `data-model.md ImportJob.updatedAt`, `ImportJob.status`, `FileClaim.status` (partial)
 - [X] T151 Bring a 5,000-row import under 10 s after upload (measured 10.6 s of worker time), or revise SC-004 in a `revise(...)` commit, per SC-004, plan: R10 (partial)
 - [x] T152 Compare the BAC and BN detail header with the template in `api/src/ingest/csv-template-parser.ts` and fail with the columns message when it differs, with a test, per FR-013, US4/AC9 (partial)
 - [x] T153 Make `deleteUnparsed` in `api/src/repositories/ingestion-repository.ts` delete the `UNPARSED#` item, not only its `reason`, and make `listUnparsed` and `reasonText` tolerate an entry with no reason, per US7/AC1, FR-025 (partial)
-- [x] T154 Let `claimMessage` take back a `MSG#` claim still `processing` (or release it when `processEmail` throws) so a resent alert is not answered `duplicate` and lost, per FR-021, FR-026, US6/AC10 (partial)
+- [x] T154 Let `claimMessage` take back a `MSG#` claim still `processing` (or release it when `processEmail` throws) so a resent alert is not answered `duplicate` and lost, per FR-021, FR-026, US6/AC10, `data-model.md MessageClaim.claimedAt`, `MessageClaim.status` (partial)
 - [x] T155 On delete, clear the flag of any transaction whose `possibleDuplicateOf` is the deleted id, and skip pairs with no partner in `ReviewService.listDuplicates`, per FR-035, US8/AC3-5, plan: R5 (partial)
 - [x] T156 Treat a DKIM `temperror` or DNS failure in `api/src/ingest/dkim-verifier.ts` as a retryable 5xx and reject only on a definite failure, per FR-021, FR-022 (partial)
 - [x] T157 Map condition failures in `TransactionService.merge` and `dismissDuplicate` to `409` instead of `500`, per contracts/api.md (contradicts)
-- [x] T158 Return only `id, status, tokenPrefix, lastSeenAt, createdAt, revokedAt` from `ConnectionService.list`, keeping `tokenHash` and `userId` out of `GET /api/connections`, per contracts/api.md, data-model.md Connection, Constitution VII (contradicts)
+- [x] T158 Return only `id, status, tokenPrefix, lastSeenAt, createdAt, revokedAt` from `ConnectionService.list`, keeping `tokenHash` and `userId` out of `GET /api/connections`, per contracts/api.md, `data-model.md Connection.id`, `Connection.status`, `Connection.tokenPrefix`, `Connection.lastSeenAt`, `Connection.createdAt`, `Connection.revokedAt`, Constitution VII (contradicts)
 - [x] T159 Show each side's account in the "Possible duplicates" pair in `app/(app)/review/DuplicatePairs.tsx` per US8/AC2 (partial)
 - [x] T160 Set `timeToLiveAttribute: 'ttl'` on the `Ingestion` table in `infra/lib/data-stack.ts` per plan: R7, FR-025a (partial)
 - [x] T161 Stop the page loaders in `app/actions/transactions.ts`, `review.ts`, `connections.ts`, and `StaleBannerSlot.tsx` from turning an API failure into an empty result, so `error.tsx` renders, per Constitution III, FR-032 (partial)
@@ -481,14 +481,16 @@ Task: "Stepper, StatTile, StatusBadge in app/ui/"
 - [x] T164 Include rows skipped as already imported in the statement totals comparison in `processCsv`, so a re-run or an overlapping statement does not report a false mismatch, per FR-018, US4/AC7, US4/AC11 (partial)
 - [x] T165 Refuse impossible calendar dates in `DateParser.dmy` and `NewTransaction`, and give schema failures a plain row-error reason, per FR-014, US4/AC3 (partial)
 - [x] T166 Repair the account's `transactionCount` when an interrupted import is re-run, or record the exception in spec.md, per FR-004, plan: R6 (partial)
-- [x] T167 Compare the BAC `Total` line's debit and credit counts as well as its sums, per FR-012 (partial)
+- [x] T167 Compare the BAC `Total` line's debit and credit counts as well as its sums, per FR-012, `data-model.md ImportJob.checksum` (partial)
 - [x] T168 Store the uploaded file's name instead of the fixed "statement.csv" in `api/src/services/import-service.ts`, per data-model.md ImportJob.fileName (partial)
 - [x] T169 Open the account form from the import wizard when the user has no account and continue with the new account selected, per Edge Cases (no account) (partial)
 - [x] T170 Show whether money came in or went out on transfer rows in `app/(app)/transactions/TransactionTable.tsx` per FR-040 (partial)
 - [ ] T171 Measure the open-to-confirmation time (10 s) and save confirmation (1 s) on a phone on the deployed app and record them in demo.md, per SC-001, SC-002 (partial)
-- [x] T172 Return the saved or merged transaction id from `saveParsed` and put it in the `POST /ingest/gmail` response and the `MSG#` claim, per contracts/gmail-ingest.md, data-model.md MessageClaim (partial)
+- [x] T172 Return the saved or merged transaction id from `saveParsed` and put it in the `POST /ingest/gmail` response and the `MSG#` claim, per contracts/gmail-ingest.md, `data-model.md MessageClaim.transactionId` (partial)
 - [x] T173 Return `404` for an unknown connection on rotate and revoke and for an unknown transaction on dismiss, per contracts/api.md (partial)
 - [x] T174 Revoke the old connections and create the new one in a single `TransactWriteItems` in `ConnectionService.createGmail`, per plan: R8, FR-019a (partial)
 - [x] T175 Let the user choose which transaction to keep when merging a pair, or record the fixed choice in research R3, per FR-029, plan: R3 (partial)
 - [x] T176 Take the alert's merchant when an alert merges into a statement row in `mergeIntoExisting`, per FR-027, plan: R3 merged fields (partial)
 - [x] T177 Label `lastSeenAt` on Connections as the script's last contact, not "Last email received", per SC-006 (partial)
+- [x] T178 Render the Accounts page on the server in `app/(app)/accounts/page.tsx` (header, empty state, and table of accounts), keeping only the "Add an account" and "Edit" triggers and `AccountDialog` as client components, with a test through a helper in `app/lib/`, per Constitution III, plan.md Constitution Check (III: pages are server components), analyze 2026-12-02 C2 (contradicts)
+- [x] T179 Keep a failed retry's email retryable in `ReviewService.retry` (`api/src/services/review-service.ts`): set the `MSG#` record to `processing` keeping its reason (with `claimedAt`), reprocess with the stored `receivedAt`, delete the `UNPARSED#` entry only once `reprocessFromStore` ends `imported` or `rejected` (a still-`unparsed` outcome rewrites the same entry), and when it throws put the record back to `unparsed` with its reason and rethrow; `processEmail` does not release a claim it did not take (`skipClaim`), and a retry left `processing` for over a minute can be retried again, with tests in `review-service.retry.test.ts` and `process-email.test.ts`, per US7/AC2, FR-024, FR-025, research R7, T154, `data-model.md MessageClaim.status`, `UnparsedEntry`, analyze 2026-12-02 I6 (contradicts)

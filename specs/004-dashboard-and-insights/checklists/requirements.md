@@ -34,5 +34,5 @@
 - No open questions. The pages show one currency at a time (FR-028 to FR-028b), and 04-S04
   stays in the backlog, as `docs/requirements-changes.md` removes it from scope.
 - Every acceptance criterion of 04-S01, 04-S03, and 04-S06 maps to at least one scenario:
-  04-S01 → US2 scenarios 1–3 and US1 scenario 7; 04-S03 → US3 scenarios 1, 3, 4; 04-S06 →
+  04-S01 → US2 scenarios 1–3 and US1 scenario 7; 04-S03 → US3 scenarios 1, 4, 5; 04-S06 →
   US4 scenarios 2, 3.

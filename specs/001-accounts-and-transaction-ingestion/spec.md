@@ -393,6 +393,10 @@ issued and the old one refused.
 - A statement row has no time of day; its time is left empty and only its date is shown.
 - A statement row was saved before an interruption: re-running the import skips it and
   records the rest, so an interrupted import never leaves a transaction recorded twice.
+- An import cut off before it finishes may not count the rows it saved towards the account's
+  transactions. Until another transaction is recorded on that account (re-running the import
+  does not count the skipped rows), its bank and currency can still be changed; this is the
+  one exception to FR-004. An import that stops on an error counts the rows it saved.
 - An alert for a refund (BAC `DEVOLUCION`) is recorded as a refund, which reduces spending
   rather than adding to it.
 - Banco Nacional writes amounts with a decimal comma (`CRC 113,00` is 113 colones); BAC
@@ -422,7 +426,7 @@ issued and the old one refused.
   accounts, naming that account.
 - **FR-004**: Users MUST be able to edit an account, including adding or removing cards,
   under the same checks. An account's bank and currency MUST NOT change once it has
-  transactions.
+  transactions, except after an import that was cut off (Edge Cases).
 
 **Manual entry (01-S03, 01-S05)**
 

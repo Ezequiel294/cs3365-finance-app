@@ -188,6 +188,9 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
 - **Decision**: The Data stack gains the deploy-time seed of the architecture: an
   `AwsCustomResource` that calls `BatchWriteItem` with the sixteen `PK = GLOBAL`, `SK =
   CAT#<id>` items of class diagram §6 (`{id, name, scope: "global"}`) on create and update.
+  The items are the call's parameters, so it runs again whenever the list changes; a
+  deployment that leaves the list as it is does not run it, and would write nothing new
+  anyway. The architecture's "on every deployment" is corrected to say so.
   `CatalogService.list` queries `GLOBAL` `CAT#` and the user's `CAT#` and `TAG#` items and
   returns `{categories: global then own, tags}`, each sorted by name with `localeCompare(…,
   "es")`. `createCategory` and `createTag` compare the trimmed, lower-cased (`es` locale)

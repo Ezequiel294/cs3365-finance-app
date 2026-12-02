@@ -78,7 +78,7 @@ the `Reference` table, and the three stacks. Nothing else (constitution V).
 - [ ] T026 Implement `app/lib/session.ts` (`SessionService`) and `app/lib/api-client.ts` (`ApiClient`)
 - [ ] T027 Implement `app/actions/auth.ts` (`signUp`, `confirmSignUp`, `signIn`, `signOut` with `@aws-sdk/client-cognito-identity-provider`) and the pages `app/(auth)/sign-up/page.tsx`, `app/(auth)/sign-up/confirm/page.tsx`, `app/(auth)/sign-in/page.tsx`, with `app/(auth)/loading.tsx` and `app/(auth)/error.tsx` shared by the three (constitution III; the forms load no data, so they have no empty state)
 - [ ] T028 Implement `proxy.ts`: redirect requests without a session cookie to `/sign-in`, except the `(auth)` pages and static assets (Next.js 16 Proxy, research R11)
-- [ ] T029 Implement `app/(app)/layout.tsx` (`AppShell`) with `PrimaryNav` (client component; bottom tab bar under 640 px) holding only Sign out; each story adds its own item (research R2)
+- [ ] T029 Implement `app/(app)/layout.tsx` (`AppShell`) with `PrimaryNav` (client component; bottom tab bar under 640 px) holding only Sign out; each story adds its own item (research R2). Replace the starter `app/page.tsx` with `app/(app)/page.tsx`, the signed-in landing at `/` inside the shell, so sign-in has a page to land on
 - [ ] T030 Build, run all tests, deploy with the commands of quickstart.md §2, and record in `specs/001-accounts-and-transaction-ingestion/demo.md` the foundation demo: sign up, confirm, sign in, sign out
 
 **Checkpoint**: Foundation ready; user story work can begin
@@ -109,7 +109,7 @@ and in every account picker; adding card 1111 to a second account is refused.
 - [ ] T038 [US1] Implement `api/src/routers/accounts.ts` and mount it in `api/src/handlers/api.ts`
 - [ ] T039 [US1] Implement `app/actions/accounts.ts` (`listAccounts`, `createAccount`, `updateAccount`)
 - [ ] T040 [US1] Build `app/(app)/accounts/page.tsx`, `loading.tsx`, `error.tsx`, and `app/(app)/accounts/AccountDialog.tsx` (client) per class diagram 2d "Accounts": IBAN in groups of four, cards as "•••• 1111", bank and currency read-only once the account has transactions, "No accounts yet" empty state
-- [ ] T041 [US1] Add Accounts under More in `app/(app)/layout.tsx`, and make `app/page.tsx` redirect to `/accounts` (US2 moves it to `/transactions`)
+- [ ] T041 [US1] Add Accounts under More in `app/(app)/layout.tsx`, and make `app/(app)/page.tsx` redirect to `/accounts` (US2 moves it to `/transactions`)
 - [ ] T042 [US1] Build, run all tests, deploy, run the 01-S02a scenario of quickstart.md, and record the demo steps in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: Accounts can be registered and edited on the deployed app
@@ -144,7 +144,7 @@ amount, save, and see it on today's date in the account's currency.
 - [ ] T055 [P] [US2] Add `Money`, `MonthPicker`, and `Badge` to `app/ui/`
 - [ ] T056 [US2] Build `app/(app)/QuickAddTransaction.tsx` (client) opened by "Add transaction" in `app/(app)/layout.tsx`: amount required, date today, account preselected when there is one, currency follows the account, optional merchant or description; closes on the same page with toast "Transaction saved"; keeps values and shows the error when the save fails; with no account, asks to add one first and opens `AccountDialog`, then continues with the new account selected and typed values kept (FR-005a)
 - [ ] T057 [US2] Build `app/(app)/transactions/page.tsx`, `loading.tsx`, `error.tsx`, and `TransactionTable.tsx`: grouped by day newest first, with columns merchant or description, account, type, and amount marked money in or out (FR-040), summary of count, spent, and money in **per currency** (no USD), transfers in secondary text with "Not counted", empty-month and no-transactions states (class diagram 2d "Transactions", without the USD line under CRC amounts)
-- [ ] T058 [US2] Add Transactions as the first primary item in `app/(app)/layout.tsx` and make `app/page.tsx` redirect to `/transactions`
+- [ ] T058 [US2] Add Transactions as the first primary item in `app/(app)/layout.tsx` and make `app/(app)/page.tsx` redirect to `/transactions`
 - [ ] T059 [US2] Build, run all tests, deploy, run the 01-S03 scenarios of quickstart.md, measure SC-001 (opening the form to the confirmation, amount only, under 10 s) and SC-002 (save confirmed within 1 s) on a phone, and record the demo steps and both measurements in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 **Checkpoint**: US1 and US2 work on the deployed app

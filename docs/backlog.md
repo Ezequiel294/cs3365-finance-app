@@ -47,7 +47,7 @@ The backlog follows Sommerville, *Engineering Software Products* (chapters 2 and
 |---|---|
 | In-scope stories whose acceptance criteria the design does not meet | `01-S10` and `07-S07` (no route to delete a transaction or an investment transaction), `03-S15` (no route to delete a budget), `01-S11` (both statement samples are USD exports) |
 | Stories removed from the design | `01-S06`, `07-S06`, `04-S04`, `05-S03`, `03-S13`, `02-S04`, `06-S04` |
-| Feature 002's convergence review (`specs/002-categorization-and-rules/tasks.md`, Phase 9) | `TECH-09` (seven LOW findings, T096 to T102, moved here instead of being built in 002) |
+| Feature 002's convergence review (`specs/002-categorization-and-rules/tasks.md`, Phase 9) | `TECH-09` (seven LOW findings, T096 to T102, moved here instead of being built in 002); feature 003's LOW finding T072 is the same as T096 and is folded into it) |
 | What the three iterations showed | `TECH-01` (two Mermaid syntax errors reached `main`), `TECH-02` (signed-in flows were only checked by hand), `TECH-07` (agent B's web stack failed twice on the SSM parameter that `cdk-nextjs` creates), `TECH-08` (the Portfolio page, which lists brokers and holdings, shows "This page could not load" with minified React error #441) |
 
 Gaps found in the review of iteration 3's generated application are added as they are
@@ -293,7 +293,8 @@ left against its acceptance criteria. They were left out of 002 to keep the dead
 was a task (T096 to T102) in `specs/002-categorization-and-rules/tasks.md` before it moved here.
 
 - T096: `TransactionService.save()`, which is unused and skips the category and tag rollups, is
-  deleted or routed through `write()` (plan R1).
+  deleted or routed through `write()` (plan R1). Feature 003's convergence found the same method
+  as its T072: it also skips the spending-slice delta that budgets read.
 - T097: the quick-add category and tag pickers show an error state when the catalog fails to
   load, instead of an empty list (FR-004).
 - T098: `PATCH /api/transactions/{id}` is measured on a large partition and, if it takes more

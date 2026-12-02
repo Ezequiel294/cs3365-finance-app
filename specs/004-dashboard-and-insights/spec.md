@@ -38,6 +38,15 @@ This feature builds on features 001 to 003: the figures it shows are the transac
 records, the per-month, per-currency totals by category and tag that 002 keeps, the review
 count of 002, and the budget progress of 003. It adds no new way to change any of them.
 
+## Clarifications
+
+### Session 2026-12-02
+
+- Q: When a user has accounts in both colones and dollars, which currency should the dashboard and "Money in and out" open on? → A: Always colones; a user whose accounts are all in one currency opens on that currency. The choice is not remembered between visits.
+- Q: How far back should the dashboard's month picker let the user step? → A: Back to the user's first month with any transaction, and no further.
+- Q: In the dashboard's tag view, should spending that has no tag be shown as its own row? → A: No row; a line under the overlap note reads "{amount} of {month}'s spending has no tag."
+- Q: In the tag view, should every tag with spending in the month be listed, or only the largest few? → A: The six largest tags, then one line "{n} more tags" with no amount; opening it shows the rest.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 04-S01a Open the dashboard (Priority: P1)
@@ -66,8 +75,9 @@ actions.
    `docs/requirements-changes.md`, "Dashboard month".)*
 3. **Given** the dashboard shows a month, **When** the user steps back or forward with the
    month picker, **Then** every figure on the page changes to that month, the month appears
-   in the page address so the view can be reopened or bookmarked as it is, and no month after
-   the current one can be chosen.
+   in the page address so the view can be reopened or bookmarked as it is; no month after
+   the current one, and no month before the user's first month with any transaction, can
+   be chosen.
 4. **Given** a month with data, **When** the dashboard shows it, **Then** it shows, in this
    order: four headline figures (Spent, Money in, Left over, To review), "Where the money
    went" beside "Budgets", then "Last 6 months". *(The page's sections and wording follow
@@ -182,21 +192,27 @@ more than the total; see the University budget in the Budgets section at 95%.
 2. **Given** a purchase with the tags University and Hobby, **When** the tag view is shown,
    **Then** it counts in both rows, no row shows a share of a whole, and the note "A
    purchase with two tags counts in both, so tags can add up to more than the total." is
+   shown; **and given** ₡30,000 of the month's spending has no tag, **Then** a line under
+   the note reads "₡30,000 of Oct 2026's spending has no tag." and no "No tag" row is
    shown.
-3. **Given** a monthly budget in the currency shown that targets only the tag University,
+3. **Given** nine tags have spending in the month, **When** the tag view is shown, **Then**
+   the six largest are rows and one line reads "3 more tags", with no amount, because
+   their amounts can overlap; **and when** the user opens that line, **Then** the other
+   three tags are shown as rows in the same ranking, on the same page.
+4. **Given** a monthly budget in the currency shown that targets only the tag University,
    with a limit of $300, **When** the tag view is shown, **Then** the University row states
    its amount and the $300 limit in text and marks the limit on its bar; **and given** a tag
    no such budget targets, **Then** its row shows no limit. *(Narrows "where one is set",
    per `docs/requirements-changes.md`, "Tag limits on the dashboard".)*
-4. **Given** the user has budgets in the currency shown, **When** the dashboard is shown,
+5. **Given** the user has budgets in the currency shown, **When** the dashboard is shown,
    **Then** the Budgets section shows the four of them with the highest percentage used, each with its name, the
    amount spent, the limit, and the percentage as 003 shows them (151% and the amount over
    when over), and a link "All budgets" to the Budgets page.
-5. **Given** the user has no budgets, **When** the dashboard is shown, **Then** the Budgets
+6. **Given** the user has no budgets, **When** the dashboard is shown, **Then** the Budgets
    section reads "No budgets yet" · "Set a limit for a category or a tag to see it here."
    with a button "Create a budget"; **and given** budgets exist only in the other currency,
    **Then** it reads "No budgets in {currency}" with the link "All budgets".
-6. **Given** the dashboard is showing an earlier month, **When** the Budgets section is
+7. **Given** the dashboard is showing an earlier month, **When** the Budgets section is
    shown, **Then** it shows each budget's current period, as on the Budgets page, under the
    caption "Each budget shows its current period.", rather than presenting it as that
    month's figures.
@@ -271,7 +287,9 @@ range "Aug 2026 – Oct 2026", and the month table.
   categories or other tags: its limit is not compared with the tag's monthly total.
 - A custom-range budget has ended or not yet started: it is left out of the dashboard's
   Budgets section.
-- Spending without tags: it counts in the category view and in Spent, and in no tag row.
+- Spending without tags: it counts in the category view and in Spent, and in no tag row;
+  the tag view states its amount in one line. When all of a month's spending is tagged, the
+  line is not shown.
 - A user whose accounts are all in dollars who once entered a colones amount by hand: the
   pages open in dollars and offer the switch, and the colones month says so in the dollar
   view.
@@ -291,7 +309,7 @@ range "Aug 2026 – Oct 2026", and the month table.
   spending or income in the currency shown, otherwise on the latest of the last twelve
   months that has.
 - **FR-003**: Users MUST be able to step to earlier and later months, never later than the
-  current month; the chosen month, currency, and breakdown MUST be part of the page address.
+  current month and never earlier than their first month with any transaction; the chosen month, currency, and breakdown MUST be part of the page address.
 - **FR-004**: The dashboard MUST show, in order: Spent, Money in, Left over (money in minus
   spent, signed), and To review (the count the navigation shows, linking to Review); "Where
   the money went" and "Budgets"; then "Last 6 months".
@@ -327,7 +345,10 @@ range "Aug 2026 – Oct 2026", and the month table.
   on the same page, for the same month, without going to another page.
 - **FR-014**: The tag breakdown MUST list each tag with spending in the month, ranked by
   amount, counting a transaction in every tag it has, and MUST state that tags can add up to
-  more than the total. It MUST NOT present tag amounts as shares of one whole.
+  more than the total. It MUST NOT present tag amounts as shares of one whole. When some of
+  the month's spending has no tag, it MUST state that amount in one line, without a row of
+  its own. It MUST show at most six tag rows, then one line "{n} more tags" with no amount,
+  which the user can open to see the remaining tags on the same page.
 - **FR-015**: A tag targeted by exactly one monthly budget in the same currency that targets
   that tag alone MUST show that budget's limit in text beside its amount and marked on its
   bar.
@@ -374,7 +395,8 @@ range "Aug 2026 – Oct 2026", and the month table.
 - **FR-028a**: A user with spending or income in both currencies in the last twelve months
   MUST be able to switch both pages between them. Without a chosen currency, the pages MUST
   show the currency all the user's accounts share, or colones when their accounts are in
-  both. The switch MUST NOT be shown to a user with one currency.
+  both; a currency chosen with the switch MUST NOT be remembered for the next visit. The
+  switch MUST NOT be shown to a user with one currency.
 - **FR-028b**: When the month shown has transactions in the currency not shown, the page
   MUST say so.
 - **FR-029**: Every figure MUST be computed in whole minor units and MUST equal the sum of the

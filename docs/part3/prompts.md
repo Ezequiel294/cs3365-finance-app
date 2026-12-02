@@ -215,3 +215,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `specs/002-categorization-and-rules/spec.md` — the categories, tags, per-month totals, and review count the dashboard shows
 - `specs/003-budgets-and-limits/spec.md` — the budget progress the dashboard's Budgets section and tag limits read
 - Also read by the agent on its own: `docs/diagrams/class-diagram.md` (§2d Dashboard and Money in and out, §8, §9) and the constitution
+
+#### clarify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution

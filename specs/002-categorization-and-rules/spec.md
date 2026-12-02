@@ -141,9 +141,10 @@ count fall to zero and "All caught up" appear.
    left uncategorized and appears in the list, rather than being given a guessed category.
    *(Replaces 02-S01's "dismissing the prompt leaves the transaction unfiled rather than
    guessing, and it can be filed later", per `docs/requirements-changes.md`.)*
-6. **Given** a transaction recognized as a transfer between the user's own accounts, **When**
-   it is recorded uncategorized, **Then** it does not appear in the "To categorize" list,
-   since it counts as neither spending nor income.
+6. **Given** a transaction that is not counted as spending or income (a transfer between the
+   user's own accounts or a credit card payment), **When** it is recorded uncategorized,
+   **Then** it does not appear in the "To categorize" list, and it can still be filed from
+   its detail view. *(Per `docs/requirements-changes.md`.)*
 
 ---
 
@@ -291,8 +292,9 @@ review inbox.
 
 **Review (02-S06)**
 
-- **FR-013**: Every uncategorized transaction that is not a transfer between own accounts
-  MUST appear in the review inbox's "To categorize" list until it has a category.
+- **FR-013**: Every uncategorized transaction MUST appear in the review inbox's "To
+  categorize" list until it has a category, except a transaction that is not counted (a
+  transfer between own accounts or a credit card payment).
 - **FR-014**: The review inbox MUST be reachable in one step from every page, and the
   navigation MUST show how many items wait in it.
 - **FR-015**: Users MUST be able to file a transaction from the list by choosing a category
@@ -380,9 +382,12 @@ review inbox.
   makes it part of a correction and 001 relies on it for Banco Nacional transfers. This
   extends the "Correcting a transaction" row of `docs/requirements-changes.md`, which names
   only category and tags, and is recorded there.
-- Transfers between own accounts are kept out of the review list (Story 3, scenario 6):
-  they count as neither spending nor income, and the BAC sample alone holds 58 of them.
-  This is not stated in the design and is recorded in `docs/requirements-changes.md`.
+- Transactions that are not counted (transfers between own accounts and credit card
+  payments) are kept out of the review list (Story 3, scenario 6): they count as neither
+  spending nor income, and the BAC sample alone holds 58 transfers. The design sends every
+  transaction no rule files to review, so this is recorded in
+  `docs/requirements-changes.md` ("Review inbox"), and the plan updates the 02-S03 sequence
+  and §6 of the class diagram.
 - Renaming and archiving categories and tags stay in the backlog with 02-S04, as the class
   diagram states.
 - The week-start setting that the design places on the Settings page serves weekly budgets

@@ -83,6 +83,7 @@ tag Hobby, and see each on the Budgets page with only its own spending counted.
 - [ ] T014 [P] [US1] Write `api/test/unit/budgets-router.test.ts` and `api/test/unit/analytics-router.test.ts` against contracts/api.md "Budgets" (`POST`, `PATCH`) and "Progress" (`GET /api/analytics/budgets`): status codes, every `fields` error, the exact 409 messages, and the response bodies
 - [ ] T015 [P] [US1] Write `api/test/unit/backfill-slices.test.ts`: the script groups spending transactions into slices with their totals, skips income and `excluded` flows, puts each slice (not `ADD`), and a second run gives the same items (research R3)
 - [ ] T016 [P] [US1] Write `app/lib/budget-labels.test.ts`: the figures "{spent} of {limit} · {remaining} left" and "… · {overBy} over" in the budget's currency, and the header subtitle "{n} on track, {m} over" (S1.3, S1.11)
+- [ ] T016a [P] [US1] Write `shared/periods.test.ts` for `MONTHLY`: `periodStart`, `periodEnd`, and `daysInPeriod` for a date at the start, middle, and end of months of 28, 30, and 31 days, and of a February in a leap year (research R5; data-model.md "Enumerations" `BudgetPeriod`)
 
 ### Implementation for User Story 1
 
@@ -118,7 +119,7 @@ the bar marked as over.
 
 ### Tests for User Story 2 ⚠️
 
-- [ ] T033 [P] [US2] Extend `shared/periods.test.ts` (create it if US1 did not): `daysLeft` and `elapsedDays` on the first, a middle, and the last day of a month (research R5)
+- [ ] T033 [P] [US2] Extend `shared/periods.test.ts`: `daysLeft` and `elapsedDays` on the first, a middle, and the last day of a month (research R5)
 - [ ] T034 [P] [US2] Extend `api/test/unit/budget-analytics-service.test.ts`: `percent` 151 for ₡68,000 of ₡45,000 and `overByMinor` ₡23,000 (S2.2); rounding half away from zero; below zero when refunds exceed purchases; 0% with nothing spent and 100% at the limit with nothing left (S2.6); `expectedMinor` = round(limit × elapsed ÷ days); `pace` `on` within 5% of the limit and `ahead` or `under` otherwise, with US2 scenario 4's $300 budget on day 15 reading `on` at $160 and `ahead` by $20 at $170 (S2.4, FR-015); order by `percent` descending (research R6)
 - [ ] T035 [P] [US2] Write `api/test/unit/budget-analytics-service.burndown.test.ts`: every date of the period, cumulative spent per date up to today, the even-pace value per date, and the limit; the last cumulative value equals the progress `spentMinor` when nothing is dated after today (S2.5, FR-016; research R7)
 - [ ] T036 [P] [US2] Extend `api/test/unit/analytics-router.test.ts` with `GET /api/analytics/budgets/{id}?view=burndown` (200 and 404) per contracts/api.md "Progress"
@@ -237,7 +238,7 @@ while every transaction, category, tag, and other budget stays as it was.
 ### Parallel Opportunities
 
 - T001–T005 (one diagram each)
-- US1: tests T008–T016; then T017–T019, T022, T027
+- US1: tests T008–T016a; then T017–T019, T022, T027
 - US2: tests T033–T037; then T038, T041–T042
 - US3: tests T047–T051; then T052–T053
 - US4: tests T061–T062
@@ -255,7 +256,7 @@ Task: "shared/schemas/budget.test.ts"               Task: "rollups/rollup-planne
 Task: "transaction-service.*.test.ts extensions"    Task: "budgets/budget-matcher.test.ts"
 Task: "budget-service.test.ts"                      Task: "budget-analytics-service.test.ts"
 Task: "budgets-router / analytics-router tests"     Task: "backfill-slices.test.ts"
-Task: "app/lib/budget-labels.test.ts"
+Task: "app/lib/budget-labels.test.ts"              Task: "shared/periods.test.ts"
 
 # Then the independent building blocks:
 Task: "shared/types.ts additions"   Task: "shared/schemas/budget.ts"   Task: "shared/periods.ts"

@@ -36,6 +36,14 @@ This feature builds on feature 001: the transactions it files are the ones 001 r
 transaction detail view of 001 becomes the place to edit category, tags, and type, and the
 review inbox of 001 gains the "To categorize" list.
 
+## Clarifications
+
+### Session 2026-12-01
+
+- Q: When the user answers "Always" for a merchant, should the new rule also file the other transactions from that merchant that are still waiting uncategorized in the review inbox? → A: Yes. Waiting transactions from that merchant are filed by the new rule at once, leave the inbox, and the confirmation says how many were filed; transactions that already have a category keep it.
+- Q: Should two branches of the same store, such as "AUTOMERCADO ESCAZU 042" and "AUTOMERCADO CURRIDABAT 11", count as the same merchant for a rule? → A: No. Branches are separate merchants; only letter case, digits, store numbers, punctuation, and padding are ignored.
+- Q: How should SC-003 (80% of new transactions from merchants seen before get the right category after 30 corrections) be checked: by a scripted test, or by the product counting it on real use? → A: By a scripted acceptance test; the product stores and shows no accuracy figure.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 02-S02a List and create categories and tags (Priority: P1)
@@ -184,14 +192,21 @@ another Spotify charge and see it filed as Subscriptions without entering the re
    accounts", **Then** the transaction stops counting as spending, the same question offers
    to remember the type, and with "Always" later transactions from that merchant arrive as
    transfers.
-7. **Given** past transactions from the same merchant, **When** the user chooses "Always",
-   **Then** the past transactions keep their category, and only transactions recorded from
-   then on are filed by the rule. *(Replaces "or also to past ones" and "applying a
-   correction to past transactions reports how many were changed", per
+7. **Given** past transactions from the same merchant that already have a category, **When**
+   the user chooses "Always", **Then** they keep their category, and only transactions
+   recorded from then on, and those still waiting uncategorized (scenario 9), are filed by
+   the rule. *(Replaces "or also to past ones" for filed transactions, per
    `docs/requirements-changes.md`.)*
-8. **Given** two merchant texts that differ only in store number, digits, letter case, or
-   padding (for example "AUTOMERCADO ESCAZU 042" and "Automercado Escazu 17"), **When** a rule
-   is saved from one, **Then** it also covers the other.
+8. **Given** two merchant texts that differ only in store number, digits, letter case,
+   punctuation, or padding (for example "AUTOMERCADO ESCAZU 042" and "Automercado Escazu
+   17"), **When** a rule is saved from one, **Then** it also covers the other; **and given**
+   a branch of the same store elsewhere ("AUTOMERCADO CURRIDABAT 11"), **Then** the rule does
+   not cover it, and that branch waits for its own decision.
+9. **Given** four other transactions from "Automercado" waiting uncategorized in the review
+   inbox, **When** the user files one as Groceries and chooses "Always", **Then** the four are
+   filed by the new rule at once, leave the inbox, the counts go down by five in all, and
+   the confirmation says "Filed 4 more from Automercado". *(The count is what remains of
+   "applying a correction to past transactions reports how many were changed".)*
 
 ---
 
@@ -203,7 +218,7 @@ so that I can see where my week went without filing anything.
 **Why this priority**: The payoff of Stories 2 and 4: once merchants are settled, new
 transactions file themselves. It needs rules to exist to show its value.
 
-**Independent Test**: With a rule for "automercado", import or enter a purchase at
+**Independent Test**: With a rule saved from an "AUTOMERCADO ESCAZU" charge, import or enter a purchase at
 "AUTOMERCADO ESCAZU 042" and see it filed as Groceries, outside the review inbox, showing
 which rule filed it; enter a purchase at an unknown merchant and see it uncategorized in the
 review inbox.
@@ -314,10 +329,13 @@ review inbox.
   list MUST offer the same.
 - **FR-017**: "Always" MUST save one rule per merchant holding the category, the tags, and
   the type if it was changed; saving again for the same merchant MUST replace that rule.
-- **FR-018**: A rule MUST apply only to transactions recorded after it is saved; past
-  transactions MUST keep their category.
-- **FR-019**: Two merchant texts that differ only in letter case, digits, store numbers, or
-  padding MUST be treated as the same merchant.
+- **FR-018**: A rule MUST apply to transactions recorded after it is saved and, at the moment
+  it is saved, to the transactions from that merchant still waiting uncategorized in the
+  review inbox, reporting how many of those it filed. Transactions that already have a
+  category MUST keep it.
+- **FR-019**: Two merchant texts that differ only in letter case, digits, store numbers,
+  punctuation, or padding MUST be treated as the same merchant. Any other difference,
+  including a branch's place name, MUST make them different merchants.
 
 **Automatic categorization (02-S03)**
 
@@ -353,7 +371,8 @@ review inbox.
   user's rule, or not yet), and whether it waits for review. Its type
   can now be changed by the user.
 - **Merchant**: The normalized form of a transaction's merchant text that rules are keyed by,
-  so spelling and padding differences of one merchant match the same rule.
+  so case, digit, punctuation, and padding differences of one merchant match the same rule.
+  Each branch of a chain whose text names a place is its own merchant.
 
 ## Success Criteria *(mandatory)*
 
@@ -364,8 +383,11 @@ review inbox.
 - **SC-002**: A user can clear 20 uncategorized transactions from the review list in under 2
   minutes.
 - **SC-003**: After 30 user corrections in an account, at least 80% of newly recorded
-  transactions from merchants seen before receive the category the user would have chosen,
-  measured against the user's later corrections, not asserted.
+  transactions from merchants seen before receive the category the user would have chosen.
+  It is checked by a scripted acceptance test, not asserted: 30 corrections answered
+  "Always" on a recorded set of transactions, then new transactions from those merchants,
+  each compared with the category the script expects. The product stores and shows no
+  accuracy figure.
 - **SC-004**: Categorizing the same transactions with the same rules gives identical results
   on every run (0 differences across repeated imports of the samples).
 - **SC-005**: No category, tag, or type the user set by hand is ever changed by an automatic
@@ -373,7 +395,8 @@ review inbox.
 - **SC-006**: The review count shown in the navigation always equals the number of rows in
   the list (verified after every filing, deletion, and import in the tests).
 - **SC-007**: A category, tag, or type change is reflected in the row and in every total
-  within 1 second of saving, without a page reload.
+  within 1 second of saving, without a page reload, including the waiting transactions a
+  new rule files (up to 100 of one merchant).
 - **SC-008**: A user with one account who configures nothing can still file every
   transaction from the built-in categories alone.
 
@@ -390,7 +413,9 @@ review inbox.
   nothing, by design. The product makes no
   other guess, as the design states; anything else waits for the user.
 - "Similar ones" in 02-S05 means transactions from the same merchant, as normalized by
-  FR-019. Rules on amount ranges or accounts belong to 02-S04, which stays in the backlog.
+  FR-019. The 02-S03 sequence's example normalizes "AUTOMERCADO ESCAZU 042" to
+  "automercado"; under FR-019 it is "automercado escazu", and the plan corrects the
+  example. Rules on amount ranges or accounts belong to 02-S04, which stays in the backlog.
 - Without a rule list (02-S04 removed), a wrong rule is fixed by correcting a later
   transaction from that merchant and choosing "Always" again, which replaces the rule.
   Rules cannot be listed, switched off, or deleted in this feature.
@@ -416,8 +441,9 @@ review inbox.
   suppression, and lock-screen privacy are removed with 02-S01 and 02-S07. Prompt cost
   survives as SC-001 for the review list.
 - The 1-pager's bulk-correction target (5,000 transactions in 5 seconds) is removed with
-  the option to apply a correction to past transactions (Story 4, scenario 7), as recorded
-  in `docs/requirements-changes.md` ("Correction scope").
+  the option to apply a correction to filed past transactions (Story 4, scenario 7), as
+  recorded in `docs/requirements-changes.md` ("Correction scope"). Filing the waiting
+  transactions of a merchant (Story 4, scenario 9) is bounded by SC-007 instead.
 - Three items come from neither the 1-pager nor the design, and each makes a criterion
   testable: SC-002 (20 transactions in under 2 minutes) makes 02-S06's "clear them in one
   sitting" measurable; SC-007 (1 second) bounds 02-S02's totals moving "at once" (FR-010);

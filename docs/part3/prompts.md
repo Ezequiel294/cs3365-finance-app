@@ -109,3 +109,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/diagrams/sequences/02-categorization-and-rules.md` — defines the supporting story 02-S02a and the flows for 02-S02, 02-S03, 02-S05, and 02-S06
 - `docs/personas.md` — the people the stories name
 - `specs/001-accounts-and-transaction-ingestion/spec.md` — the transactions, detail view, and review inbox this feature builds on, so the new spec does not restate or contradict them
+
+#### clarify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution

@@ -117,7 +117,7 @@ actions.
     a switch "Colones | Dollars"; **and when** the user switches, **Then** every figure on
     the page (headline figures, breakdown, Budgets section, Last 6 months) changes to the
     other currency, and the currency appears in the page address with the month.
-14. **Given** the month shown has transactions in the currency not shown, **When** the page is
+14. **Given** the month shown has spending or income in the currency not shown, **When** the page is
     shown, **Then** it says so next to the switch, for example "You also have dollar
     transactions in Oct 2026.", so no figure leaves them out silently.
 15. **Given** a $40 purchase and ₡180,000 of colones purchases in a month, **When** the
@@ -405,8 +405,9 @@ range "Aug 2026 – Oct 2026", and the month table.
   has any; otherwise the currency all the user's accounts share, or colones when their
   accounts are in both; a currency chosen with the switch MUST NOT be remembered for the next visit. The
   switch MUST NOT be shown to a user with one currency.
-- **FR-028b**: When the month shown has transactions in the currency not shown, the page
-  MUST say so.
+- **FR-028b**: When the month shown has spending or income in the currency not shown, the
+  page MUST say so. Transfers between the user's own accounts and card payments, which
+  count as neither, do not.
 - **FR-029**: Every figure MUST be computed in whole minor units and MUST equal the sum of the
   transactions it counts.
 - **FR-030**: Every figure MUST be visible only to the user who owns the transactions it
@@ -442,7 +443,7 @@ range "Aug 2026 – Oct 2026", and the month table.
 - **SC-006**: Every view with too little data states what is missing and what would fill it
   (100% of empty and under-three-months states in the tests).
 - **SC-007**: No figure on either page combines or converts colones and dollars (0
-  occurrences in the tests), and every month shown with transactions in the other currency
+  occurrences in the tests), and every month shown with spending or income in the other currency
   says so (100% of such months in the tests).
 
 ## Assumptions

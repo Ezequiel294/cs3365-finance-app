@@ -39,7 +39,7 @@ toward a budget.
 | `period` | `BudgetPeriod` | Can change (FR-017) |
 | `startDate`, `endDate` | `yyyy-mm-dd`? | Present only for `CUSTOM`; `endDate ≥ startDate` |
 | `categoryIds` | string[] | Built-in or the user's categories, no repeats; may be empty |
-| `tagIds` | string[] | The user's tags, no repeats, at most 20; may be empty |
+| `tagIds` | string[] | The user's tags, no repeats; may be empty |
 | `createdAt` **Δ** | ISO string | |
 | `version` | integer | Starts at 1; every update and the delete are conditional on it |
 
@@ -47,7 +47,7 @@ toward a budget.
 
 - `NewBudget {name, currency, limitMinor, period, startDate?, endDate?, categoryIds,
   tagIds}`: name trimmed 1–40; `limitMinor` int ≥ 1; `startDate` and `endDate` required
-  exactly when `period = CUSTOM`, and `endDate ≥ startDate`; `tagIds` ≤ 20.
+  exactly when `period = CUSTOM`, and `endDate ≥ startDate`; no repeated ids.
 - `BudgetChanges {name?, limitMinor?, period?, startDate?, endDate?, categoryIds?, tagIds?,
   version}`: at least one change; **no `currency`** (an unknown key is refused); the same
   rules applied to the budget as it would be after the change.

@@ -26,7 +26,7 @@ UserSettings    = {weekStart: "MONDAY" | … | "SUNDAY"}
 
 | Route | Body / query | Success | Errors |
 |---|---|---|---|
-| `POST /api/budgets` | `NewBudget {name, currency, limitMinor, period, startDate?, endDate?, categoryIds, tagIds}` **Δ** (adds `currency`) | `201 Budget`; the next progress read already includes the spending recorded in its period | `400 fields.*` (name length, limit ≤ 0, dates missing or end before start, more than 20 tags, unknown or another user's category or tag); `409 fields.name` "You already have a budget called {name}."; `409` "You can have up to 20 budgets. Delete one you no longer keep to add another." |
+| `POST /api/budgets` | `NewBudget {name, currency, limitMinor, period, startDate?, endDate?, categoryIds, tagIds}` **Δ** (adds `currency`) | `201 Budget`; the next progress read already includes the spending recorded in its period | `400 fields.*` (name length, limit ≤ 0, dates missing or end before start, unknown or another user's category or tag); `409 fields.name` "You already have a budget called {name}."; `409` "You can have up to 20 budgets. Delete one you no longer keep to add another." |
 | `PATCH /api/budgets/{id}` | `BudgetChanges {name?, limitMinor?, period?, startDate?, endDate?, categoryIds?, tagIds?, version}` **Δ** (no `currency`) | `200 Budget`; the next progress read applies the new period, dates, categories, or tags | `400` as above, and `400 fields.currency` "A budget's currency can't be changed." when sent; `404`; `409 fields.name` name taken; `409` "This budget changed since you opened it. Reload and try again." |
 | `DELETE /api/budgets/{id}?version=n` **Δ** | — | `204` | `404`; `409` "This budget changed since you opened it. Reload and try again." |
 

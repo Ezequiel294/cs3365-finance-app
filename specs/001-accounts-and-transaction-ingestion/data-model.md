@@ -91,7 +91,8 @@ may be deleted by the user. There is no edit of amount, date, account, or descri
 | Field | Type | Rule |
 |---|---|---|
 | `id`, `accountId`, `fileHash`, `fileName` | string | `fileHash` is the browser's SHA-256 |
-| `status` | `ImportStatus` | `UPLOADING` → `PROCESSING` → `DONE` or `FAILED` |
+| `status` | `ImportStatus` | `UPLOADING` → `PROCESSING` → `DONE` or `FAILED`. The worker sets `PROCESSING` when it starts; a worker error or a failed upload sets `FAILED` |
+| `updatedAt` | ISO string | **Δ** Set on every status change. A job still `UPLOADING` 5 minutes after its last change (the upload link has expired) or still `PROCESSING` 2 minutes after it (the worker's limit is 60 s) is reported as `FAILED`: "The import stopped before it finished. Import the file again; rows already saved are skipped." |
 | `failureReason` | string? | One of the four reasons of `bank-formats.md` §5 |
 | `templateId`, `statementIban`, `statementDate`, `holderName` | string? | From the file's preamble (BAC) |
 | `imported`, `transfers`, `merged`, `skipped` | number | Counts shown in step 3 (FR-018) |
@@ -100,8 +101,11 @@ may be deleted by the user. There is no edit of amount, date, account, or descri
 
 ### File claim (`FileClaim`) — `SK = FILE#<sha256>`
 
-`{importId, status}`. Claimed with `attribute_not_exists(PK) OR status = FAILED`, so a
-failed file can be imported again and a done file returns `409` with its import id (FR-017).
+`{importId, status, updatedAt}`. Claimed with `attribute_not_exists(SK) OR status = FAILED`,
+**Δ** or a claim stuck in `UPLOADING` for more than 5 minutes or in `PROCESSING` for more than
+2 minutes (or one without `updatedAt` that is not `DONE`), so a failed or interrupted file can
+be imported again and a done file returns `409` with its import id (FR-017). Its `status`
+follows the job's.
 
 ### Row claim (`RowClaim`) — `SK = ROWFP#<hash>`
 
@@ -111,9 +115,12 @@ deleted or merged row is not imported again (FR-017, FR-036).
 
 ### Message claim (`MessageClaim`) — `SK = MSG#<messageId>`
 
-`{status, reason?, templateId?, transactionId?, receivedAt}`. **Δ No TTL** and no content:
-the permanent record that an email was processed (FR-026, research R7). Conditional put
-`attribute_not_exists`.
+`{status, reason?, templateId?, transactionId?, receivedAt, claimedAt}`. **Δ No TTL** and no
+content: the permanent record that an email was processed (FR-026, research R7). Conditional
+put `attribute_not_exists(SK)`, **Δ** or a claim still `processing` whose `claimedAt` is more
+than 1 minute old (`ApiFn` stops at 15 s, so that request has ended). When processing throws,
+the claim is deleted before the `5xx`, so the script's resend is processed and not answered
+`duplicate` (FR-021, FR-026). `transactionId` is the transaction saved or merged into.
 
 ### Unparsed entry (`UnparsedEntry`) — `SK = UNPARSED#<receivedAt>#<messageId>` **Δ**
 
@@ -159,8 +166,10 @@ item revokes the key.
 
 ```text
 Import:      UPLOADING → PROCESSING → DONE
-                                    ↘ FAILED (file refused; FILE# FAILED, may be re-claimed)
+                       ↘            ↘ FAILED (file refused or worker error; FILE# FAILED, may be re-claimed)
+                        FAILED (upload failed, or stuck: UPLOADING > 5 min, PROCESSING > 2 min)
 Message:     processing → imported | duplicate | rejected | unparsed
+             processing → (error) claim deleted; (stuck > 1 min) claimed again
              unparsed → (retry) processing → …      unparsed entry expires after 30 days
 Connection:  pending → active → revoked
              active → (24 h without contact) shown as stopped → (rotate) pending

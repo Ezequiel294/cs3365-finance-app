@@ -32,7 +32,8 @@ Called by `run()` once per unlabelled message from an allowlisted sender. Body: 
 | `5xx` or network error | Not accepted | Leave unlabelled; sent again on the next run (FR-021) |
 
 Processing order: store the raw object under `raw/<userId>/<messageId>.eml` → claim
-`MSG#<messageId>` → match the template by sender and subject → verify DKIM (`d=` equal to or a
+`MSG#<messageId>` (a claim left `processing` for more than a minute is taken back; when
+processing fails the claim is released before the `5xx`, so the resend is not a `duplicate`) → match the template by sender and subject → verify DKIM (`d=` equal to or a
 subdomain of the template's `dkimDomain`) → parse the fields (`bank-formats.md` §6) → route by
 card → duplicate match → save or merge.
 

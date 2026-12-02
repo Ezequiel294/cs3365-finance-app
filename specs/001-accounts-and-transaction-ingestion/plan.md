@@ -55,7 +55,7 @@ amounts, merchants, account numbers, or email bodies; upload size 1 byte to 1 Mi
 
 **Scale/Scope**: A handful of users (the team and test accounts); per user a few accounts,
 hundreds of transactions a month. 9 user stories, 8 pages (sign-up, confirm, sign-in,
-transactions, review, accounts, import, connections), 16 API routes plus 3 ingest routes.
+transactions, review, accounts, import, connections), 17 API routes plus 3 ingest routes.
 
 ## Constitution Check
 
@@ -116,11 +116,11 @@ app/
 ├── (app)/page.tsx       # `/` inside the shell: a signed-in landing in Foundational, then a redirect
 │                        # to /accounts (US1) and to /transactions (US2; the dashboard arrives with feature 04)
 ├── (app)/layout.tsx     # AppShell: nav of the pages built in 001 (R2), Add transaction, stale banner
-├── (app)/transactions/  # page, loading, error, TransactionTable, TransactionDetailDialog
-├── (app)/review/        # page, loading, error, ReviewInbox
-├── (app)/accounts/      # page, loading, error, AccountDialog
-├── (app)/import/        # page, loading, error, ImportWizard
-├── (app)/connections/   # page, loading, error, ConnectionCard, GmailSetupPanel
+├── (app)/transactions/  # page, loading, error, TransactionTable, TransactionRow, TransactionDetailDialog
+├── (app)/review/        # page, loading, error, ReviewInbox, ReviewRow, DuplicatePairs, PairActions
+├── (app)/accounts/      # page, loading, error, AccountButton, AccountDialog
+├── (app)/import/        # page, loading, error, ImportWizard, ResultView
+├── (app)/connections/   # page, loading, error, GmailActions
 ├── actions/             # Server Actions: auth, accounts, transactions, imports, review, connections
 ├── lib/                 # session.ts, api-client.ts
 └── ui/                  # UI kit of class diagram 2b (only the components 001 uses)
@@ -140,7 +140,8 @@ api/
 │   │                    # TemplateRegistry, DkimVerifier, DuplicateMatcher, templates/
 │   ├── repositories/    # DynamoStore, keys.ts, Transaction/Reference/Ingestion repos, RawObjectStore
 │   ├── config.ts  factory.ts  errors.ts  clock.ts
-│   └── gmail-script/Code.gs   # template served by createGmail with the API URL filled in
+│   └── gmail-script/code.ts   # the Apps Script source (pasted as Code.gs) as a string, served
+│                              # by createGmail with the API URL filled in
 ├── scripts/             # generate-statement.ts: a 5,000-row BAC file for the SC-004 check
 └── test/
     ├── unit/            # services, parsers, matcher, routers (SDK mocked)

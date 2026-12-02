@@ -43,8 +43,13 @@ Running it again gives the same items.
 
 ## 3. Load data for the timing check
 
-Use 003's `api/scripts/generate-budget-load.ts --user <sub> --transactions 5000 --budgets 20`
-on a test user: its 5,000 purchases dated this month exercise every dashboard read.
+```sh
+<aws-env> npx tsx api/scripts/generate-budget-load.ts --user <sub> --transactions 5000 --budgets 20 --month <current yyyy-mm>
+```
+
+On a test user only. With `--month`, the 5,000 purchases are dated across the current
+month, in both currencies and across categories and tags, so the dashboard's month and its
+breakdowns hold all of them (research R10).
 
 ## 4. Story scenarios on the deployed app
 

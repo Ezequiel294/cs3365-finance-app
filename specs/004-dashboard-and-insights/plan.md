@@ -148,7 +148,8 @@ api/
 │                        #   with no id; AggregateRepository.getMonths (BatchGet of TOTAL keys) and
 │                        #   getMonth (query of CAT or TAG); TransactionRepository.firstLocalDate
 ├── scripts/
-│   └── backfill-month-totals.ts   # one-time, after the first 004 deploy (research R3)
+│   ├── backfill-month-totals.ts   # one-time, after the first 004 deploy (research R3)
+│   └── generate-budget-load.ts    # 003's; + --month, all purchases in one month (research R10)
 └── test/
     └── unit/            # planner (deltas, write size), analytics service and router, backfill
 ```

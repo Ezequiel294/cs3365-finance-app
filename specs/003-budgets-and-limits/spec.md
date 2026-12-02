@@ -237,8 +237,6 @@ while every transaction, category, tag, and other budget stays as it was.
   never converted. Spending in both currencies on one area needs two budgets, one in each.
 - A user with one account and one currency who configures nothing: they can create a budget
   with no category and no tag that counts all their spending.
-- A budget names a category or tag that the user later stops using: the budget keeps counting
-  any transaction still filed there.
 
 ## Requirements *(mandatory)*
 

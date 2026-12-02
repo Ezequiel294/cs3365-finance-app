@@ -208,7 +208,8 @@ alternatives considered. Research numbers of earlier features are written `001-R
     `markerMinor = expectedMinor`; the figures; the pace sentence; links "Details" and
     "Edit". `Meter`, `ChartFrame`, and `LineChart` are new in this feature (class diagram
     §2c), with amounts formatted by `shared/money.ts` in the budget's currency (the design's
-    whole-dollar labels become whole units of the currency).
+    whole-dollar labels become whole units of the currency, with the cents shown only when an
+    amount has them, so "$286.50 of $300" never rounds a figure the user can check).
   - `BudgetDialog` (client component): Name; Currency (`CRC`/`USD`, preselected when all the
     user's accounts share one, read-only when editing); Limit; Period (week, month, quarter,
     year, custom range with two dates); Categories and Tags (`ChipSelect`); and, when

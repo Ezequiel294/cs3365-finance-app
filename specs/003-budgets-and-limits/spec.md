@@ -370,6 +370,10 @@ while every transaction, category, tag, and other budget stays as it was.
   with one currency per budget, recorded in `docs/requirements-changes.md` ("Budget
   currency"); the plan corrects the class diagram, the 03 sequences, and the sequences
   README's "Totals are kept in USD" line.
+- "Week starts on" is the only setting this feature adds. The design's Settings page also has
+  a time zone, but no story asks for one, and feature 001 dates every transaction in Costa
+  Rica time; periods use the same dates (FR-023). The plan removes the time zone from the
+  Settings page and the 03-S10 settings sequence.
 - Only the current period of each budget is shown. The design keeps earlier periods too
   (up to 11), but no story in this feature shows them; comparing periods is 04-S02, removed
   from scope.

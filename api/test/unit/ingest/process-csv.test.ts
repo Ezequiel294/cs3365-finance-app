@@ -97,7 +97,13 @@ describe("IngestPipeline.processCsv (01-S02)", () => {
   it("refuses a statement whose bank differs from the account's", async () => {
     const job = await startImport(ctx, "imp-1", "bn-usd", "bac-statement-usd.csv");
     expect(job.status).toBe("FAILED");
-    expect(job.failureReason).toMatch(/BAC statement.*Banco Nacional/);
+    expect(job.failureReason).toBe("This is a BAC statement, but the account BN dólares is at Banco Nacional.");
+  });
+
+  it("names Banco Nacional in full when a BN statement goes to a BAC account (bank-formats.md)", async () => {
+    const job = await startImport(ctx, "imp-1", "bac-crc", "bn-statement-usd.csv");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toBe("This is a Banco Nacional statement, but the account BAC colones is at BAC.");
   });
 
   it("refuses a statement whose currency differs from the account's", async () => {
@@ -117,5 +123,46 @@ describe("IngestPipeline.processCsv — deleted rows (01-S10, FR-036)", () => {
     expect(again.imported).toBe(0);
     expect(again.skipped).toBe(65);
     expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
+  });
+
+  describe("throughput (research R10, SC-004)", () => {
+    let ctx: ReturnType<typeof setup>;
+    beforeEach(() => {
+      ctx = setup();
+    });
+
+    it("loads the account's nearby transactions once for the whole statement", async () => {
+      let calls = 0;
+      const findNear = ctx.txns.findNear.bind(ctx.txns);
+      ctx.txns.findNear = async (...args: Parameters<typeof findNear>) => { calls += 1; return findNear(...args); };
+      await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+      expect(calls).toBe(1);
+    });
+
+    it("writes rows with up to 16 writes in flight", async () => {
+      const pipelineStore = (ctx.pipeline as any).deps.transactions.store;
+      const write = pipelineStore.transactWrite.bind(pipelineStore);
+      let inFlight = 0;
+      let peak = 0;
+      pipelineStore.transactWrite = async (items: unknown[]) => {
+        inFlight += 1;
+        peak = Math.max(peak, inFlight);
+        await new Promise((r) => setTimeout(r, 2));
+        try { return await write(items); } finally { inFlight -= 1; }
+      };
+      const job = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+      expect(job.imported).toBe(65);
+      expect(peak).toBe(16);
+    });
+
+    it("matches each existing transaction to at most one row (research R3)", async () => {
+      // Two rows of the sample share 05/10/2026 and $11.11; one alert for that amount exists.
+      ctx.txns.seed(USER, { id: "alert-1", accountId: BAC_USD, localDate: "2026-10-05", direction: "out", kind: "purchase", currency: "USD", amountMinor: 1111, sources: ["gmail"], sourceRefs: { gmail: "m1" }, userSetFields: [], declinedDuplicateIds: [], version: 1, createdAt: "2026-10-05T12:00:00Z" } as never);
+      const job = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+      expect(job.imported).toBe(65);
+      expect(job.merged).toBe(1);
+      const kept = await ctx.txns.get(USER, "alert-1");
+      expect(kept?.sources).toEqual(["gmail", "csv"]);
+    });
   });
 });

@@ -82,7 +82,7 @@ export function ConnectionsClient({ connections, reconnect }: { connections: Con
 
       {setup ? (
         <Section title="Finish setting up">
-          <p className="mb-3 text-sm text-warning">This key is shown only once. Copy it now.</p>
+          <p className="mb-3 text-sm font-medium text-text"><span aria-hidden className="text-warning">◷ </span>This key is shown only once. Copy it now.</p>
           <CopyField label="Connection key" value={setup.token} />
           <ol className="mb-3 list-decimal pl-5 text-sm text-text-secondary">
             <li>Open script.google.com, create a project, and paste the script into Code.gs.</li>

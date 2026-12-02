@@ -117,7 +117,11 @@ export function ImportWizard({ accounts }: { accounts: Account[] }) {
         <div className="flex flex-col gap-4">
           <p className="text-sm text-text-secondary">{account ? HELP[account.bank] : ""}</p>
           <p className="text-xs text-text-secondary">CSV file, up to 1 MB. Amounts keep the statement&apos;s currency.</p>
+          <label htmlFor="statement-file" className="text-sm font-medium">
+            Statement file
+          </label>
           <input
+            id="statement-file"
             ref={fileInput}
             type="file"
             accept=".csv,text/csv"
@@ -126,7 +130,7 @@ export function ImportWizard({ accounts }: { accounts: Account[] }) {
               const f = e.target.files?.[0];
               if (f) void onFile(f);
             }}
-            className="text-sm"
+            className="-mt-3 text-sm"
           />
           {busy ? <p className="text-sm" role="status">{busy}</p> : null}
           {error ? <p className="text-sm text-negative" role="alert">{error}</p> : null}

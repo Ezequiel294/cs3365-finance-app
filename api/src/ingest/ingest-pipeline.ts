@@ -5,6 +5,7 @@ import { AlreadyClaimedError } from "../services/transaction-service";
 import type { TransactionService } from "../services/transaction-service";
 import { CsvReader } from "./csv-reader";
 import { CsvTemplateParser, RowError } from "./csv-template-parser";
+import { DuplicateMatcher, shiftDate, WINDOW_DAYS } from "./duplicate-matcher";
 import { KindResolver } from "./kind-resolver";
 import { ParsedRowSchema } from "./parsed-row-schema";
 import { TemplateRegistry } from "./template-registry";
@@ -73,6 +74,8 @@ const MESSAGES = {
   currency: (fileCur: string, account: string, accountCur: string) => `This statement is in ${fileCur}, but the account ${account} is in ${accountCur}.`,
   columns: (b: string) => `The statement's columns are not the expected ones for ${b}.`,
 };
+/** Row writes in flight during an import (research R10). */
+const IMPORT_CONCURRENCY = 16;
 const BANK_NAME: Record<string, string> = { BAC: "BAC", BN: "Banco Nacional" };
 
 /** Reads CSV statements (and, from US6, alert emails) into transactions (class diagram 5a). */
@@ -89,7 +92,7 @@ export class IngestPipeline {
     const lines = CsvReader.decode(bytes);
     const template = TemplateRegistry.detect(lines);
     if (!template) return this.fail(userId, job, MESSAGES.noTemplate);
-    if (template.bank !== account.bank) return this.fail(userId, job, MESSAGES.bank(template.bank, account.name, BANK_NAME[account.bank]));
+    if (template.bank !== account.bank) return this.fail(userId, job, MESSAGES.bank(BANK_NAME[template.bank], account.name, BANK_NAME[account.bank]));
 
     const data = CsvTemplateParser.extract(lines, template);
     if (template.currencySource === "preamble" && data.meta.currency && data.meta.currency !== account.currency) {
@@ -113,26 +116,46 @@ export class IngestPipeline {
       }
     }
 
+    // Research R10: load the account's transactions around the statement once, match every row
+    // in memory (each existing transaction to at most one row, R3), then write with a
+    // concurrency of 16. No two row writes touch the same item; the counter is updated once.
+    const matches = new Map<ParsedTransaction, Awaited<ReturnType<DuplicateMatcher["findMatch"]>>>();
+    if (parsed.length) {
+      const dates = parsed.map((p) => p.localDate).sort();
+      const nearby = await d.transactions.nearby(userId, account.id, shiftDate(dates[0], -WINDOW_DAYS), shiftDate(dates[dates.length - 1], WINDOW_DAYS));
+      const classifier = new DuplicateMatcher({ findNear: async () => nearby });
+      const used = new Set<string>();
+      for (const p of parsed) {
+        const match = classifier.classify(p, nearby.filter((t) => !used.has(t.id)));
+        if (match.existing) used.add(match.existing.id);
+        matches.set(p, match);
+      }
+    }
+
     let imported = 0;
     let transfers = 0;
     let skipped = 0;
     let merged = 0;
     let actualOut = 0;
     let actualIn = 0;
-    for (const p of parsed) {
-      const fingerprint = fingerprintOf(p);
-      try {
-        const result = await d.transactions.saveParsed(userId, p, [d.ingestion.rowClaimItem(userId, fingerprint)]);
-        imported += 1;
-        if (result.status === "merged") merged += 1;
-        if (p.kind === "transfer") transfers += 1;
-        if (p.direction === "out") actualOut += p.amountMinor;
-        else actualIn += p.amountMinor;
-      } catch (e) {
-        if (e instanceof AlreadyClaimedError) skipped += 1;
-        else throw e;
+    let nextRow = 0;
+    const writeRows = async () => {
+      while (nextRow < parsed.length) {
+        const p = parsed[nextRow++];
+        try {
+          const result = await d.transactions.saveMatched(userId, p, matches.get(p) ?? { type: "none" }, [d.ingestion.rowClaimItem(userId, fingerprintOf(p))]);
+          imported += 1;
+          if (result.status === "merged") merged += 1;
+          if (p.kind === "transfer") transfers += 1;
+          if (p.direction === "out") actualOut += p.amountMinor;
+          else actualIn += p.amountMinor;
+        } catch (e) {
+          if (e instanceof AlreadyClaimedError) skipped += 1;
+          else throw e;
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.min(IMPORT_CONCURRENCY, parsed.length) }, writeRows));
 
     // The account counter grows by the rows saved as new (a merged row joined an existing one).
     if (imported - merged > 0) {

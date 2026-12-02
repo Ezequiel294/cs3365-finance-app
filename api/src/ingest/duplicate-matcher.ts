@@ -16,7 +16,7 @@ interface Candidate {
   source: TransactionSource;
 }
 
-const WINDOW_DAYS = 3;
+export const WINDOW_DAYS = 3;
 
 /** Classifies a candidate against the account's nearby transactions (research R3, R4). */
 export class DuplicateMatcher {
@@ -58,7 +58,7 @@ function isStatementAlertPair(candidateSource: TransactionSource, existingSource
   return statementVsAlert;
 }
 
-function shiftDate(date: string, days: number): string {
+export function shiftDate(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
   d.setUTCDate(d.getUTCDate() + days);
   return d.toISOString().slice(0, 10);

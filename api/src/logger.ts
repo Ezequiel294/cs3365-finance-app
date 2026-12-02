@@ -44,7 +44,13 @@ export class AppLogger {
    */
   requestFailed(error: unknown, request: { method: string; route: string }): void {
     const e = error as { name?: string; code?: string; stack?: string };
-    const frames = (e?.stack ?? '').split('\n').slice(1, 6).map((l) => l.trim());
+    // Only real stack frames: a multi-line error message (an email body, a CSV row) also
+    // appears at the top of the stack and must not be taken for frames.
+    const frames = (e?.stack ?? '')
+      .split('\n')
+      .map((l) => l.trim())
+      .filter((l) => /^at\s/.test(l))
+      .slice(0, 5);
     this.sink.error('request failed', {
       method: request.method,
       route: request.route,

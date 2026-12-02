@@ -107,6 +107,23 @@ export class TransactionService {
     return { status: "saved", near: match.type === "near" };
   }
 
+  /** The account's transactions in [from, to], loaded once for an import's in-memory matching (research R10). */
+  async nearby(userId: string, accountId: string, from: string, to: string): Promise<Transaction[]> {
+    return this.txns.findNear(userId, accountId, from, to);
+  }
+
+  /** Saves a statement row against a match the caller already made in memory (research R10). */
+  async saveMatched(userId: string, parsed: ParsedTransaction, match: { type: "exact" | "near" | "none"; existing?: Transaction }, extraItems: TransactItem[] = []): Promise<{ status: "saved" | "merged"; near: boolean }> {
+    if (match.type === "exact" && match.existing) {
+      await this.mergeIntoExisting(userId, match.existing, parsed, extraItems);
+      return { status: "merged", near: false };
+    }
+    const txn = this.buildFromParsed(userId, parsed);
+    if (match.type === "near" && match.existing) this.flagNear(txn, match.existing.id);
+    await this.saveBuilt(userId, txn, extraItems);
+    return { status: "saved", near: match.type === "near" };
+  }
+
   private flagNear(txn: Transaction, existingId: string): void {
     txn.possibleDuplicateOf = existingId;
     txn.reviewSK = `DUPLICATE#${txn.localDate}#${txn.id}`;

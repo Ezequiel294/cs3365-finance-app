@@ -415,3 +415,127 @@ Demo steps for a person (needs a signed-in session with a Gmail connection):
 Still needs a person: the banner and the pre-opened confirmation in a real signed-in browser
 (the agent cannot create a Cognito user, so it checked the API and the helper that formats
 the notice).
+
+## Phase 12: Polish
+
+What it shows: the checks that span every story, run on the deployed app on 2026-12-02.
+
+Tests: `npm test` runs 225 tests in 42 files; `npm run typecheck` and `next build` are clean.
+New in this phase: `api/test/unit/logging.test.ts` (3), `api/test/unit/generate-statement.test.ts`
+(2), and 4 more in `api/test/unit/ingest/process-csv.test.ts`.
+
+Deploy: all three stacks ✅ (the Api stack with the logger, import, and message fixes below;
+the Web stack with the T144 fixes). App `https://d1e1bv50ijakn8.cloudfront.net`, API
+`https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+
+### T141: logs carry no user data
+
+`logging.test.ts` sends a manual entry, a statement import, and an email (the BAC sample
+alert) through the real handlers with mocked services, each once saved and once failing. It
+captures everything that reaches the Powertools logger and the console. The email case
+failed first and found a real leak: `requestFailed` logged the first five lines of the stack
+as frames, and a multi-line error message (here an email body) fills those lines. The logger
+now keeps only lines that start with `at `. All three cases then passed.
+
+### T142: SC-004, a 5,000-row statement
+
+`api/scripts/generate-statement.ts` writes a BAC export in the sample's layout (ISO-8859-1,
+CRLF, a summary whose `Total` line matches the rows); `node api/scripts/generate-statement.ts
+<out.csv> 5000` gives 5,000 rows in 423,145 bytes. Its test parses the file with the real
+BAC template without a row error.
+
+1. First run (synthetic user `synthetic-p3-perf`): the file uploaded through the presigned
+   POST, and `ImportWorkerFn` ran for 60,000 ms and hit its timeout (`Status: timeout`). The
+   job stayed `UPLOADING`, so the user would never see a result. The cause: `processCsv` did
+   not do what research R10 and T081/T131 describe. It ran one duplicate query per row and
+   wrote rows one at a time. Tests were added for R10 (one range query per statement, 16
+   writes in flight, each existing transaction matched to at most one row); all three failed
+   on the old code. `processCsv` now loads the range once, matches in memory, and writes 16
+   rows at a time.
+2. Second run (synthetic user `synthetic-p3-perf2`, cold start): `DONE`, 5,000 imported,
+   0 row errors, totals match (out 33,401,363, in 16,616,742 minor units).
+   `ImportWorkerFn` reported `Duration: 10556.38 ms` (init 381 ms). Polling from the agent's
+   machine first saw `DONE` 13.1 s after the upload completed. Each poll was a Lambda invoke
+   that took about 1.1 s, so the polling adds up to about 1 s on top of the worker time.
+
+**SC-004 (10 s) is not met**: about 10.6 s of processing, plus the browser's 2 s poll. The
+remaining cost is about 2 ms per row across 16 concurrent `TransactWriteItems`. Getting under
+10 s needs a design decision (more concurrency, more memory, or a different SC-004 target),
+so it was not changed here.
+
+### T143: TLS
+
+`openssl s_client` (OpenSSL 4.0.3 with `@SECLEVEL=0`, so the client offers TLS 1.0 and 1.1)
+against both endpoints:
+
+| Endpoint | TLS 1.0 | TLS 1.1 | TLS 1.2 | TLS 1.3 |
+|---|---|---|---|---|
+| `d1e1bv50ijakn8.cloudfront.net` | accepted | accepted | accepted | accepted (default) |
+| `wnco5u1tzf.execute-api.us-east-2.amazonaws.com` | refused (protocol version alert) | refused | accepted | accepted (default) |
+
+Recorded in the Transport row of `docs/requirements-changes.md`.
+
+### T144: 360 px, states, and accessibility
+
+- Headless Chrome with a 360 px mobile viewport (over the DevTools protocol) on the deployed
+  `/sign-in`, `/sign-up`, `/sign-up/confirm`, and `/transactions`, which redirects to
+  `/sign-in` without a session: `scrollWidth` 360 on each, so nothing scrolls sideways. Submitting
+  sign-up with a bad email and a short password shows both field errors.
+- Every signed-in route (`/`, `accounts`, `transactions`, `import`, `review`, `connections`)
+  and the auth group has its own `loading.tsx` and `error.tsx`. Accounts, Transactions,
+  Review, and Connections render an `EmptyState` when there is nothing to show.
+- Contrast of the text tokens against the page and surface: text 18.7:1, secondary 7.5:1,
+  accent 5.1:1, positive 7.2:1, negative 6.1:1, critical 4.6:1. `warning` (#fab219) is
+  1.7:1 and `good` 3.2:1. They are used as text only in `StatusBadge` icons (decorative,
+  `aria-hidden`, always next to a text label) and in one Connections message.
+- Fixed: the Connections "This key is shown only once. Copy it now." message was in
+  `text-warning` (1.7:1). It is now body text with a decorative ◷ icon. The import wizard's
+  file input had no visible label; it now has "Statement file". The stale banner's text on
+  its tinted background measures 17.6:1, and its Reconnect link 4.8:1.
+- Keyboard: every action is a `button` or a link (no click handlers on rows or divs);
+  `:focus-visible` draws a 2 px accent outline everywhere; form fields have visible labels
+  through `FormField`.
+
+Still needs a person: the signed-in pages at 360 px, their loading and error states in a
+browser, and a keyboard and screen-reader pass through the dialogs. The agent cannot create a
+Cognito user, so no headless session could get past `/sign-in`.
+
+### T145: quickstart scenarios on the deployed app
+
+Run through `ApiFn` (synthetic user `synthetic-p3-t145`) and the public ingest routes:
+
+| Story | Result |
+|---|---|
+| 01-S02a | The four sample accounts created and listed; adding card 1111 to BN colones → `400` "Card 1111 is already on BAC colones." ✅ |
+| 01-S03 | Amount only (₡5,000, BAC colones, today) → `purchase`, CRC, 2026-12-02 ✅ |
+| 01-S03 (no account) | A new user's account list is `[]`, which the form reacts to by asking for an account; the dialog itself needs a person |
+| 01-S05 | Money in, $250.00 on BAC colones, 2026-11-20 → `income`, USD, that date ✅ |
+| 01-S02 | BAC statement into BAC dólares → DONE, 65 imported, 58 transfers, 0 merged, 0 skipped, totals match ✅ |
+| 01-S02 | BN statement into BN dólares → DONE, 5 imported, totals match; the same file again → `409` ✅ |
+| 01-S02 | BN statement into BAC colones → FAILED. The reason first read "This is a BN statement, but…", which differs from quickstart and `bank-formats.md`. Fixed test-first to use the bank's name; on the deployed app it now reads "This is a Banco Nacional statement, but the account BAC colones is at BAC." ✅ |
+| 01-S10 | Delete the ₡5,000 entry → `204`; December's list is empty ✅ |
+| 01-S10 (overlap) | No second BN export is available; covered by the unit test |
+| 01-S08 | Connect → key shown; `config` with the key `200`, status `active`; Disconnect → `204`, status `revoked`, the next heartbeat `401` ✅. A real alert needs a person |
+| 01-S08c | `GET /api/review` shape checked; reaching "Emails not understood" needs a valid-DKIM alert (person) |
+| 01-S04 | Needs an alert next to a manual entry or a statement row (person); covered by unit tests |
+| 01-S09 | Phase 11 above: `stale: true` after 24 h, Reconnect issues a new key, the old key `401` ✅ |
+| Isolation | Another user id reads 0 transactions (FR-041) ✅ |
+
+### Synthetic data clean-up
+
+After the checks, every item whose owner was a synthetic user was deleted from the
+`FinanceAppP3` tables, and so were their objects in the raw-ingest bucket. The owner is the
+`USER#<id>` partition, or the `userId` attribute of a `TOKEN#` item. Users:
+`synthetic-p3-agent` (Phases 3–11), `-` (the Phase 10 "throwaway user": the account "Dup BAC"
+and its two manual entries), `synthetic-p3-perf` and `synthetic-p3-perf2` (T142), and
+`synthetic-p3-t145` (T145). No `dupuser-*` items existed.
+
+| Store | synthetic-p3-agent | - | synthetic-p3-perf | synthetic-p3-perf2 | synthetic-p3-t145 | Total |
+|---|---|---|---|---|---|---|
+| `Reference` items | 4 | 1 | 1 | 1 | 4 | 11 |
+| `Transactions` items | 72 | 2 | 1,067 | 5,000 | 71 | 6,212 |
+| `Ingestion` items | 79 | 0 | 1,069 | 5,002 | 79 | 6,229 |
+| Raw-ingest objects (`imports/`, `raw/`) | 4 | 0 | 1 | 1 | 4 | 10 |
+
+Afterwards a scan found no items in any of the three tables and no objects in the bucket,
+which is unversioned. No other user had data there. No table, bucket, or stack was deleted.

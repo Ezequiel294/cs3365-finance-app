@@ -361,11 +361,11 @@ its date; Reconnect issues a new key and the old one is refused.
 
 **Purpose**: Checks that span every story
 
-- [ ] T141 [P] Write `api/test/unit/logging.test.ts`: run a manual entry, a statement import, and an email through mocked services and assert the logger never received an amount, merchant, account number, or email body (constitution VII)
-- [ ] T142 [P] Add `api/scripts/generate-statement.ts` that writes a 5,000-row BAC-format file, upload it on the deployed app, and record whether SC-004 (10 s) is met in `specs/001-accounts-and-transaction-ingestion/demo.md`
-- [ ] T143 Measure the lowest TLS version the deployed CloudFront and API Gateway endpoints accept (`openssl s_client -tls1`, `-tls1_1`, `-tls1_2`) and write it into the Transport row of `docs/requirements-changes.md` as a `revise(implement)` commit (research R14)
-- [ ] T144 Check every page at 360 px wide, its loading, empty, and error states, and class diagram 2b rule 8 (text contrast at least 4.5:1, nothing told by colour alone, visible labels and focus, every action reachable by keyboard); fix what fails in the page's own files
-- [ ] T145 Run every scenario of `specs/001-accounts-and-transaction-ingestion/quickstart.md` on the deployed app and record the results in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T141 [P] Write `api/test/unit/logging.test.ts`: run a manual entry, a statement import, and an email through mocked services and assert the logger never received an amount, merchant, account number, or email body (constitution VII)
+- [X] T142 [P] Add `api/scripts/generate-statement.ts` that writes a 5,000-row BAC-format file, upload it on the deployed app, and record whether SC-004 (10 s) is met in `specs/001-accounts-and-transaction-ingestion/demo.md`
+- [X] T143 Measure the lowest TLS version the deployed CloudFront and API Gateway endpoints accept (`openssl s_client -tls1`, `-tls1_1`, `-tls1_2`) and write it into the Transport row of `docs/requirements-changes.md` as a `revise(implement)` commit (research R14)
+- [X] T144 Check every page at 360 px wide, its loading, empty, and error states, and class diagram 2b rule 8 (text contrast at least 4.5:1, nothing told by colour alone, visible labels and focus, every action reachable by keyboard); fix what fails in the page's own files
+- [X] T145 Run every scenario of `specs/001-accounts-and-transaction-ingestion/quickstart.md` on the deployed app and record the results in `specs/001-accounts-and-transaction-ingestion/demo.md`
 
 ---
 

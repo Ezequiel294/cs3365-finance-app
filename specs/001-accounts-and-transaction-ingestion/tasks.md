@@ -256,6 +256,7 @@ on the account holding the card; the golden tests cover both sample alerts.
 - [ ] T100 [P] [US6] Write `api/test/golden/alerts.test.ts`: both sample emails give exactly the rows of bank-formats.md §6c
 - [ ] T101 [P] [US6] Write `api/test/unit/ingest/process-email.test.ts`: raw stored under `raw/<userId>/<messageId>.eml`; repeated Message-ID → `duplicate`, including after its transaction was deleted (FR-036); disallowed sender or failed DKIM → `rejected`; `NO_TEMPLATE`, `FIELD_MISSING`, `UNKNOWN_TYPE`, `UNKNOWN_CARD` → `unparsed` with an `UNPARSED#` entry; routed by card → `imported`
 - [ ] T102 [P] [US6] Write `api/test/unit/connections-router.test.ts` and `ingest-router.test.ts` per contracts/api.md "Connections" and contracts/gmail-ingest.md (config, email statuses, heartbeat, `401`)
+- [ ] T102a [P] [US6] Write `api/test/unit/gmail-script.test.ts`: load `api/src/gmail-script/Code.gs` into a `node:vm` context with stubbed `GmailApp`, `UrlFetchApp`, `PropertiesService`, `ScriptApp`, and `Utilities`; `setup()` creates the 5-minute trigger only on a `200` from config; `run()` labels a message only after a `200` (every status of the table), leaves it unlabelled after a `5xx` or network error so the next run sends it again, and on a `401` deletes the trigger and stops; a heartbeat is sent on every run, even with no new email; the key is read from Script Properties and never logged; no fetch sets `validateHttpsCertificates: false` (FR-021, contracts/gmail-ingest.md)
 
 ### Implementation for User Story 6
 

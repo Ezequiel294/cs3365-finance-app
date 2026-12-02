@@ -243,6 +243,9 @@ range "Aug 2026 – Oct 2026", and the month table.
    instead of a chart.
 8. **Given** a user with no data at all, **When** they open "Money in and out", **Then** it
    shows "Nothing to show yet" with the same actions as the dashboard.
+9. **Given** any "Money in and out" page, **When** it is shown, **Then** it has the same
+   footnote as the dashboard, naming the currency shown and saying that transfers between
+   the user's own accounts and card payments are not counted.
 
 ---
 

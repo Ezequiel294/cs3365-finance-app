@@ -9,7 +9,8 @@ items. Money is integer minor units in the transaction's own currency; nothing i
 (research R1).
 
 Differences from `docs/diagrams/class-diagram.md` are marked **Δ** and are applied to the
-diagrams in this pull request.
+diagrams in this pull request. Each entity heading gives, in brackets, the class name that
+`tasks.md` cites as `Entity.field` where it differs from the heading.
 
 ## Enumerations
 
@@ -85,7 +86,7 @@ may be deleted by the user. There is no edit of amount, date, account, or descri
 
 ## Table `Ingestion`
 
-### Import job — `SK = IMPORT#<id>`
+### Import job (`ImportJob`) — `SK = IMPORT#<id>`
 
 | Field | Type | Rule |
 |---|---|---|
@@ -97,24 +98,24 @@ may be deleted by the user. There is no edit of amount, date, account, or descri
 | `checksum` | object? | `{expectedOutMinor, expectedInMinor, actualOutMinor, actualInMinor, ok}` |
 | `rowErrors` | `{line, reason}[]` | Every unreadable row (FR-014) |
 
-### File claim — `SK = FILE#<sha256>`
+### File claim (`FileClaim`) — `SK = FILE#<sha256>`
 
 `{importId, status}`. Claimed with `attribute_not_exists(PK) OR status = FAILED`, so a
 failed file can be imported again and a done file returns `409` with its import id (FR-017).
 
-### Row claim — `SK = ROWFP#<hash>`
+### Row claim (`RowClaim`) — `SK = ROWFP#<hash>`
 
-`hash = SHA-256(accountId | templateId | localDate | statementRef | amountMinor | direction)`.
+`RowClaim.hash = SHA-256(accountId | templateId | localDate | statementRef | amountMinor | direction)`.
 Written in the same `TransactWriteItems` as the row's transaction; never deleted, so a
 deleted or merged row is not imported again (FR-017, FR-036).
 
-### Message claim — `SK = MSG#<messageId>`
+### Message claim (`MessageClaim`) — `SK = MSG#<messageId>`
 
 `{status, reason?, templateId?, transactionId?, receivedAt}`. **Δ No TTL** and no content:
 the permanent record that an email was processed (FR-026, research R7). Conditional put
 `attribute_not_exists`.
 
-### Unparsed entry — `SK = UNPARSED#<receivedAt>#<messageId>` **Δ**
+### Unparsed entry (`UnparsedEntry`) — `SK = UNPARSED#<receivedAt>#<messageId>` **Δ**
 
 `{messageId, reason, receivedAt, ttl}` with `ttl = receivedAt + 30 days`. Listed under
 "Emails not understood"; deleted on a successful retry or by TTL (FR-024, FR-025a). Because
@@ -130,7 +131,7 @@ Reasons and their wording:
 | `UNKNOWN_TYPE:<type>` | "This email is for a {type}, which the app doesn't record yet." |
 | `NO_TEMPLATE` | "This email from your bank isn't a card alert the app can read." |
 
-### Gmail connection — `SK = CONN#gmail#<id>`
+### Gmail connection (`Connection`) — `SK = CONN#gmail#<id>`
 
 | Field | Type | Rule |
 |---|---|---|
@@ -142,7 +143,7 @@ Reasons and their wording:
 
 At most one connection per user has `status ≠ revoked` (FR-019a, research R8).
 
-### Ingest token — `PK = TOKEN#<sha256(key)>`, `SK = TOKEN`
+### Ingest token (`IngestToken`) — `PK = TOKEN#<sha256(key)>`, `SK = TOKEN`
 
 `{userId, connectionId}`. The key itself is never stored or logged (FR-020). Deleting this
 item revokes the key.

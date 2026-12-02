@@ -54,7 +54,7 @@ every row.
 
 | Story | Steps | Expected |
 |---|---|---|
-| 04-S01a | Open the app from `/` | The dashboard on the current month (or the latest month with data); Spent, Money in, Left over, To review and the headline sentence readable without scrolling (SC-002) |
+| 04-S01a | Open the app from `/` at 360 × 640 px, once with a connection that has stopped (so the stale banner shows) and with both currencies (so the switch and the notice show) | The dashboard on the current month (or the latest month with data); Spent, Money in, Left over, To review and the headline sentence readable without scrolling (SC-002) |
 | 04-S01a | Step back with the month picker until it stops | It stops at the month of the first transaction; the address carries `month` |
 | 04-S01a | Sign in as a new user with no transactions | "Nothing to show yet" with "Import a statement" and "Connect Gmail" |
 | 04-S01a | With colones and dollar accounts: switch to Dollars | Every figure changes to dollars; the address carries `currency`; the footnote reads "All amounts in dollars…"; a month with colones transactions says "You also have colones transactions in {month}." |

@@ -196,8 +196,17 @@ and out, §8 Module 04), and the decisions of features 001 to 003 this feature b
     back stops at `firstMonth`), and the currency switch; four `StatTile`s (Left over with
     a new `Delta`, signed with + or −); "Where the money went" (`ChartFrame` + `BarList`,
     `Tabs` "Category | Tag" as links); "Budgets" (`Meter`s); "Last 6 months" (`ChartFrame`
-    + `ColumnChart`); the footnote. On a 360 × 640 px screen the header, the four tiles in
-    two rows of two, and the headline sentence are above the fold (FR-006).
+    + `ColumnChart`); the footnote.
+  - **First screen at 360 × 640 px** (FR-006), with the stale-connection banner shown, top
+    to bottom: top bar 56 px (brand, "Add", "More"); banner 40 px; title "Dashboard" 32 px;
+    `Tabs` 40 px; one row with the `MonthPicker` on the left and the currency switch on the
+    right, 40 px; the other-currency notice as one line of small text under that row, 20 px;
+    the four `StatTile`s in two rows of two, 72 px each with an 8 px gap, 152 px; the
+    "Where the money went" heading, 28 px, and its headline sentence on at most two lines,
+    44 px. With 16 px of top padding and five 8 px gaps that is 508 px, and the fixed bottom
+    tab bar (56 px) brings it to 564 px, under 640 px. The tiles' values use the tabular
+    numerals of §2b and shrink to the small value size before they would wrap or be cut
+    off (FR-025).
   - **Money in and out** (`/cashflow`, server-rendered): R8.
   - **New components**: `Delta`, `BarList` (with `BarRow` and its marker), `ColumnChart`
     (with `ColumnSeries`), in `app/ui/` and `app/ui/charts/`, following §2c. Every other

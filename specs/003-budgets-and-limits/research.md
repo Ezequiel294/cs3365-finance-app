@@ -62,7 +62,9 @@ alternatives considered. Research numbers of earlier features are written `001-R
   groups the spending transactions into slices, and puts each slice with its computed totals
   (a put, not an `ADD`, so running it again gives the same items). It is run from the
   quickstart before anyone records transactions on the new deployment, because a
-  transaction written while it runs could be overwritten by its put.
+  transaction written while it runs could be overwritten by its put. With `--user <sub>` it
+  reads and writes one user's partition only (a query on `USER#<sub>` instead of the scan),
+  so a check on a deployment that already holds other people's data touches none of it.
 - **Write size**: one slice key per side. A single-transaction write is at most the `TXN#`
   item, its claims (2), two `CAT` items, 40 `TAG` items, and 2 slices: 47 items. A merge
   whose sides fall in different months (up to 3 days apart, 001 FR-028) is at most 2 `TXN#`,

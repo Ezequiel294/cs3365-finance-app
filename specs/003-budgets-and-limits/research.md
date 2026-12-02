@@ -13,99 +13,93 @@ alternatives considered. Research numbers of earlier features are written `001-R
   `nameKey` (the name trimmed and lower-cased in the `es` locale), `currency` (`CRC` or
   `USD`), `limitMinor` (integer ≥ 1, in that currency), `period` (`WEEKLY`, `MONTHLY`,
   `QUARTERLY`, `YEARLY`, `CUSTOM`), `startDate` and `endDate` (only for `CUSTOM`,
-  `endDate ≥ startDate`), `categoryIds` and `tagIds` (each may be empty), `countedFrom` (R4),
-  and `version`. The design's `limitCents` becomes `limitMinor`, and `currency` is added.
+  `endDate ≥ startDate`), `categoryIds` and `tagIds` (each may be empty), `createdAt`, and
+  `version`. The design's `limitCents` becomes `limitMinor`, and `currency` is added.
   `BudgetChanges` has no `currency`: the field is fixed at creation (Clarification 1). Name
   uniqueness and the cap of 20 are checked in `BudgetService` against `listBudgets`, which
-  is one query of at most 20 items.
+  is one query of at most 20 items. A budget holds no totals of its own: its spending is
+  read from the daily spending slices (R3).
 - **Rationale**: Spec FR-001, FR-006, FR-010, Clarifications 1, 4, 5;
   `requirements-changes.md` ("Budget currency"). A per-currency limit uses the same
   `…Minor` naming as 002's rollups (002-R1), since a colones limit is not in cents.
 - **Alternatives considered**: Unique-name marker items and a budget counter item to make the
   name and cap checks atomic (rejected: as 002-R9, one user creating two budgets at the same
-  instant is not worth an item per name; the cap is a write-size bound, R3, and a 21st
-  budget slipping through a race would still be refused at its next edit). Allowing the
-  currency to change (rejected by Clarification 1).
+  instant is not worth an item per name; the cap bounds the Budgets page's work, R6, and one
+  extra budget from a race changes nothing that breaks). Allowing the currency to change
+  (rejected by Clarification 1).
 
-## R2. Matching a transaction to a budget
+## R2. Matching spending to a budget
 
-- **Decision**: `BudgetMatcher.matches(txn, budget, weekStart)` is true when
-  `txn.countsAsSpending()` (flow `expense` or `refund`), `txn.currency === budget.currency`,
-  the transaction's period start (R5) exists for that budget and is on or after
-  `budget.countedFrom`, `budget.categoryIds` is empty or contains `txn.categoryId`, and
-  `budget.tagIds` is empty or shares at least one id with `txn.tagIds`. `matching(txn,
-  budgets, weekStart)` returns `BudgetMatch {budgetId, periodStart}` for each match. A
-  transaction counts at most once per budget whatever the number of shared tags.
+- **Decision**: `BudgetMatcher.matches(slice, budget)` is true when
+  `slice.currency === budget.currency`, `budget.categoryIds` is empty or contains
+  `slice.categoryId`, and `budget.tagIds` is empty or shares at least one id with
+  `slice.tagIds`; the period test is a date range (R5) applied to the slices that are read.
+  A slice (R3) holds only spending (`expense` and `refund` flows), so income, transfers,
+  card payments, and investments never reach the matcher. A transaction counts at most once
+  per budget whatever the number of shared tags, because it is in exactly one slice.
 - **Rationale**: Spec FR-002, FR-003, FR-010, US1 scenarios 5, 6, 8, 13; class diagram §7.
   Uncategorized spending matches a budget with no categories (scenario 6) because the
   category test is skipped when the list is empty.
 - **Alternatives considered**: Converting other-currency spending (rejected by
   `requirements-changes.md`, "Budget currency", and constitution VI).
 
-## R3. Budget totals in the save path, and the 100-item write
+## R3. Daily spending slices instead of per-budget totals
 
-- **Decision**: One rollup item per budget and period, `Aggregates`
-  `SK = BUDGET#<budgetId>#P#<periodStart>` with `spentMinor` and `count`, written with `ADD`
-  in the same `TransactWriteItems` as the transaction. `TransactionService` loads the user's
-  budgets (`ReferenceRepository.listBudgets`) and settings (`getSettings`) for each write;
-  `processCsv` loads them once per import, as it loads the `RuleSet` (002-R3).
-  `RollupPlanner.plan(old, new, oldMatches, newMatches)` adds a budget delta per match:
-  `expense` adds `amountMinor` to `spentMinor`, `refund` subtracts it, and `count` moves by
-  1; the old version's matches are subtracted. Budget deltas are netted per key with the
-  category and tag deltas (002-R1), so a key whose net is zero is dropped. Every write path
-  carries them: create, save (statement rows and alerts), update (category, tags, type),
-  merge, delete, and `fileWaiting` (002-R6), whose chunk filling counts budget keys towards
-  its 100 items. The design's per-day item `BUDGET#<id>#D#<date>` is **not** stored (R7),
-  and `limitMinor` is not copied into the period item: only the current period is shown,
-  and it is compared with the budget's limit (R6).
-- **Write size**: a transaction's amount, date, and account cannot be edited (001 and 002),
-  so the old and new versions of an update fall in the same period of every budget, and each
-  budget contributes at most one netted key. The largest single-transaction write is the
-  `TXN#` item, its claims (2), two `CAT` items, 40 `TAG` items (20 removed, 20 added), and 20
-  budget keys: 65 items. A merge has two `TXN#` items whose dates may differ by up to 3 days
-  (001's near-duplicate window), so a budget can contribute a key for each side's period:
-  2 + 3 + 40 + 40 = 85 items, under DynamoDB's 100. This is why the spec caps budgets at 20
-  (Clarification 4); a per-day item per budget would have made the merge 125 items.
-- **Rationale**: Spec FR-004, SC-001, SC-002; the design's rollup engine (context model:
-  "keeps totals per period, category, tag, budget … in the same write as each transaction")
-  and the 03 sequences. Constitution VI: per-currency spending, integer minor units.
-- **Alternatives considered**: Summing the period's transactions on every read of the
-  Budgets page (rejected: up to 20 budgets with yearly periods would read a year of
-  transactions on each page load, against SC-001's 1 second with 5,000 transactions, and the
-  architecture fixes the rollup engine). Writing budget totals after the transaction, outside
-  its write (rejected: a failure between the two writes would leave a budget that no longer
-  equals its transactions, against SC-002).
+- **Decision**: The rollup this feature adds is not per budget. Each transaction that
+  counts as spending adds to one **spending slice**, an `Aggregates` item
+  `SK = SLICE#<localDate>#<currency>#<categoryId or ->#<tagsetKey>`, holding `localDate`,
+  `currency`, `categoryId` (absent when uncategorized), `tagIds` (sorted), `spentMinor`, and
+  `count`. `tagsetKey` is a 16-character base64url SHA-256 of the sorted tag ids (`-` for
+  none), so the key stays short with 20 tags. `RollupPlanner.plan(old, new)` adds the slice
+  delta to 002's category and tag deltas: `expense` adds `amountMinor`, `refund` subtracts
+  it, `count` moves by 1, and the old version's slice is subtracted; deltas are netted per
+  key (002-R1), so an edit that leaves the slice unchanged writes nothing for it. Every
+  write path carries it: create, save (statement rows and alerts), update (category, tags,
+  type), merge, delete, and `fileWaiting` (002-R6), whose chunk filling counts slice keys.
+  The write does not depend on any budget: no budget is read in the save path.
+- **Backfill**: transactions recorded before this feature was deployed have no slice.
+  `api/scripts/backfill-slices.ts` scans `Transactions` once after the first 003 deployment,
+  groups the spending transactions into slices, and puts each slice with its computed totals
+  (a put, not an `ADD`, so running it again gives the same items). It is run from the
+  quickstart before anyone records transactions on the new deployment, because a
+  transaction written while it runs could be overwritten by its put.
+- **Write size**: one slice key per side. A single-transaction write is at most the `TXN#`
+  item, its claims (2), two `CAT` items, 40 `TAG` items, and 2 slices: 47 items. A merge
+  whose sides fall in different months (up to 3 days apart, 001 FR-028) is at most 2 `TXN#`,
+  3 `CAT`, 60 `TAG` (the kept side's month holds its old and merged tags, the dropped side's
+  month its 20), and 3 slices: 68 items, under DynamoDB's 100 whatever the number of budgets.
+- **Rationale**: Spec FR-004, FR-005, FR-021, SC-001, SC-002, SC-004; the design's rollup
+  engine (context model: "keeps totals … in the same write as each transaction, so
+  dashboards and budgets read stored numbers"). The design's per-budget items
+  (`BUDGET#<id>#P#<periodStart>` and `#D#<date>`) depend on each budget's definition, so
+  every transaction write had to read the budgets, add up to 20 budget keys (a merge across a
+  month boundary reached 105 items), and every new or changed budget, and every change of the
+  week-start day, needed a recount that a transaction saved at the same moment could slip
+  past. Slices depend only on the transaction, so a budget's spending is right the moment it
+  is created or changed, with nothing to recount (R4). Constitution VI: per-currency, integer
+  minor units.
+- **Alternatives considered**: The design's per-budget period and day items (rejected for
+  the reasons above; closing the recount race needed either a condition on every budget in
+  every transaction write, 20 more items, or a per-user counter that every write updates,
+  which would serialize statement imports). Summing the period's transactions on every read
+  (rejected: a slice holds every transaction of one day, currency, category, and tag set,
+  so a page reads far fewer and smaller items, and the architecture fixes the rollup
+  engine).
 
-## R4. Counting a new or changed budget (`countedFrom`)
+## R4. A new or changed budget needs no counting
 
-- **Decision**: `BudgetService.backfill(userId, budget, today)` counts **only the current
-  period** of the budget: it asks `PeriodCalculator` for the period containing today (for
-  `CUSTOM`, the whole range, R5), queries `Transactions` for that date range
-  (`TXN#<from>` to `TXN#<to>~`, paginated), keeps the matches (`BudgetMatcher`, without the
-  `countedFrom` test), and replaces the budget's period items: it deletes every
-  `BUDGET#<id>#P#` item and puts the current one with `spentMinor` and `count`. It then sets
-  `budget.countedFrom` to that period's start. From then on the save path writes the totals
-  of that period and of every later period, so each later period starts at zero and fills
-  as transactions arrive, with no rebuild when a period rolls over. A transaction dated
-  before `countedFrom` (for example, an old statement row imported later) matches no budget
-  and writes nothing, because that period is never shown. `backfill` runs on create, on an
-  edit of `period`, `startDate`, `endDate`, `categoryIds`, or `tagIds`, and for every weekly
-  budget when the week-start day changes (R9). An edit of only `name` or `limitMinor` does
-  not run it.
-- **Ordering**: `create` puts the budget (with `countedFrom` already set to the current
-  period start) and then writes its period item; `update` writes the budget with the version
-  condition, then the period items. A transaction saved in the instant between the backfill's
-  query and its put can be missed or counted twice; the next edit recounts it. The window is
-  milliseconds, needs a transaction saved while the same user is saving a budget, and closing
-  it would put a condition on every budget into every transaction write (20 more items),
-  which R3 cannot afford. It is recorded as a known limit.
-- **Rationale**: Spec FR-005, FR-021, US1 scenarios 4 and 10, US3 scenarios 2 and 5, SC-004
-  (2 seconds); spec Assumptions ("Only the current period of each budget is shown").
-  Constitution V: the design backfills 12 periods (03-S02 sequence) for history that no story
-  in this feature shows; comparing periods is 04-S02, removed from scope.
-- **Alternatives considered**: The design's 12 periods (rejected: twelve times the read for
-  nothing shown, and for a yearly budget twelve years of transactions). Rebuilding at each
-  rollover (rejected: nothing needs it, since a new period starts at zero).
+- **Decision**: Creating a budget puts its `BUDGET#` item (condition
+  `attribute_not_exists`); editing it updates the item with a version condition. Neither
+  writes any total: the next read of the Budgets page sums the slices that match the budget
+  as it now is (R6), so a new budget shows the spending already recorded in its period
+  (US1 scenario 4) and a changed period or filter applies at once (US1 scenario 10, US3
+  scenario 2). The design's `backfill`, its 12 periods of history, and `rebuildWeekly` are
+  not built.
+- **Rationale**: Spec FR-005, FR-021, SC-004 (2 seconds: one conditional put, then the page's
+  read); spec Assumptions ("Only the current period of each budget is shown"). Constitution
+  V: nothing is kept for history no story shows.
+- **Alternatives considered**: The design's backfill on create and edit (rejected with
+  per-budget totals, R3).
 
 ## R5. Periods
 
@@ -119,9 +113,9 @@ alternatives considered. Research numbers of earlier features are written `001-R
   - `CUSTOM`: `startDate` when `startDate ≤ date ≤ endDate`, otherwise none.
   `periodEnd`, `daysInPeriod`, `daysLeft` (days after today until the end, 0 on the last
   day), and `elapsedDays` (days from the start to today, today included) follow. A `CUSTOM`
-  budget is `upcoming` when today is before `startDate` (elapsed 0, nothing counted until it
-  starts, since no transaction can match), `running`, or `ended` when today is after
-  `endDate` (elapsed = `daysInPeriod`, its period item holds the final figures).
+  budget is `upcoming` when today is before `startDate` (elapsed 0), `running`, or `ended`
+  when today is after `endDate` (elapsed = `daysInPeriod`; its figures are final because
+  they are the sum of its whole range).
 - **Rationale**: Spec FR-017 to FR-023, US3 scenarios 4, 6, 7, 8;
   `requirements-changes.md` ("Budget periods", "Weekly periods"). The week-start setting
   defaults to Monday (1-pager assumption; class diagram §6 `SettingsService` defaults).
@@ -131,11 +125,13 @@ alternatives considered. Research numbers of earlier features are written `001-R
 
 ## R6. Progress figures
 
-- **Decision**: `BudgetAnalyticsService.progress(userId, today)` lists the budgets, computes
-  each one's current period, `BatchGet`s the period items (a missing item is zero spent),
-  and returns `BudgetProgress {budget, state (running | upcoming | ended), periodStart,
-  periodEnd, daysLeft, spentMinor, limitMinor, remainingMinor = limit − spent,
-  overByMinor = max(0, spent − limit), percent, expectedMinor, pace}`:
+- **Decision**: `BudgetAnalyticsService.progress(userId, today)` lists the budgets and
+  computes each one's current period (R5). It then queries the slices of the date ranges
+  those periods cover (`SLICE#<from>` to `SLICE#<to>#~`, overlapping ranges merged, one query
+  each, paginated) and, for each budget, sums `spentMinor` over the slices in its period that
+  `BudgetMatcher` accepts. It returns `BudgetProgress {budget, state (running | upcoming |
+  ended), periodStart, periodEnd, daysLeft, spentMinor, limitMinor, remainingMinor = limit −
+  spent, overByMinor = max(0, spent − limit), percent, expectedMinor, pace, paceByMinor}`:
   - `percent = round(spent × 100 ÷ limit)`, rounding half away from zero, with integer
     arithmetic and no bound either way (FR-012, FR-014: below zero when refunds exceed
     purchases).
@@ -146,27 +142,27 @@ alternatives considered. Research numbers of earlier features are written `001-R
     its limit first), then ended custom ranges by `endDate` descending.
   - Header: `onTrack` = running and upcoming budgets with `spent ≤ limit`, `over` = running
     budgets with `spent > limit`; ended ranges are in neither (Clarification 2).
-- **Rationale**: Spec FR-008, FR-012 to FR-015, US2 scenarios 1 to 6; class diagram §7
-  (`percent`, `expectedCents`, `daysLeft`) and §2d (pace wording). One `BatchGet` of at most
-  20 keys keeps the page within SC-001.
+  A period's spending includes transactions dated later than today but inside the period,
+  since it is the sum of the period's matching spending (FR-004).
+- **Rationale**: Spec FR-004, FR-008, FR-012 to FR-015, US2 scenarios 1 to 6; class diagram
+  §7 (`percent`, `expectedCents`, `daysLeft`) and §2d (pace wording). With 5,000
+  transactions in the period there are at most 5,000 slices of about 150 bytes, one query
+  page, which keeps the page within SC-001.
 - **Alternatives considered**: Storing `percent` (rejected: derived, and it would need
   rewriting when the limit changes).
 
-## R7. The details view: daily spending read from transactions
+## R7. The details view
 
-- **Decision**: `BudgetAnalyticsService.burndown(userId, budgetId, today)` queries
-  `Transactions` for the current period from its start to the earlier of today and its end,
-  keeps the matches (`BudgetMatcher`), sums `spentMinor` per date, and returns
+- **Decision**: `BudgetAnalyticsService.burndown(userId, budgetId, today)` queries the slices
+  of the budget's current period, keeps the matches, sums `spentMinor` per date, and returns
   `BurndownSeries {dates (every date of the period), cumulativeSpentMinor (one value per date
   up to today), paceMinor (one per date, limit × day ÷ daysInPeriod), limitMinor}`. Its last
-  cumulative value equals the period item's `spentMinor`, which the test of R12 asserts.
-- **Rationale**: Spec FR-016, US2 scenario 5. Reading one budget's period on demand removes
-  the design's `BUDGET#<id>#D#<date>` items from every transaction write, which is what keeps
-  a merge under 100 items (R3). A yearly budget's details read at most a year of the user's
-  transactions, a few thousand items in a handful of pages; the details view has no time
-  target of its own.
-- **Alternatives considered**: The design's per-day items (rejected: R3's write size, and
-  20 more keys per write for a view of one budget at a time).
+  cumulative value equals the card's `spentMinor` unless spending is dated after today,
+  which appears on its own date when that date comes.
+- **Rationale**: Spec FR-016, US2 scenario 5. Slices are already per day, so the design's
+  `BUDGET#<id>#D#<date>` items are not needed.
+- **Alternatives considered**: The design's per-day budget items (rejected with per-budget
+  totals, R3).
 
 ## R8. Routes and the delete
 
@@ -174,34 +170,30 @@ alternatives considered. Research numbers of earlier features are written `001-R
   /api/budgets/{id}`, **`DELETE /api/budgets/{id}?version=n`** (03-S15, backlog "Design to
   add"), `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}?view=burndown`, `GET
   /api/settings`, `PUT /api/settings`. `BudgetService.delete(userId, id, version)` deletes the
-  `BUDGET#` item with a version condition (`409` when it changed, `404` when it is gone),
-  then deletes its period items. The period items are removed after the budget, outside one
-  transaction: an item left behind by a failure is never read, because every read starts from
-  the budget list, and its key holds the deleted budget's id. Deleting touches no
-  transaction, category, tag, or other budget (FR-025). `PATCH` carries the version as 001's
-  account edit does; on a failed condition it returns `409` (no automatic retry: unlike a
-  transaction edit, a budget edit is the user's own form over values they read, 03-S10
-  sequence "409, reload the budget").
+  `BUDGET#` item with a version condition (`409` when it changed, `404` when it is gone).
+  A budget owns no other item, so nothing else is deleted, and no transaction, category,
+  tag, slice, or other budget changes (FR-025). `PATCH` carries the version as 001's account
+  edit does; on a failed condition it returns `409` (no automatic retry: unlike a transaction
+  edit, a budget edit is the user's own form over values they read, 03-S10 sequence "409,
+  reload the budget").
 - **Rationale**: Spec FR-006, FR-024 to FR-026, US4; 001's `DELETE
   /api/transactions/{id}?version=n` for the shape.
-- **Alternatives considered**: Deleting the budget and its period items in one
-  `TransactWriteItems` (rejected: a budget kept since its creation has one period item per
-  period, which can pass 100 for a weekly budget after two years, and orphans are harmless).
+- **Alternatives considered**: None needed once a budget holds no totals (R3).
 
 ## R9. The week-start setting
 
 - **Decision**: `GET /api/settings` returns the `PROFILE` item or the default `{weekStart:
   "MONDAY"}`; `PUT /api/settings` takes `SettingsChanges {weekStart}` (a day name `MONDAY` to
-  `SUNDAY`) and calls `SettingsService.update`, which puts `PROFILE` and, when `weekStart`
-  changed, calls `BudgetService.rebuildWeekly(userId)`: `backfill` (R4) for each weekly
-  budget, sequentially. The design's `timeZone` is neither accepted nor stored (spec
-  Assumptions), and `baseCurrency` stays out of the item until feature 05 needs it.
-  The Settings page gains the Preferences section with the single field "Week starts on".
+  `SUNDAY`) and calls `SettingsService.update`, which puts `PROFILE`. Nothing is rebuilt:
+  weekly periods are computed from `weekStart` when the Budgets page is read (R5, R6), so
+  every weekly budget follows the new day at once (US3 scenario 5). The design's `timeZone`
+  is neither accepted nor stored (spec Assumptions), and `baseCurrency` stays out of the item
+  until feature 05 needs it. The Settings page gains the Preferences section with the single
+  field "Week starts on".
 - **Rationale**: Spec FR-020, US3 scenario 5; the 03-S10 settings sequence; 002 left the
   Preferences section and the settings routes to this feature (002-R10).
-- **Alternatives considered**: Recounting weekly budgets in the background (rejected: the
-  toast says the settings were saved, and US3 scenario 5 expects the budgets already
-  recounted; at most 20 one-week queries take well under a second).
+- **Alternatives considered**: The design's `BudgetService.rebuildWeekly` (rejected: there are
+  no per-budget totals to rebuild, R3).
 
 ## R10. Pages
 
@@ -255,21 +247,21 @@ alternatives considered. Research numbers of earlier features are written `001-R
   - Unit: `PeriodCalculator` (a week from Monday 30 November to Sunday 6 December 2026, a week
     across a year end, a Sunday week start, quarters, custom upcoming, running, and ended,
     `daysLeft` and `elapsedDays` on the first and last days); `BudgetMatcher` (category and
-    tag rules, empty lists, two shared tags counting once, currency, `excluded` flows,
-    refunds, `countedFrom`); `RollupPlanner` budget deltas (netting with category and tag
-    deltas; an update that keeps a budget's match drops its key); a worst-case merge with 20
-    tags and 20 matching budgets on both sides plans at most 85 items; `BudgetService`
-    (create with backfill, edit recounts only when period or filters change, name taken,
-    21st refused, currency not accepted in `BudgetChanges`, version conflict, delete and its
-    period items); `BudgetAnalyticsService` (percent 151 for ₡68,000 of ₡45,000, below zero,
-    0% and 100%, `overByMinor`, pace on/ahead/under at the 5% boundary with US2 scenario 4's
-    $160 and $170, ordering and header counts with an ended range over its limit, burndown
-    sums equal to the period item); `SettingsService` (default Monday, rebuild only when
-    changed); routers and user isolation (a second user's budgets, categories, and tags are
-    never listed, accepted, or counted).
-  - SC-002 invariant: after every create, save, update, merge, delete, `fileWaiting`,
-    budget edit, and week-start change in the service tests, each budget's period item
-    equals the sum of its matching transactions.
+    tag rules, empty lists, two shared tags counting once, currency); `RollupPlanner` slice
+    deltas (each flow, `excluded` and income writing no slice, refunds negative, netting: an
+    edit that keeps the slice writes none, a tag change moves the amount between slices);
+    the worst-case merge (20 tags on each side, the sides in different months) plans at most
+    68 items; `BudgetService` (create, edit, name taken, 21st refused, currency not accepted
+    in `BudgetChanges`, version conflict, delete touches only the budget);
+    `BudgetAnalyticsService` (percent 151 for ₡68,000 of ₡45,000, below zero, 0% and 100%,
+    `overByMinor`, pace on/ahead/under at the 5% boundary with US2 scenario 4's $160 and
+    $170, ordering and header counts with an ended range over its limit, burndown sums equal
+    to the card); `SettingsService` (default Monday; a new week start changes the next
+    progress read); routers and user isolation (a second user's budgets, categories, tags,
+    and slices are never listed, accepted, or counted).
+  - SC-002 invariant: after every create, save, update, merge, delete, and `fileWaiting` in
+    the service tests, and after every budget edit and week-start change, each budget's
+    spending from the slices equals the sum of its matching transactions.
   - SC-001 is measured on the deployed app with `api/scripts/generate-budget-load.ts`, which
     records 5,000 transactions in the current period and 20 budgets of mixed periods for a
     test user (quickstart); SC-004 and SC-005 are timed there too.

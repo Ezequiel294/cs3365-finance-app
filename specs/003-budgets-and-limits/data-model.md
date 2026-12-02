@@ -2,12 +2,12 @@
 
 **Feature**: `specs/003-budgets-and-limits/spec.md` | **Date**: 2026-12-01
 
-This feature adds budget items to `Reference` and `Aggregates` and the user's settings item,
+This feature adds budget and settings items to `Reference` and spending slices to `Aggregates`,
 on top of the records of features 001 and 002
 ([001 data model](../001-accounts-and-transaction-ingestion/data-model.md),
 [002 data model](../002-categorization-and-rules/data-model.md)). Keys are built only by
 `api/src/repositories/keys.ts`; every item a user owns has `PK = USER#<userId>`. Money is
-integer minor units in the budget's own currency (constitution VI).
+integer minor units in the transaction's or budget's own currency (constitution VI).
 
 Differences from `docs/diagrams/class-diagram.md` are marked **Δ** and are applied to the
 diagrams in this pull request. Each entity heading gives, in brackets, the class name that
@@ -40,8 +40,7 @@ toward a budget.
 | `startDate`, `endDate` | `yyyy-mm-dd`? | Present only for `CUSTOM`; `endDate ≥ startDate` |
 | `categoryIds` | string[] | Built-in or the user's categories, no repeats; may be empty |
 | `tagIds` | string[] | The user's tags, no repeats, at most 20; may be empty |
-| `countedFrom` **Δ** | `yyyy-mm-dd` | Start of the period last counted by `backfill`; the save path counts only transactions in that period or later (research R4) |
-| `createdAt` | ISO string | |
+| `createdAt` **Δ** | ISO string | |
 | `version` | integer | Starts at 1; every update and the delete are conditional on it |
 
 **Validation (shared Zod)**:
@@ -57,7 +56,7 @@ toward a budget.
   (Clarification 4).
 
 **Access patterns**: `listBudgets` = query `begins_with BUDGET#` (≤ 20 items), used by the
-save path, the Budgets page, and the name and cap checks; `getBudget`; `putBudget`
+Budgets page and the name and cap checks; `getBudget`; `putBudget`
 (create, condition `attribute_not_exists`); `updateBudget` and `deleteBudget` (condition
 `version = :expected`).
 
@@ -72,23 +71,27 @@ in 001). `baseCurrency` is not stored until feature 05.
 
 ## Table `Aggregates` (changed)
 
-### Budget period total [`BudgetPeriodTotal`] — `SK = BUDGET#<budgetId>#P#<periodStart>`
+### Spending slice [`SpendingSlice`] **Δ** — `SK = SLICE#<localDate>#<currency>#<categoryId or ->#<tagsetKey>`
 
 | Field | Type | Rule |
 |---|---|---|
-| `budgetId` | string | |
-| `periodStart` | `yyyy-mm-dd` | From `PeriodCalculator.periodStart` (research R5) |
-| `spentMinor` **Δ** | integer | Sum of matching `expense` amounts minus matching `refund` amounts; may be below zero |
-| `count` | integer | Number of matching transactions |
+| `localDate` | `yyyy-mm-dd` | The transaction's Costa Rica date |
+| `currency` | `Currency` | The transaction's currency; never converted |
+| `categoryId` | string? | Absent for uncategorized spending (key part `-`) |
+| `tagIds` | string[] | Sorted; the transaction's tags |
+| `tagsetKey` | string | First 16 characters of the base64url SHA-256 of the sorted tag ids joined by `,`; `-` when there are none |
+| `spentMinor` | integer | Sum of `expense` amounts minus `refund` amounts of the transactions in the slice; may be below zero |
+| `count` | integer | Number of those transactions |
 
-Written with `ADD` in the same `TransactWriteItems` as each transaction (research R3), and
-replaced by `backfill` (research R4). The design's `limitCents` copy is not stored **Δ**:
-only the current period is shown, against the budget's `limitMinor`.
+Written with `ADD` in the same `TransactWriteItems` as each transaction (research R3); only
+`expense` and `refund` flows write a slice. Items that fall to zero are left in place.
+Budgets read them by date range (research R6, R7); they depend on no budget, so creating,
+editing, or deleting a budget, or changing the week-start day, writes none.
 
-### Budget day total — not stored **Δ**
+### Budget period and day totals — not stored **Δ**
 
-The design's `BUDGET#<id>#D#<date>` items are removed. The details view sums the period's
-matching transactions per day when it is opened (research R7).
+The design's `BudgetPeriodTotal` (`BUDGET#<id>#P#<periodStart>`) and `BudgetDayTotal`
+(`BUDGET#<id>#D#<date>`) items are replaced by spending slices (research R3).
 
 ## Derived records (API responses, not stored)
 
@@ -106,11 +109,7 @@ has one value per date up to today and is shorter than `dates` until the period 
 ## States
 
 ```text
-Budget (weekly, monthly, quarterly, yearly):
-  created ──(backfill current period)──▶ counting
-  counting ──(new period begins)──▶ counting (new period item starts at zero on first match)
-  counting ──(period, filters, or week start changed)──▶ recounted (old period items deleted, countedFrom moved)
-  counting ──(deleted)──▶ gone (period items deleted after the budget)
+Budget: created ──(edited)──▶ edited ──(deleted)──▶ gone; its spending is read from slices at each read
 
 Budget (custom range), state derived from today:
   upcoming ──(startDate reached)──▶ running ──(endDate passed)──▶ ended (final figures, listed last)
@@ -121,7 +120,7 @@ Budget (custom range), state derived from today:
 ```text
 Budget *──* Category (targets; empty = any category, including none)
 Budget *──* Tag (targets any of; empty = no tag condition)
-Budget 1──* BudgetPeriodTotal (one per period since countedFrom)
-BudgetPeriodTotal ── sums the matching Transactions of one period, in the budget's currency
+SpendingSlice ── sums the spending Transactions of one day × currency × category × tag set
+Budget spending ── sum of the matching SpendingSlices in its current period (read, not stored)
 UserSettings.weekStart ── decides every weekly budget's periods
 ```

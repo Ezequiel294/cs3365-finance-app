@@ -182,10 +182,10 @@ another Spotify charge and see it filed as Subscriptions without entering the re
    to remember the type, and with "Always" later transactions from that merchant arrive as
    transfers.
 7. **Given** past transactions from the same merchant, **When** the user chooses "Always",
-   **Then** [NEEDS CLARIFICATION: Does the correction offer to apply to past transactions
-   from the same merchant as well (the 1-pager's "only this one, future ones, or also past
-   ones", with a count of how many changed), or do past transactions always keep their
-   category, as the 02-S05 sequence diagram says?]
+   **Then** the past transactions keep their category, and only transactions recorded from
+   then on are filed by the rule. *(Replaces "or also to past ones" and "applying a
+   correction to past transactions reports how many were changed", per
+   `docs/requirements-changes.md`.)*
 8. **Given** two merchant texts that differ only in store number, digits, letter case, or
    padding (for example "AUTOMERCADO ESCAZU 042" and "Automercado Escazu 17"), **When** a rule
    is saved from one, **Then** it also covers the other.
@@ -308,8 +308,8 @@ review inbox.
   list MUST offer the same.
 - **FR-017**: "Always" MUST save one rule per merchant holding the category, the tags, and
   the type if it was changed; saving again for the same merchant MUST replace that rule.
-- **FR-018**: A rule MUST apply to transactions recorded after it is saved. Whether it also
-  applies to past transactions: [NEEDS CLARIFICATION: see Story 4, scenario 7.]
+- **FR-018**: A rule MUST apply only to transactions recorded after it is saved; past
+  transactions MUST keep their category.
 - **FR-019**: Two merchant texts that differ only in letter case, digits, store numbers, or
   padding MUST be treated as the same merchant.
 
@@ -395,7 +395,8 @@ review inbox.
 - The 1-pager's non-functional requirements on prompt latency, prompt cost, prompt
   suppression, and lock-screen privacy are removed with 02-S01 and 02-S07. Prompt cost
   survives as SC-001 for the review list.
-- The bulk-correction target (5,000 transactions in 5 seconds) applies only if corrections
-  can be applied to past transactions (Story 4, scenario 7).
+- The 1-pager's bulk-correction target (5,000 transactions in 5 seconds) is removed with
+  the option to apply a correction to past transactions (Story 4, scenario 7), as recorded
+  in `docs/requirements-changes.md` ("Correction scope").
 - Feature 001 is done: accounts, all three ingestion routes, the transaction detail view, and
   the review inbox with its "Possible duplicates" and "Emails not understood" lists exist.

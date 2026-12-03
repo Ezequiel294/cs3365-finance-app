@@ -52,7 +52,7 @@ phase only confirms that baseline (constitution V).
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T006 Confirm feature 005 is done: every task in `specs/005-multi-currency-and-fx/tasks.md` is checked or moved to the backlog, `npm test` and `npm run typecheck` pass on this branch, and the 005 stacks are deployed; record the baseline commit in `specs/006-security-and-data-control/demo.md`
+- [ ] T006 Confirm feature 005's baseline: `npm test` and `npm run typecheck` pass on this branch, and the 005 stacks are deployed; record the baseline commit in `specs/006-security-and-data-control/demo.md`, and record there that 005's open T045a (superseded by its T048) and T046 (the BCCR terms of use, for a person) are known and outside 006, since neither touches what US1 builds on
 
 **Checkpoint**: Foundation ready; user story work can begin
 

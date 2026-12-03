@@ -487,6 +487,147 @@ Plain `git`, as the existing identity (Keisy Nunez <keisy.nf@gmail.com>). Never 
 - `docs/diagrams/` — the design the updates change
 - Run by an autonomous sub-agent in a separate worktree, while another sub-agent fixed feature 001
 
+#### implement, from phase 2 (died on a network error in phase 7) — 2026-12-02 10:42 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+You are implementing feature 002 (Categorization and Rules) of a student project, **Finance App**, built with GitHub spec-kit, from **Phase 2 onwards**. Phase 1 (T001 to T007) is done and committed. Work autonomously from start to finish. Do not ask questions. The user has pre-approved the commit formats and AWS actions below.
+
+## Where you work
+
+- Working directory: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-002`. This is a **git worktree** on branch `feature/002-categorization-and-rules`, HEAD `66f2e65` (feature 001, now finished, was just merged in). Use it for every command.
+- **Never touch** `/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app` (the main worktree; another agent reads it right now). Do not read from it, write to it, or run commands in it. Do not run git commands that change other branches or worktrees (no checkout, switch, branch, rebase, reset, merge, stash, worktree).
+- This worktree has no `node_modules`. Run `npm install --registry=https://registry.npmjs.org/` at the root first (the `.npmrc` files point at the public registry; the machine's default registry is a private mirror that will not work). Pass `--registry=https://registry.npmjs.org/` to `npx` for public packages.
+- Read first: `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md`, all of `specs/002-categorization-and-rules/`, and `specs/001-accounts-and-transaction-ingestion/plan.md`, `research.md`, `data-model.md`, and `demo.md` (002 builds on 001's code). `AGENTS.md` warns that this Next.js version differs from your training data; read `node_modules/next/dist/docs/` before writing Next.js code.
+
+## What to do
+
+Follow `.kiro/prompts/speckit.implement.md` for `specs/002-categorization-and-rules/tasks.md`, phase by phase from Phase 2 (T008) to the end, checking off each task (`- [X]`).
+
+- **T008 (Phase 2)** checks that 001 is done. 001's status: every task is checked except **T171** (phone timings, which need a person with a phone; recorded in 001's `demo.md`). 288 tests pass. The stacks `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web` are deployed (app `https://d1e1bv50ijakn8.cloudfront.net`, API `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`). Treat T171 as an accepted exception: confirm the rest yourself (`npm test`/`npx vitest run` and `npm run typecheck` on this branch), record the baseline commit and the T171 exception as the task says, and continue.
+- **Tests first.** In every story phase write the test tasks first and run them to confirm they fail, before that phase's implementation tasks.
+- **Each phase leaves the app working**: the app builds, every test passes, and the phase's last task records demo steps in `specs/002-categorization-and-rules/demo.md` (create it in the style of 001's `demo.md`).
+- **Artifacts before code.** If implementing shows that a 002 artifact (spec, plan, research, data-model, contracts, tasks), a diagram, or `docs/requirements-changes.md` is wrong or incomplete, fix it first in its own `revise(implement)` commit, then change the code. Never let the code go beyond the artifacts without that commit. If you change a diagram, parse its Mermaid blocks with the validator at `~/tmp/p002-mmcheck/check.mjs` (`node ~/tmp/p002-mmcheck/check.mjs <files>`).
+- **001's code** is the base. Where a 002 task modifies a 001 file, keep 001's behavior and tests passing unless a 002 artifact explicitly changes it.
+- **Verification on AWS.** Your role cannot create Cognito users. Verify signed-in flows by invoking `ApiFn` directly with a synthetic user id, as 001 did. Delete every synthetic user's items from the `FinanceAppP3` tables (and S3 objects under them in the P3 raw-ingest bucket) at the end, only items of synthetic users, never a table, bucket, or another user's data, and record the counts in `demo.md`. Record in `demo.md` what still needs a person (real browser, phone).
+- **Long commands.** A web-stack deploy can take 10 to 20 minutes. If your shell tool has a time limit, run long commands in the background with output to a log file (outside the repo, for example `~/tmp/p002/`) and wait. Never start a second deploy while one runs. Stop every server or watcher you start.
+
+## Commits (pre-approved formats)
+
+Plain `git`, as the existing identity (Keisy Nunez <keisy.nf@gmail.com>). Never push. Never amend, rebase, or reset. Stage exact paths; never `git add -A` or `git add .`. If `git add` fails on one path, fix the list and add again, so each phase lands in **one** commit. No `Co-Authored-By` trailer and no AI attribution.
+
+1. Artifact fixes: `revise(implement): <what changed>`, with a body saying why and which task, 1-pager, diagram, or decision it comes from.
+2. End of each phase: `speckit(implement): generated phase <N> (<label>) for 002-categorization-and-rules`, where `<label>` is `foundational`, `US1 02-S02a`, `US2 02-S02`, `US3 02-S06`, `US4 02-S05`, `US5 02-S03`, or `polish`.
+
+The implement prompt entry for 002 is already in `docs/part3/prompts.md`; do not add another.
+
+Never commit `.part3-notes/`, `node_modules/`, `.next/`, `cdk.out/`, build output, logs, `.env*`, or anything containing a secret.
+
+## AWS
+
+- Every command that talks to AWS runs with
+  `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2 <command>`.
+  For the `aws` CLI only, also put `HOME=/Users/keisynf/.finance-aws` in front if it fails on `.aws/cli/cache` or "Operation not permitted". Never open, print, copy, or change the credential files, and never read any SecureString value.
+- Deploy the same three stacks, `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`, from this worktree's `infra/` with `npx cdk deploy --all --require-approval never`. Before every deploy, `cdk synth` must show no `AWS::SSM::Parameter` (001's `infra/test/synth.test.ts` checks this). Only touch `FinanceAppP3*` stacks and their resources; never read, change, or delete the Part 2 stacks (`FinanceAppA1…` to `FinanceAppB3…`) or `CDKToolkit`. Never run `cdk destroy` or `cdk bootstrap`, and never delete a stack. If a deploy fails because a service or permission is not allowed, do not work around it: record the exact error and change the approach within the design.
+
+## Turn budget
+
+You have a limited number of turns. Commit each phase as soon as it is done, so finished work is never left uncommitted. If you are running low, stop at a clean point: commit what is complete, check only tasks that are truly done, and report exactly what remains.
+
+## Final report
+
+1. Phases completed, and where you stopped if you did not finish.
+2. Every commit, `<sha> <subject>`, in order.
+3. Every `revise(implement)` change and its reason.
+4. Tests: command and result (files and counts).
+5. Deployment: each P3 stack's final status, and the app and API URLs.
+6. What you verified on the deployed app, and what still needs a person.
+7. Synthetic data deleted (counts).
+8. Errors you could not resolve, with the exact message.
+9. Decisions or assumptions the artifacts did not cover.
+10. The final `git status --short`.
+````
+
+**Context**
+
+- `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md` — the agent, commit, test-first, Definition of Done, and AWS rules
+- `specs/002-categorization-and-rules/` and 001's `plan.md`, `research.md`, `data-model.md`, and `demo.md` — the feature, and the code it builds on
+- Worktree `review-002` at HEAD `66f2e65`, with finished 001 merged in, and 001's status for T008 (T171 the accepted exception, 288 tests, stacks deployed)
+- `~/tmp/p002-mmcheck/check.mjs` — a local Mermaid validator outside the repo
+- The run committed phases 2 to 6 and died on a network error during phase 7; run 8 resumed it
+- Logged after the run, from its session log
+
+#### implement, resume (phases 7 and 8, converge) — 2026-12-02 12:14 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+You are resuming the implementation of feature 002 (Categorization and Rules) of a student project, **Finance App**, built with GitHub spec-kit. A previous agent implemented phases 1 to 6 and then **died on a network error in the middle of Phase 7**. Work autonomously and do not ask questions. The user has pre-approved the commit formats and AWS actions below.
+
+## Where things stand
+
+- Working directory: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-002`, a **git worktree** on branch `feature/002-categorization-and-rules`, HEAD `9cd9fa9` (Phase 6, US4 02-S05). Use it for every command. `node_modules` is installed.
+- **Never touch** `/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app` (the main worktree, on feature 001). Do not run git commands that change other branches or worktrees (no checkout, switch, branch, rebase, reset, merge, stash, worktree).
+- **Phase 7 (US5 02-S03, automatic categorization) is partly written and uncommitted.** Modified: `api/src/ingest/ingest-pipeline.ts`, `api/src/ingest/types.ts`, `api/src/services/transaction-service.ts`, `api/test/unit/ingest/process-csv.test.ts`, `api/test/unit/ingest/process-email.test.ts`, `api/test/unit/transaction-service.create.test.ts`, `app/lib/filing-label.ts`, `app/lib/filing-label.test.ts`, `package-lock.json`. New: `api/src/categorize/categorizer.ts`, `api/src/categorize/rule-set.ts`, `api/test/acceptance/`, `api/test/golden/categorized-reimport.test.ts`, `api/test/unit/categorize/categorizer.test.ts`. Phase 7 has 12 unchecked tasks; Phase 8 (Polish) has 4.
+- The `FinanceAppP3*` stacks are healthy (last deploy after Phase 6). App `https://d1e1bv50ijakn8.cloudfront.net`, API `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+- Read first: `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md`, all of `specs/002-categorization-and-rules/` (including `demo.md`), and 001's `plan.md`, `research.md`, and `data-model.md`. `AGENTS.md` warns this Next.js version differs from your training data; read `node_modules/next/dist/docs/` before writing Next.js code.
+
+## What to do
+
+1. **Resume Phase 7.** Review the uncommitted work against the Phase 7 tasks before continuing: for each task, decide whether the work for it is done, partly done, or missing. Check that the test-first rule held: for code already written, confirm its tests catch a bug by breaking the code on purpose and seeing them fail (as an earlier run did), then restore it. Check why `package-lock.json` changed (`git diff package-lock.json`); keep the change only if a Phase 7 task needs it, otherwise restore the file with `git restore package-lock.json`. Then finish the remaining Phase 7 tasks, tests first. At the end of the phase: `npm run typecheck`, `npx vitest run`, `npx next build`, deploy, run the 02-S03 scenarios on the deployed app as far as your role allows, write the Phase 7 section of `demo.md`, check the tasks, and commit the phase.
+2. **Phase 8 (Polish)**, as tasks.md describes it, tests first where a task adds tests. **T093:** feature 001's SC-004 was changed from 10 s to 15 s (001 commit `4e54ea6`, in your branch; reason in `docs/requirements-changes.md`, Import speed). If T093 still says 10 s, first fix its text to 15 s in a `revise(implement)` commit citing `4e54ea6`, then measure against 15 s. Commit the phase.
+3. **Delete synthetic test data** at the end: only items of synthetic user ids in the `FinanceAppP3` tables and their S3 objects in the P3 raw-ingest bucket, never a table, a bucket, or another user's data. Real users may now exist in the user pool and tables (a person may have signed up); never touch their data. Record the counts in `demo.md` (in the Phase 8 commit if before it, otherwise a final `revise(implement): record the synthetic data clean-up` commit).
+4. **Run `speckit.converge`** by following `.kiro/prompts/speckit.converge.md` for this feature. If it appends tasks, commit that raw output as `speckit(converge): generated converge tasks for 002-categorization-and-rules`, and in the same commit append this entry at the end of `docs/part3/prompts.md` under `### 002-categorization-and-rules` (today's date). If it adds nothing, commit nothing. Do not implement converge's tasks; list them in your report.
+
+```markdown
+#### converge — <YYYY-MM-DD> — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution
+```
+
+## Rules
+
+- **Tests first** in every story phase. **Each phase leaves the app working.** **Artifacts before code:** if the code shows an artifact (spec, plan, research, data-model, contracts, tasks, a diagram, `docs/requirements-changes.md`) is wrong, fix it first in its own `revise(implement)` commit. Parse any changed Mermaid block with `node ~/tmp/p002-mmcheck/check.mjs <files>`.
+- **Commits.** Plain `git`, as the existing identity (Keisy Nunez <keisy.nf@gmail.com>). Never push, amend, rebase, or reset. Stage exact paths; never `git add -A` or `git add .`. If `git add` fails on one path, fix the list and add again so each phase is one commit. No `Co-Authored-By` trailer and no AI attribution.
+  - Artifact fixes: `revise(implement): <what changed>`, with a body saying why and which task or source it comes from.
+  - Phases: `speckit(implement): generated phase 7 (US5 02-S03) for 002-categorization-and-rules` and `speckit(implement): generated phase 8 (polish) for 002-categorization-and-rules`.
+  - Never commit `.part3-notes/`, `node_modules/`, `.next/`, `cdk.out/`, build output, logs, `.env*`, or anything containing a secret. Keep logs and helper scripts outside the repo (for example `~/tmp/p002/`).
+- **npm:** `https://registry.npmjs.org/` only (pass `--registry=https://registry.npmjs.org/` to `npx` for public packages).
+- **AWS.** Every command that talks to AWS runs with
+  `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2 <command>`.
+  For the `aws` CLI only, also put `HOME=/Users/keisynf/.finance-aws` in front if it fails on `.aws/cli/cache` or "Operation not permitted". Never open, print, copy, or change the credential files, and never read any SecureString value. Deploy only `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`, from this worktree's `infra/`, with `npx cdk deploy --all --require-approval never`, one at a time, in the background with a log if long. Before every deploy, `cdk synth` must show no `AWS::SSM::Parameter`. Never read, change, or delete the Part 2 stacks (`FinanceAppA1…` to `FinanceAppB3…`) or `CDKToolkit`. Never run `cdk destroy` or `cdk bootstrap`, and never delete a stack. If a deploy fails because a service or permission is not allowed, do not work around it; record the error and change the approach within the design. Your role cannot create Cognito users; verify signed-in flows by invoking `ApiFn` directly with a synthetic user id.
+- **Turn budget.** You have a limited number of turns, and the previous run was lost mid-phase. Commit each phase as soon as it is done. If you are running low, stop at a clean point: commit what is complete, check only tasks that are truly done, and report exactly what remains.
+
+## Final report
+
+1. For Phase 7, what the previous run had done and what you completed; then Phase 8; then the clean-up and converge.
+2. Every commit, `<sha> <subject>`, in order.
+3. Every `revise(implement)` change and its reason.
+4. Tests: command and result (files and counts).
+5. Deployment: each P3 stack's final status, and the app and API URLs.
+6. What you verified on the deployed app, and what still needs a person.
+7. Synthetic data deleted (counts).
+8. Converge: its findings by severity, and the tasks it appended.
+9. Errors you could not resolve, with the exact message.
+10. The final `git status --short`.
+````
+
+**Context**
+
+- `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md` — the agent, commit, test-first, Definition of Done, and AWS rules
+- `specs/002-categorization-and-rules/` (including `demo.md`) and 001's `plan.md`, `research.md`, and `data-model.md` — the feature, and the code it builds on
+- The state at HEAD `9cd9fa9` and the list of uncommitted phase 7 files — to review the lost run's work task by task and check that its tests catch a bug before finishing phase 7
+- 001's commit `4e54ea6` (SC-004 is 15 s) — T093's text to fix before measuring
+- `.kiro/prompts/speckit.converge.md` — the converge step the run ended with; its entry is the `converge` entry below
+- Logged after the run, from its session log
+
 #### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
 
 **Prompt**

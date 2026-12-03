@@ -42,7 +42,7 @@ Powertools event handler and logger, AWS SDK v3 `lib-dynamodb` and `client-s3`,
 `Ingestion` table's `TOKEN#`, `CONN#`, and `UNPARSED#` items are read and deleted. No new
 table, item, index, or attribute ([data-model.md](data-model.md)).
 
-**Testing**: Vitest with `aws-sdk-client-mock` (001-R16). Unit tests for `ConnectionService`
+**Testing**: Vitest with `aws-sdk-client-mock` (001-R16). Unit tests for `DynamoStore` (consistent `get`, `batchDelete`), `ConnectionService`
 (order of revoke, partial failure, `409`, held count), `RawObjectStore` (listing pages,
 `DeleteObjects` batches and errors), `IngestionRepository` (`ConsistentRead`, batch delete
 of `UNPARSED#`), `ReviewService.retry` (a missing stored email), the connections router,
@@ -95,7 +95,7 @@ every changed Mermaid block must render (process §8, as each feature's T006 che
 |---|---|---|
 | `sequences/06-security-and-data-control.md` | Intro: the only standing access is the ingest key; Disconnect deletes the key first, then the held emails. The 06-S02 diagram: the page reads `GET /api/connections` and `GET /api/connections/gmail/emails` (`ListObjectsV2 raw/<userId>/`) in parallel and shows the held count; the ConfirmDialog states the count; `revoke` is the `TransactWriteItems` (delete `TOKEN#hash`, `CONN#` `REVOKED`), then `purgeHeldEmails` (`ListObjectsV2`, `DeleteObjects`, query and `BatchWriteItem` delete of `UNPARSED#`); `200 {deleted, left}`; an `alt` for `left > 0` (toast and "Delete them now", which calls `DELETE /api/connections/gmail/emails`); the old-token `401` read with `ConsistentRead`. Remove "Imported transactions stay." as the whole consequence | R1, R2, R5, R6 |
 | `sequences/README.md` | 06-S02 row: "See and withdraw access (count and delete held emails)". The `raw-ingest` keys note: `raw/<userId>/` is also listed and deleted by Disconnect | R1, R2 |
-| `class-diagram.md` | §2d Connections: sections and wording of [contracts/api.md](contracts/api.md#connections-page) (Gmail with held line and retention; Statement import; Manual entry; What the app doesn't have; Past connections with the disconnection date; "Delete them now"). §3a: `ConnectionsRouter` gains `GET` and `DELETE /api/connections/gmail/emails`; `DELETE /api/connections/{id}` returns `PurgeResult`. §3c: `RawObjectStore` gains `listRawEmails(userId) RawObject[]` and `deleteObjects(keys) string[]` (the keys that failed); `IngestionRepository` gains `deleteUnparsedAll(userId) number` (entries left), and the note says `getToken` reads with `ConsistentRead`. §5b: `ConnectionService` gains `heldEmails(userId) HeldEmails` and `purgeHeldEmails(userId) PurgeResult`; `revoke` returns `PurgeResult`; classes `HeldEmails` and `PurgeResult`; `ConnectionService --> RawObjectStore : list, delete raw/`; the note on `revoke` describes the two steps, the `409`, and that `createGmail` and `rotate` do not purge; the note on `ReviewService.retry` adds that a stored email that is missing is gone (`410`, entry deleted), as one past 30 days is. Error hierarchy: `MissingObjectError`. The paragraph under the table of contents ("Module 06 … has no classes of its own") gains the held-email methods | R1, R2, R4–R7 |
+| `class-diagram.md` | §2d Connections: sections and wording of [contracts/api.md](contracts/api.md#connections-page) (Gmail with held line and retention; Statement import; Manual entry; What the app doesn't have; Past connections with the disconnection date; "Delete them now"). §3a: `ConnectionsRouter` gains `GET` and `DELETE /api/connections/gmail/emails`; `DELETE /api/connections/{id}` returns `PurgeResult`. §3c: `DynamoStore` gains `get(table, key, options)` with `consistent` and `batchDelete(table, keys) Key[]`; `RawObjectStore` gains `listRawEmails(userId) RawObject[]` and `deleteObjects(keys) string[]` (the keys that failed); `IngestionRepository` gains `deleteUnparsedAll(userId) number` (entries left), and the note says `getToken` reads with `ConsistentRead`. §5b: `ConnectionService` gains `heldEmails(userId) HeldEmails` and `purgeHeldEmails(userId) PurgeResult`; `revoke` returns `PurgeResult`; classes `HeldEmails` and `PurgeResult`; `ConnectionService --> RawObjectStore : list, delete raw/`; the note on `revoke` describes the two steps, the `409`, and that `createGmail` and `rotate` do not purge; the note on `ReviewService.retry` adds that a stored email that is missing is gone (`410`, entry deleted), as one past 30 days is. Error hierarchy: `MissingObjectError`. The paragraph under the table of contents ("Module 06 … has no classes of its own") gains the held-email methods | R1, R2, R4–R7 |
 | `architecture.md` | The `apifn → s3raw` arrow: "raw email, presigned POST, list and delete raw/ on Disconnect". The `raw-ingest` box: "SSE-S3 (AES-256)". A note under the Data stack that tables use DynamoDB's default AES-256 encryption and no KMS key is created | R2, R8 |
 
 `context.md` does not change: its module 06 row already lists "One screen of everything the
@@ -139,7 +139,8 @@ api/
 ├── src/
 │   ├── repositories/
 │   │   ├── raw-object-store.ts      # + listRawEmails(userId), deleteObjects(keys); getObject: NoSuchKey → MissingObjectError
-│   │   └── ingestion-repository.ts  # + deleteUnparsedAll(userId); getToken with ConsistentRead
+│   │   ├── ingestion-repository.ts  # + deleteUnparsedAll(userId); getToken with ConsistentRead
+│   │   └── dynamo-store.ts          # get(table, key, {consistent}); + batchDelete(table, keys), one retry of unprocessed keys
 │   ├── services/connection-service.ts  # + heldEmails, purgeHeldEmails; revoke: two steps, 409, PurgeResult
 │   ├── services/review-service.ts      # retry: a missing stored email is gone (410, entry deleted), research R2
 │   ├── routers/connections.ts       # + GET/DELETE /api/connections/gmail/emails; DELETE {id} → 200
@@ -148,6 +149,7 @@ api/
     ├── connection-service.test.ts   # extended
     ├── connections-router.test.ts   # extended
     ├── ingestion-repository.test.ts # extended
+    ├── dynamo-store.test.ts         # consistent get; batchDelete batches of 25, retry, keys left
     ├── raw-object-store.test.ts     # new
     ├── review-service.retry.test.ts # extended: missing stored email → 410, entry deleted
     └── outbound-calls.test.ts       # new (research R9, R10)

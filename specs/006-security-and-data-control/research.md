@@ -36,7 +36,8 @@ email, and it drifts when lifecycle expiry removes objects without telling it.
    objects that lifecycle has not yet removed also go), delete them with `DeleteObjects` in
    batches of 1,000 (`Quiet: true`, so the response lists only the keys that failed), then
    query the user's `UNPARSED#` items and delete them with `BatchWriteItem` in batches of 25,
-   retrying unprocessed items once.
+   retrying unprocessed items once. `DynamoStore` has no batch write today, so it gains
+   `batchDelete(table, keys)`, which returns the keys still unprocessed after the retry.
 
 `revoke` returns `200 {deleted, left}`. `left` is the number of objects and entries that
 could not be deleted, or `null` when the listing itself failed, so the count is unknown. A
@@ -91,6 +92,8 @@ tab's action, and "Delete them now" already covers the purge.
 ## R5 — How fast the key is refused
 
 **Decision.** `IngestionRepository.getToken` reads `TOKEN#<hash>` with `ConsistentRead`.
+`DynamoStore.get` takes no read options today, so it gains an optional `{consistent: true}`;
+every other caller keeps the eventually consistent read.
 Step 1 of R2 deletes that item synchronously, so the next request that reads it is refused.
 
 **Rationale.** SC-001 allows 5 seconds. An eventually consistent read usually reflects a

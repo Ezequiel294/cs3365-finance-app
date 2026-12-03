@@ -74,8 +74,13 @@ and no row with a converted amount.
 
 ### Tests for User Story 1 ⚠️
 
-> Write these first. Where 001 to 004 already meet a scenario, the test passes on first run;
-> record that in the task's commit instead of forcing a failure.
+> Write these first, and see each one fail before the phase's implementation task runs
+> (constitution IV). Where 001 to 004 already meet a scenario, a new test would pass at once,
+> so prove it can fail instead: in a scratch change, break the code path it guards (for
+> example, convert the amount, drop the currency, or add the two currencies), run the test and
+> see it fail, revert the scratch change, and record in the task's commit which break made it
+> fail. A test that cannot be made to fail this way does not check the scenario and is
+> rewritten.
 
 - [ ] T008 [P] [US1] Write `api/test/unit/transaction-service.no-conversion.test.ts`: for a CRC and a USD transaction, after create, update (category, tags, type), merge, `fileWaiting`, and delete in `api/src/services/transaction-service.ts`, the stored item's `amountMinor` and `currency` equal what was recorded, and no stored transaction has an attribute holding a converted amount or a rate (any key matching `/usd|fx|rate/i` other than those 001 defines) (S1.2, FR-002, SC-001; 001 `data-model.md` Transaction `Transaction.amountMinor`, `Transaction.currency`)
 - [ ] T009 [P] [US1] Extend `app/lib/transaction-summary.test.ts`: a month with ₡52,300 and $3,314.91 of spending and $2,018.67 in gives one `CurrencySummary` per currency, never one added to the other, in CRC then USD order; a transfer or card payment adds to `count` but to no figure (S1.3, FR-003)
@@ -84,7 +89,7 @@ and no row with a converted amount.
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] Make any test of T008–T011 that fails pass by changing only the file at fault, and confirm the "To categorize" row in `app/(app)/review/ReviewInbox.tsx` and the duplicate pairs in `app/(app)/review/DuplicatePairs.tsx` pass each transaction's own `currency` to `app/ui/Money.tsx`, and that `app/(app)/import/ResultView.tsx` shows counts and the totals check, with no amount in another currency (S1.1, FR-001). If a page converts or adds amounts, record it and revise spec or plan in a `revise(implement)` commit before changing the code
+- [ ] T012 [US1] Confirm every test of T008–T011 was seen to fail first, by a real gap or by the scratch break the note above describes; make any test that fails on the unbroken code pass by changing only the file at fault, and confirm the "To categorize" row in `app/(app)/review/ReviewInbox.tsx` and the duplicate pairs in `app/(app)/review/DuplicatePairs.tsx` pass each transaction's own `currency` to `app/ui/Money.tsx`, and that `app/(app)/import/ResultView.tsx` shows counts and the totals check, with no amount in another currency (S1.1, FR-001). If a page converts or adds amounts, record it and revise spec or plan in a `revise(implement)` commit before changing the code
 - [ ] T013 [US1] Build, run all tests, deploy, run quickstart.md §4 step 1, and record the demo steps in `specs/005-multi-currency-and-fx/demo.md`
 
 **Checkpoint**: Every amount on every page is in the currency it happened in, and the tests prove no write converts it
@@ -155,8 +160,13 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 ### Tests for User Story 3 ⚠️
 
-> Write these first. Where 001 already meets a scenario, the test passes on first run; record
-> that in the task's commit.
+> Write these first, and see each one fail before the phase's implementation task runs
+> (constitution IV). Where 001 already meets a scenario, a new test would pass at once,
+> so prove it can fail instead: in a scratch change, break the code path it guards (for
+> example, convert the amount, take the currency from the wrong place, or refuse the file), run the test and
+> see it fail, revert the scratch change, and record in the task's commit which break made it
+> fail. A test that cannot be made to fail this way does not check the scenario and is
+> rewritten.
 
 - [ ] T039 [P] [US3] Extend `api/test/golden/statements.test.ts`: every recorded row of both samples has the amount printed on its line, to the minor unit, and `currency` `USD`, taken from `Moneda` for BAC and from the account for BN, with no currency asked (S3.1–S3.4, FR-014, FR-015, SC-002)
 - [ ] T040 [P] [US3] Add `api/test/golden/fixtures/bac-card-alert-usd.eml` (a copy of `docs/samples/bac-card-alert.eml` with only its amount line changed to `Monto: USD 12.00`, research R8) and a case in `api/test/golden/alerts.test.ts`, kept apart from the sample cases: a $12.00 purchase in `USD` on "BAC colones", not converted and not refused (S3.5, FR-016); and assert that the two real sample alerts' cases (001) still record ₡2,000.00 and ₡113.00 in `CRC`, adding the assertion where a case checks only other fields (SC-002)
@@ -164,7 +174,7 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 ### Implementation for User Story 3
 
-- [ ] T042 [US3] Make any test of T039–T041 that fails pass by changing only the file at fault in `api/src/ingest/`; if a route converts or refuses a currency the spec keeps, record it and revise spec or plan in a `revise(implement)` commit before changing the code
+- [ ] T042 [US3] Confirm every test of T039–T041 was seen to fail first, by a real gap or by the scratch break the note above describes; make any test that fails on the unbroken code pass by changing only the file at fault in `api/src/ingest/`; if a route converts or refuses a currency the spec keeps, record it and revise spec or plan in a `revise(implement)` commit before changing the code
 - [ ] T043 [US3] Build, run all tests, deploy, run quickstart.md §4 step 4, and record the demo steps in `specs/005-multi-currency-and-fx/demo.md`
 
 **Checkpoint**: All user stories work on the deployed app
@@ -203,7 +213,7 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 ### Within Each User Story
 
-- Tests first, failing (or recorded as already passing, US1 and US3)
+- Tests first, each seen to fail (in US1 and US3, against a scratch break of the code it guards where the behavior already exists)
 - Shared types and arithmetic, then repositories and the planner, then the provider,
   services, and routes, then infrastructure, then the app's pure functions and pages
 - The phase's last task deploys and records the demo

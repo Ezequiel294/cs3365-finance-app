@@ -52,3 +52,29 @@ describe("summarize (app/lib/transaction-summary)", () => {
     expect(crc.count).toBe(3);
   });
 });
+
+describe("summarize with both currencies (005 S1.3, FR-003)", () => {
+  it("gives one summary per currency, CRC then USD, never one added to the other", () => {
+    const rows = [
+      txn({ currency: "USD", kind: "purchase", amountMinor: 331491 }),
+      txn({ currency: "CRC", kind: "purchase", amountMinor: 5230000 }),
+      txn({ currency: "USD", kind: "income", direction: "in", amountMinor: 201867 }),
+    ];
+    expect(summarize(rows)).toEqual([
+      { currency: "CRC", count: 1, spentMinor: 5230000, inMinor: 0 },
+      { currency: "USD", count: 2, spentMinor: 331491, inMinor: 201867 },
+    ]);
+  });
+
+  it("counts a transfer or a card payment but adds it to no figure", () => {
+    const rows = [
+      txn({ currency: "USD", kind: "transfer", direction: "out", amountMinor: 100000 }),
+      txn({ currency: "USD", kind: "card_payment", direction: "out", amountMinor: 50000 }),
+      txn({ currency: "CRC", kind: "purchase", amountMinor: 1400000 }),
+    ];
+    expect(summarize(rows)).toEqual([
+      { currency: "CRC", count: 1, spentMinor: 1400000, inMinor: 0 },
+      { currency: "USD", count: 2, spentMinor: 0, inMinor: 0 },
+    ]);
+  });
+});

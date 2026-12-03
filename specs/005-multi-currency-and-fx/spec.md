@@ -94,27 +94,27 @@ received this month in both currencies together, without hiding how it was produ
 needs Story 1's per-currency figures to exist first.
 
 **Independent Test**: With October's colones spending of ₡52,300, dollar spending of
-$3,314.91, and a latest BCCR sell rate of ₡510.95 per dollar dated today, open October's
-transactions and read "In dollars, both currencies together: Spent ≈ $3,417.27" with "Estimate
-at ₡510.95 per dollar, BCCR sell rate of Dec 2, 2026."; switch "Combined figures in" to
-Colones in Settings and read the same estimate in colones.
+$3,314.91, and a latest BCCR buy rate of ₡510.95 per dollar dated today, open October's
+transactions and read "In colones, both currencies together: Spent ≈ ₡1,746,053" with "Estimate
+at ₡510.95 per dollar, BCCR buy rate of Dec 2, 2026."; switch "Combined figures in" to
+Dollars in Settings and read "Spent ≈ $3,417.27".
 
 **Acceptance Scenarios**:
 
 1. **Given** a month whose transaction list summary has figures in both currencies, **When**
    it is shown, **Then** a line under the summary gives spent and money in for both
    currencies together, in the currency chosen in Settings, each marked "≈", followed by the
-   rate, its date, and its source, for example "In dollars, both currencies together: Spent ≈
-   $3,417.27 · In ≈ $2,018.67. Estimate at ₡510.95 per dollar, BCCR sell rate of Dec 2,
+   rate, its date, and its source, for example "In colones, both currencies together: Spent ≈
+   ₡1,746,053 · In ≈ ₡1,031,439. Estimate at ₡510.95 per dollar, BCCR buy rate of Dec 2,
    2026."
 2. **Given** the Settings page, **When** the user opens it, **Then** it shows "Combined
-   figures in" with the choices Dollars and Colones, Dollars chosen unless the user changed
+   figures in" with the choices Colones and Dollars, Colones chosen unless the user changed
    it, and under it the latest rate with its date and source (for example "Latest rate:
-   ₡510.95 per dollar, BCCR sell rate of Dec 2, 2026.").
-3. **Given** "Combined figures in" is Dollars, **When** the user changes it to Colones and
+   ₡510.95 per dollar, BCCR buy rate of Dec 2, 2026.").
+3. **Given** "Combined figures in" is Colones, **When** the user changes it to Dollars and
    saves, **Then** a confirmation says the settings were saved, and every combined estimate
-   is shown in colones from then on (for example "In colones, both currencies together:
-   Spent ≈ ₡1,746,053"); no stored amount, total, or budget changes. The user can change it
+   is shown in dollars from then on (for example "In dollars, both currencies together:
+   Spent ≈ $3,417.27"); no stored amount, total, or budget changes. The user can change it
    back at any time.
 4. **Given** a combined estimate, **When** it is computed, **Then** the amounts in the other
    currency are converted at the latest rate, added to the amounts already in the chosen
@@ -122,7 +122,7 @@ Colones in Settings and read the same estimate in colones.
    whole colón for colones.
 5. **Given** the latest rate's date is earlier than today (Costa Rica date), **When** a
    combined estimate is shown, **Then** it states the rate's age, for example "Estimate at
-   ₡508.20 per dollar, BCCR sell rate of Nov 28, 2026 (4 days old)."
+   ₡508.20 per dollar, BCCR buy rate of Nov 28, 2026 (4 days old)."
 6. **Given** the latest rate is more than 7 days old, **When** a page would show a combined
    estimate, **Then** no estimate is shown; the line reads "No combined estimate: the latest
    BCCR rate is from {date}, more than 7 days old.", and every per-currency figure is shown
@@ -228,11 +228,11 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   the page MUST show one combined estimate of spent and money in, in the currency chosen in
   Settings, each figure marked "≈".
 - **FR-006**: Users MUST be able to choose, on the Settings page, the currency of combined
-  figures ("Combined figures in": Dollars or Colones), Dollars by default, and change it at
+  figures ("Combined figures in": Colones or Dollars), Colones by default, and change it at
   any time. The choice MUST change only how combined estimates are shown, never a stored
   amount, total, or budget.
 - **FR-007**: Every combined estimate MUST state the rate used (colones per dollar), the date
-  of that rate, and its source by name ("BCCR sell rate"), on the same line as the figure.
+  of that rate, and its source by name ("BCCR buy rate"), on the same line as the figure.
 - **FR-008**: A combined estimate MUST use the latest official BCCR rate the product has
   obtained, MUST be computed when the page is shown, and MUST NOT be stored.
 - **FR-009**: A combined estimate MUST convert the other currency's amounts at that rate, add
@@ -275,13 +275,13 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 ### Key Entities
 
-- **Exchange rate**: The official BCCR sell rate of colones per US dollar for one date: its
+- **Exchange rate**: The official BCCR buy rate of colones per US dollar for one date: its
   value, the date it applies to, its source name, and when the product obtained it. Public,
   shared by every user.
 - **Combined estimate**: For one month's transaction list: spent and money in for both
   currencies together, in the chosen currency, with the rate, rate date, source, and age used.
   Derived when shown, never stored.
-- **User settings (extended)**: Gains "Combined figures in" (Dollars or Colones), Dollars by
+- **User settings (extended)**: Gains "Combined figures in" (Colones or Dollars), Colones by
   default.
 
 ## Success Criteria *(mandatory)*
@@ -331,13 +331,16 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - "More than 24 hours old" (rate freshness) is read as a rate whose date is before today's
   Costa Rica date, because the BCCR publishes one rate per date; the 7-day cutoff is counted
   in days from that date.
-- The rate is the BCCR's published reference sell rate (colones per dollar), the one source
-  `docs/requirements-changes.md` names. The Ministerio de Hacienda endpoint in the 1-pager's
-  assumptions is not used. Which BCCR series is read is confirmed in the plan.
-- "Dollars" is the default for combined figures because the design's base currency is US
-  dollars (05 sequences), and class diagram §1a leaves the stored base currency to feature 05.
-  It is independent of the dashboard's default currency (004), which picks which one
-  currency to show, not a combined one.
+- The rate is the BCCR's published reference buy rate (colones per dollar), the one source
+  `docs/requirements-changes.md` names. It is the rate a bank pays for dollars changed into
+  colones, which is the direction of the personas' own exchanges (Ezequiel moves his dollar
+  salary into the colones account behind his card). The Ministerio de Hacienda endpoint in
+  the 1-pager's assumptions is not used.
+- Colones is the default for combined figures for the reason feature 004 opens its pages in
+  colones: the personas who hold both currencies (Ezequiel, Patricia) spend almost everything
+  in colones, so converting the smaller dollar part leaves most of the combined figure exact.
+  The design's "base currency is USD" (05 sequences) belongs to the per-transaction
+  conversion this feature does not adopt. A user who thinks in dollars switches once.
 - The design's 05 sequence diagrams and class diagram §9 convert every colones transaction to
   dollars when it is saved, store a dollar amount, a rate, and a rate date on it, show
   "$27.40 at 510.95" under each row, and refuse a save when no rate is available. This

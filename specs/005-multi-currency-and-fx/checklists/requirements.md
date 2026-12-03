@@ -31,10 +31,9 @@
 
 ## Notes
 
-- No [NEEDS CLARIFICATION] markers. Two informed guesses are worth confirming in
-  `/speckit-clarify`: the combined estimate appears only in the transaction list's summary
-  line (the dashboard and "Money in and out" convert nothing, per "Dashboard currency"), and
-  combined figures default to dollars.
+- No [NEEDS CLARIFICATION] markers. The combined estimate appears only in the transaction
+  list's summary line (the dashboard and "Money in and out" convert nothing, per "Dashboard
+  currency"), and combined figures default to colones at the BCCR buy rate.
 - 05-S03 to 05-S05 are out of scope, as `docs/requirements-changes.md` removes them; 05-S03
   stays in the backlog.
 - Every acceptance criterion of 05-S01, 05-S02, and 05-S06 maps to at least one scenario:

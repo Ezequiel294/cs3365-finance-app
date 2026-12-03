@@ -146,6 +146,7 @@ api/
 │   │   ├── raw-object-store.ts      # + listRawEmails(userId), deleteObjects(keys); getObject: NoSuchKey → MissingObjectError
 │   │   ├── ingestion-repository.ts  # + deleteUnparsedAll(userId); getToken with ConsistentRead
 │   │   └── dynamo-store.ts          # get(table, key, {consistent}); + batchDelete(table, keys), one retry of unprocessed keys
+│   ├── errors.ts                        # + MissingObjectError (research R2)
 │   ├── services/connection-service.ts  # + heldEmails, purgeHeldEmails; revoke: two steps, 409, PurgeResult
 │   ├── services/review-service.ts      # retry: a missing stored email is gone (410, entry deleted), research R2
 │   ├── routers/connections.ts       # + GET/DELETE /api/connections/gmail/emails; DELETE {id} → 200

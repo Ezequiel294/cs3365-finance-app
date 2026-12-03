@@ -49,6 +49,7 @@ one-currency pages of 004. It changes no stored amount.
 - Q: Should the "Combined figures in" setting and its rate line appear on the Settings page for everyone, or only for users who have accounts or transactions in both currencies? → A: Only when the user has accounts in both currencies, or any transaction in the currency none of their accounts uses.
 - Q: When the transaction list needs a rate the product doesn't have yet and the BCCR service is slow, how long should the page wait before showing the month without the combined estimate? → A: Up to 2 seconds, then the page is shown without waiting further.
 - Q: Should the "Combined figures in" choice also decide which currency the dashboard and "Money in and out" open on? → A: No. The setting affects only combined estimates; the dashboard and "Money in and out" keep feature 004's rule.
+- Q: Should the combined estimate appear for a month when the second currency has only transfers between own accounts or card payments, so its spent and money in are both zero? → A: No. It appears only when each currency has a non-zero spent or money in figure for the month.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -142,8 +143,10 @@ Dollars in Settings and read "Spent ≈ $3,417.27".
    it reads "No combined estimate: the BCCR rate couldn't be loaded.", and recording,
    importing, filing, budgets, the dashboard, and every other page work exactly as they do
    with a rate.
-8. **Given** a month whose summary has figures in one currency only, **When** it is shown,
-   **Then** no combined estimate and no rate are shown.
+8. **Given** a month whose summary has figures in one currency only, or whose second
+   currency has only transfers between the user's own accounts or card payments (spent and
+   money in both zero, for example "Spent $0.00 · In $0.00"), **When** it is shown, **Then**
+   no combined estimate and no rate are shown; the summary line still lists both currencies.
 9. **Given** an estimate shown for October, **When** the user opens October again after a
    newer rate has been obtained, **Then** the estimate is recomputed at the newer rate and
    states the newer rate and date; the per-currency figures are unchanged.
@@ -214,7 +217,9 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - A month whose spending nets below zero in one currency (refunds larger than purchases): the
   per-currency figure is shown below zero, and the estimate adds it as it is.
 - Transfers between the user's own accounts and card payments: counted as neither spending
-  nor income, so they are in no per-currency figure and in no estimate.
+  nor income, so they are in no per-currency figure and in no estimate. A currency whose only
+  transactions in the month are of these kinds has spent and money in of zero, so it does not
+  make the month show an estimate (Story 2, scenario 8).
 - A weekend or holiday with no rate published for that day: the latest earlier rate is used
   and its own date is stated, with its age.
 - The BCCR publishes one rate per date: once the day's rate is obtained, every later view
@@ -249,9 +254,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 **Combined estimate (05-S02)**
 
-- **FR-005**: When the transaction list's summary for a month has figures in both currencies,
-  the page MUST show one combined estimate of spent and money in, in the currency chosen in
-  Settings, each figure marked "≈".
+- **FR-005**: When the transaction list's summary for a month has, in each currency, a spent
+  or money in figure other than zero, the page MUST show one combined estimate of spent and
+  money in, in the currency chosen in Settings, each figure marked "≈". A currency whose
+  spent and money in are both zero MUST NOT make the month show an estimate.
 - **FR-006**: Users with accounts in both currencies, or with any transaction in the
   currency none of their accounts uses, MUST be able to choose, on the Settings page, the
   currency of combined figures ("Combined figures in": Colones or Dollars), Colones by default, and change it at

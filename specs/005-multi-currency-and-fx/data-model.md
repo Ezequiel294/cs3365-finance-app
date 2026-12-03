@@ -78,10 +78,10 @@ Computed by `app/lib/combined-estimate.ts` from the Transactions page's per-curr
 
 | Variant | When | Holds |
 |---|---|---|
-| none | The summary has one currency | — |
-| `estimate` | Both currencies, rate 7 days old or less | `currency`, `spentMinor`, `inMinor` (each `combine(...)` of R4), `rateText`, `rateDate`, `ageDays` |
-| `stale` | Both currencies, rate more than 7 days old | `rateDate` |
-| `unavailable` | Both currencies, no rate | — |
+| none | The summary has one currency, or a currency whose spent and money in are both zero (only transfers or card payments; spec FR-005, Clarifications 2026-12-02) | — |
+| `estimate` | Both currencies with a non-zero figure, rate 7 days old or less | `currency`, `spentMinor`, `inMinor` (each `combine(...)` of R4), `rateText`, `rateDate`, `ageDays` |
+| `stale` | Both currencies with a non-zero figure, rate more than 7 days old | `rateDate` |
+| `unavailable` | Both currencies with a non-zero figure, no rate | — |
 
 `ageDays` is the number of days from `rateDate` to today's Costa Rica date; `0` shows no age.
 

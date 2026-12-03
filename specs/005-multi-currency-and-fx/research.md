@@ -107,10 +107,11 @@ rollup planner; 003-R9: the `PROFILE` item).
 - **Decision**: In the Next.js page, from figures it already has. The Transactions page
   already sums the month per currency in `app/lib/transaction-summary.ts`. A new pure module,
   `app/lib/combined-estimate.ts`, takes that summary, the rate (or none), the chosen currency,
-  and today, and returns one of: nothing (one currency), an estimate (spent and money in,
+  and today, and returns one of: nothing (one currency, or a currency whose spent and money
+  in are both zero, spec FR-005), an estimate (spent and money in,
   the rate text, date, and age in days), "too old" (age > 7 days), or "unavailable". It also
-  builds the line's wording (R9). The page reads the rate and the setting only when the
-  summary has both currencies.
+  builds the line's wording (R9). The page reads the rate and the setting only when each
+  currency of the summary has a spent or money in figure other than zero.
 - **Rationale**: Spec FR-005, FR-011, FR-012; constitution VI (computed when shown, never
   stored); class diagram §2b (presentation decisions are pure functions in `app/lib/`, as
   004's `breakdown.ts`). Summing a month of 5,000 transactions is a single pass the page

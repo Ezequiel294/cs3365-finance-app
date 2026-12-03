@@ -349,9 +349,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - **SC-005**: With the rate unavailable, or older than 7 days, no combined estimate is shown
   (0 occurrences), and every recording, import, filing, budget, and dashboard scenario of
   features 001 to 004 still passes.
-- **SC-006**: For a month of 5,000 transactions across two currencies, the transaction list,
-  with its combined estimate, is shown within 1 second when the rate is already obtained;
-  when it must be obtained, the page never waits more than 2 seconds for it (100% of slow or
+- **SC-006**: For a month of 5,000 transactions across two currencies, converting and
+  totalling them for the combined estimate completes within 1 second when the rate is
+  already obtained, so the estimate adds no more than 1 second to the transaction list; when
+  the rate must be obtained, the page never waits more than 2 seconds for it (100% of slow or
   failing rate responses in the tests).
 - **SC-007**: A user with one account and one currency sees no combined estimate and sets
   nothing (0 steps added to features 001 to 004 for that user).

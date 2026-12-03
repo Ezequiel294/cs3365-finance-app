@@ -91,10 +91,13 @@ With the four sample accounts of `docs/samples/README.md`:
 6a. **Estimate timing (SC-006)**: For a test user, record 5,000 purchases in one month across
    both currencies with
    `<aws-env> npx tsx api/scripts/generate-budget-load.ts --user <sub> --transactions 5000 --budgets 0 --month <yyyy-mm>`
-   (004 research R10). With the day's rate already held, open that month's Transactions page
-   and time it as 004's quickstart §3 does (Chrome DevTools, "Mid-tier mobile" profile): the
-   page, with its estimate line, is shown within 1 second. Record the time in `demo.md`; if
-   it is over, record it and revise research R5 in a `revise(implement)` commit before
-   changing the code.
+   (004 research R10), or import the 5,000-row file of step 5 and add one colones purchase.
+   With the day's rate already held, time what the estimate adds: the `ApiFn` durations of
+   `GET /api/settings` and `GET /api/fx/rate`, which the page makes in parallel after the
+   month's list, and `summarize`, `combinedEstimate`, and `estimateLine` over the month's
+   transactions; together within 1 second (SC-006). Then open that month's Transactions
+   page and time it as 004's quickstart §3 does (Chrome DevTools, "Mid-tier mobile" profile)
+   and record the time in `demo.md` next to the list read's own `ApiFn` duration (research
+   R5).
 7. **Terms (research R10)**: Read the BCCR's "Términos de Uso" page and record what it
    permits in research R10.

@@ -30,7 +30,9 @@ Expected:
 - The connections router answers `200 PurgeResult` to `DELETE /api/connections/{id}`, and
   serves `GET`/`DELETE /api/connections/gmail/emails` without matching `{id}` (R6).
 - `access-labels.ts` gives each line of the wording table, singular and plural, and the
-  three toasts for `left` = 0, > 0, and `null`.
+  three toasts for `left` = 0, > 0, and `null`. With a failed count, it gives the held line's
+  error text and the Disconnect consequence without a number, and the page still renders
+  Disconnect (research R7).
 - `outbound-calls.test.ts` passes, and fails if a `fetch` is added to a file outside the
   allowed list or a dependency outside the reviewed list is added (R9, R10).
 - The `infra` synth test finds an AES256 default encryption rule on every bucket and no

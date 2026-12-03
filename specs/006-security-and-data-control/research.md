@@ -127,6 +127,11 @@ states it, and it shows "Delete them now" when there is no working connection an
 is above zero. The wording is built by pure functions in `app/lib/access-labels.ts`, which
 are unit tested. The exact wording is in [contracts/api.md](contracts/api.md#connections-page).
 
+The held count is read on its own: when listing the bucket fails, the page still renders,
+the held line says the number couldn't be checked, and Disconnect stays available, with a
+confirmation that names no number. A storage error must never stand between the user and
+withdrawing access (spec FR-007a, FR-008).
+
 **Rationale.** Constitution III: pages render on the server, and client components only
 where the browser is needed (`GmailActions` already holds the dialogs). Keeping the wording
 in pure functions follows 004's presentation functions (`dashboard-labels.ts`).

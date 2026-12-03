@@ -21,7 +21,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 
 | Action | Calls | Returns |
 |---|---|---|
-| `getHeldEmails()` | `GET /api/connections/gmail/emails` | `HeldEmails`; a failure throws, so the page's `error.tsx` renders |
+| `getHeldEmails()` | `GET /api/connections/gmail/emails` | `HeldEmails`, or `undefined` when the count fails. A failed count never fails the page: the held line shows its error text and every action stays available (research R7) |
 | `revokeConnection(id)` | `DELETE /api/connections/{id}` | `ActionResult<PurgeResult>`; revalidates `/connections` |
 | `deleteHeldEmails()` | `DELETE /api/connections/gmail/emails` | `ActionResult<PurgeResult>`; revalidates `/connections` |
 
@@ -45,7 +45,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 |---|---|
 | Subtitle | "Everything that can bring data into the app, what it keeps, and how to stop it." |
 | Gmail · Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards. It never sees your Gmail or bank password." |
-| Gmail · Held | `count > 0`: "Holds {n} alert email(s), the oldest from {MMM d}." · `count = 0`: "Holds no alert emails." |
+| Gmail · Held | `count > 0`: "Holds {n} alert email(s), the oldest from {MMM d}." · `count = 0`: "Holds no alert emails." · count failed: "The number of alert emails held couldn't be checked. Disconnecting still deletes all of them." |
 | Gmail · Retention | "Each email is deleted 30 days after it arrives. Transactions recorded from it stay." |
 | Statement import · Can read | "Reads only the statement files you choose. It has no access to your bank." |
 | Statement import · Keeps | "Each file is deleted 30 days after you upload it. Transactions recorded from it stay." |
@@ -53,7 +53,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | Manual entry · Keeps | "The transactions you save, until you delete them." |
 | Doesn't have | "No bank account is linked." · "No bank or email password is stored." · "Nothing is shared with anyone else." · "No transaction data is sent to any other company." |
 | Disconnect dialog · title | "Disconnect Gmail?" |
-| Disconnect dialog · consequence | "New bank emails will stop arriving. {n} alert email(s) the app holds will be deleted, including any waiting under Emails not understood. Your transactions, statement import, and manual entry stay." With `n = 0`: "New bank emails will stop arriving. The app holds no alert emails, so none will be deleted. Your transactions, statement import, and manual entry stay." |
+| Disconnect dialog · consequence | "New bank emails will stop arriving. {n} alert email(s) the app holds will be deleted, including any waiting under Emails not understood. Your transactions, statement import, and manual entry stay." With `n = 0`: "New bank emails will stop arriving. The app holds no alert emails, so none will be deleted. Your transactions, statement import, and manual entry stay." Count failed: "New bank emails will stop arriving. Every alert email the app holds will be deleted, including any waiting under Emails not understood. Your transactions, statement import, and manual entry stay." |
 | After Disconnect (toast) | `left = 0`: "Disconnected. {n} alert email(s) deleted." · `left > 0`: "Disconnected. {left} alert email(s) could not be deleted. Delete them from this page." · `left = null`: "Disconnected. Some alert emails may not have been deleted. Check this page." |
 | Delete them now · button | "Delete them now" (`destructive`), through `ConfirmDialog` "Delete held emails?" · "{n} alert email(s) will be deleted. Your transactions stay." |
 | Disconnect failed (toast) | "Couldn't disconnect. The connection is still active. Try again." |

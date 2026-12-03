@@ -203,7 +203,9 @@ with two parts:
    public DKIM keys in DNS, is on that list. The list contains no analytics, advertising, or
    tracking package.
 
-Logs stay in the account's CloudWatch.
+Logs stay in the account's CloudWatch. The ways *in* are checked by the synth test of R8:
+the HTTP API has only `/api/{proxy+}` (signed in) and `/ingest/{proxy+}` (the Gmail key),
+which is what SC-003's "no other way for data to reach it" rests on.
 
 **Rationale.** The product has exactly these outbound calls today. A test that lists them
 turns "never transmitted to a third party" into a check that fails when someone adds an

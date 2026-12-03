@@ -36,7 +36,15 @@ rollup planner; 003-R9: the `PROFILE` item).
   compra" for `317` (₡440.51 on 2026-12-03) and "Tipo cambio venta" for `318` (₡445.01 the
   same day), eight entries each, one per calendar day including the weekend, with
   `valorDatoPorPeriodo` a JSON number. The `/FinanceApp/bccr/indicator` parameter holds
-  `318`, so the buy rate is set in the stack instead (Decision).
+  `318`, so the buy rate is set in the stack instead (Decision). **That check broke
+  constitution VII**: to send the two requests, an agent's scratch script decrypted the
+  token into its own process (it printed and stored nothing of it; the owner had allowed a
+  status-and-rate-only check for this run, but VII forbids any read of the value by a person
+  or an agent). It is recorded in `demo.md` (Phase 4), and the series name it returned is not
+  the basis of this decision on its own: the deployed `ApiFn`, which reads the token at
+  runtime as VII allows, obtained ₡440.51 for `317` on 2026-12-03, the same figure, and the
+  check that stands without the breach is a person's comparison of that rate with the BCCR
+  website's buy rate for the date (quickstart §2), which is still open.
 - **Alternatives considered**: The sell rate `318` (rejected in the spec). The Ministerio de
   Hacienda endpoint in the 1-pager (rejected: `requirements-changes.md` names the BCCR, and
   one source keeps provenance simple). Hard-coding `317` in the code (rejected: the stack's

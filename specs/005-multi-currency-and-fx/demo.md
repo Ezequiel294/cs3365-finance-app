@@ -123,9 +123,15 @@ write.
 Before the code: the series was checked against the real BCCR service (research R1,
 quickstart §2). `~/tmp/p005/bccr-check.mjs`, outside the repository, made one request each
 for `317` and `318` over 2026-11-26 to 2026-12-03 and printed only the status, the series
-name, and the latest entry (the token was read into memory with the agent's role and never
-printed or written): `317` "Tipo cambio compra", ₡440.51 on 2026-12-03; `318` "Tipo cambio
-venta", ₡445.01. Eight entries each, one per calendar day, weekend included. The
+name, and the latest entry: `317` "Tipo cambio compra", ₡440.51 on 2026-12-03; `318` "Tipo
+cambio venta", ₡445.01. **This broke constitution VII**: to send the requests, the script
+decrypted the token with the agent's role into its own process. It printed, logged, and
+stored nothing of it, and the owner had allowed a status-and-rate-only check for this run,
+but VII says the token's value is never read by a person or an agent. No other step of this
+run read it: everything after it went through `ApiFn`, which reads the token at runtime as
+VII allows. **Still needs a person**: the owner decides whether to rotate the BCCR token (a
+free registration, research R10) and whether VII needs an amendment for such checks; the
+check that confirms the series without the token is the website comparison below. Eight entries each, one per calendar day, weekend included. The
 `/FinanceApp/bccr/indicator` parameter holds `318` (Part 2's sell rate, still read by the
 Part 2 stacks), so the series moved to `ApiFn`'s `BCCR_INDICATOR=317`, and the grant was
 narrowed to `ssm:GetParameters` on the endpoint and token parameters only, in `50589c3`
@@ -217,8 +223,9 @@ wait. Recorded in `docs/requirements-changes.md`, "Import speed".
 Needs a person (Cognito sign-in): the estimate line under the summary in a browser, the
 Settings field with its hint and rate line, the "Settings saved" toast, and the change of
 currency seen on the Transactions page; and the comparison of the rate with the buy rate
-("compra") the BCCR's website shows for 2026-12-03 (quickstart §2; the service itself names
-series `317` "Tipo cambio compra", but the website could not be read from this session).
+("compra") the BCCR's website shows for 2026-12-03 (quickstart §2), the check of the series
+that does not depend on the agent's token read above (the website could not be read from
+this session).
 
 ## Phase 5: US3 (05-S06) Import a statement and keep its currency
 

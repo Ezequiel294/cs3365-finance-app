@@ -48,10 +48,12 @@ exist (never read the `token` parameter's value):
 ```
 
 Expected: `/FinanceApp/bccr/endpoint` (`String`) and `/FinanceApp/bccr/token`
-(`SecureString`). `317` was verified as the buy rate ("Tipo cambio compra") against the
-real service during implementation (research R1). Once deployed, compare the "Latest rate"
-on the Settings page with the buy rate ("compra") the BCCR's website shows for the same
-date; if they differ, record it in research R1 and change `BCCR_INDICATOR` in the stack.
+(`SecureString`). Only `ApiFn` reads the token's value, at runtime: no person, agent, or
+script outside it decrypts `/FinanceApp/bccr/token`, not even to test it (constitution VII;
+the check of research R1 broke this rule once, `demo.md` Phase 4). To confirm the series,
+once deployed, compare the "Latest rate" on the Settings page (or `GET /api/fx/rate`) with
+the buy rate ("compra") the BCCR's website shows for the same date; if they differ, record it
+in research R1 and change `BCCR_INDICATOR` in the stack.
 
 ## 3. After the first 005 deployment
 

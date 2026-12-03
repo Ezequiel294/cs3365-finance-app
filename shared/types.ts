@@ -238,3 +238,62 @@ export interface SpendingSlice {
   spentMinor: number;
   count: number;
 }
+
+/** One month's money in and spending in one currency (004 data-model.md MonthTotal); zeros when no item. */
+export interface MonthTotal {
+  month: string;
+  currency: Currency;
+  incomeMinor: number;
+  /** Expenses minus refunds; may be below zero. */
+  expenseMinor: number;
+  /** Counted transactions (expense, refund, income); decides "has data". */
+  count: number;
+}
+
+/** GET /api/analytics/spending?from&to (004 contracts/api.md "Types", research R5). */
+export interface SpendingSummary {
+  /** One per month and currency in the range, oldest first, CRC before USD. */
+  months: MonthTotal[];
+  /** The month of the user's earliest transaction of any kind; null with none. */
+  firstMonth: string | null;
+  accountCurrencies: Currency[];
+  /** Only when no month of the range has data: the latest earlier month that has. */
+  latestEarlierMonth: string | null;
+}
+
+/** One category's spending in a month and currency (004 data-model.md CategoryShare). */
+export interface CategoryShare {
+  /** null: uncategorized, the month total minus its categories. */
+  categoryId: string | null;
+  name: string;
+  expenseMinor: number;
+  /** expense × 10,000 ÷ spent, half away from zero; absent when spent ≤ 0. */
+  shareBps?: number;
+}
+
+/** GET /api/analytics/spending?month&currency&groupBy=category; rows unordered. */
+export interface CategoryBreakdown {
+  month: string;
+  currency: Currency;
+  spentMinor: number;
+  rows: CategoryShare[];
+}
+
+/** One tag's spending in a month and currency (004 data-model.md TagTotal); tags overlap. */
+export interface TagTotal {
+  tagId: string;
+  name: string;
+  expenseMinor: number;
+  /** Only when exactly one MONTHLY budget in the same currency targets this tag alone (research R6). */
+  limitMinor?: number;
+  budgetName?: string;
+}
+
+/** GET /api/analytics/spending?month&currency&groupBy=tag; rows unordered. */
+export interface TagBreakdown {
+  month: string;
+  currency: Currency;
+  rows: TagTotal[];
+  /** The month's spending with no tag (the UNTAGGED item). */
+  untaggedMinor: number;
+}

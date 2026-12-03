@@ -48,6 +48,7 @@ The backlog follows Sommerville, *Engineering Software Products* (chapters 2 and
 | In-scope stories whose acceptance criteria the design does not meet | `01-S10` and `07-S07` (no route to delete a transaction or an investment transaction), `03-S15` (no route to delete a budget), `01-S11` (both statement samples are USD exports) |
 | Stories removed from the design | `01-S06`, `07-S06`, `04-S04`, `05-S03`, `03-S13`, `02-S04`, `06-S04` |
 | Feature 002's convergence review (`specs/002-categorization-and-rules/tasks.md`, Phase 9) | `TECH-09` (seven LOW findings, T096 to T102, moved here instead of being built in 002); feature 003's LOW finding T072 is the same as T096 and is folded into it) |
+| Feature 004's convergence review (`specs/004-dashboard-and-insights/tasks.md`, Phase 8) | `TECH-10` (two LOW findings, T065 and T066, moved here instead of being built in 004) |
 | What the three iterations showed | `TECH-01` (two Mermaid syntax errors reached `main`), `TECH-02` (signed-in flows were only checked by hand), `TECH-07` (agent B's web stack failed twice on the SSM parameter that `cdk-nextjs` creates), `TECH-08` (the Portfolio page, which lists brokers and holdings, shows "This page could not load" with minified React error #441) |
 
 Gaps found in the review of iteration 3's generated application are added as they are
@@ -73,8 +74,9 @@ confirmed, ranked with the rest.
 | 14 | [06-S04](#06-s04--export-all-data) | Feature | Export all my data | Patricia | 5 | Implementation | — |
 | 15 | [01-S11](#01-s11--import-colones-statements) | Feature change | Import colones statements | Patricia | 3 | Refinement | — |
 | 16 | [TECH-09](#tech-09--categorization-follow-ups-from-convergence) | Engineering improvement | Categorization follow-ups from convergence | Team | 3 | Implementation | — |
+| 17 | [TECH-10](#tech-10--dashboard-follow-ups-from-convergence) | Engineering improvement | Dashboard follow-ups from convergence | Team | 2 | Implementation | — |
 
-**16 items, 58 points:** 7 features, 4 feature changes, and 5 engineering improvements.
+**17 items, 60 points:** 7 features, 4 feature changes, and 6 engineering improvements.
 "State" is shortened to the last word. Rank and state are separate: `TECH-08` and `01-S11`
 rank high while still being refined.
 
@@ -309,6 +311,25 @@ was a task (T096 to T102) in `specs/002-categorization-and-rules/tasks.md` befor
   so a merge across a month end never shares an unlocked item (plan R8).
 
 **Size.** 3 points: seven small, independent changes, most of them one file and one test.
+
+#### TECH-10 — Dashboard follow-ups from convergence
+
+**As** the team, **we want** the two LOW findings of feature 004's `speckit.converge` run
+fixed **so that** the dashboard's charts never print a figure that disagrees with its table
+and the under-three-months rule counts what the spec says. They were left out of 004 to keep
+the deadline, and each was a task (T065 and T066) in
+`specs/004-dashboard-and-insights/tasks.md` before it moved here.
+
+- T065: `ColumnChart` prints a month's real amount when its spending nets below zero (refunds
+  larger than purchases), instead of "₡0" or "$0" on the baseline, so the chart agrees with
+  the tiles and the table (FR-024, FR-029).
+- T066: the "Trends appear after three months of data. You have {n} so far." rule and the
+  chart's `minPoints` count either the months with data (FR-023, US4/AC6, class diagram §2c)
+  or the months shown from the first one with data (research R8, as built); the choice is made
+  and `cashflow.ts` and its tests, or research R8 and §2c, are aligned with it.
+
+**Size.** 2 points: two small, independent changes, each one file and one test or one
+artifact revision.
 
 ### Ready for refinement
 

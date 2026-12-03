@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { isMonthDelta, RollupPlanner as Planner } from "../../../src/rollups/rollup-planner";
 
-// 003 adds spending slices to the same plan; these 002 tests check the category and tag deltas.
-const RollupPlanner = { plan: (...args: Parameters<typeof Planner.plan>) => Planner.plan(...args).filter(isMonthDelta) };
+// 003 adds spending slices and 004 the month total to the same plan; these 002 tests check the
+// category and tag deltas.
+const RollupPlanner = { plan: (...args: Parameters<typeof Planner.plan>) => Planner.plan(...args).filter(isMonthDelta).filter((d) => d.dimension === "CAT" || d.dimension === "TAG") };
 import { transaction } from "../../helpers/fake-transactions";
 
 const base = transaction({ localDate: "2026-11-10", amountMinor: 1400000, currency: "CRC" });
-const key = (d: { dimension: string; dimensionId: string; month: string; currency: string }) => `${d.month}#${d.dimension}#${d.dimensionId}#${d.currency}`;
+const key = (d: { dimension: string; dimensionId?: string; month: string; currency: string }) => `${d.month}#${d.dimension}#${d.dimensionId}#${d.currency}`;
 
 describe("RollupPlanner.plan (research R1; FR-010, FR-011, FR-026)", () => {
   it("adds an expense to expenseMinor with one CAT key and one TAG key per tag, per month and currency", () => {

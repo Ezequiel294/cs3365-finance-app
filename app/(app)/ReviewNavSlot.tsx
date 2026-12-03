@@ -5,6 +5,7 @@ import { PrimaryNav, type NavItem } from "./PrimaryNav";
 export async function ReviewNavSlot({ signOutAction }: { signOutAction: () => Promise<void> }) {
   const review = await listReview().catch(() => ({ count: 0 }));
   const primary: NavItem[] = [
+    { label: "Dashboard", href: "/dashboard", also: ["/cashflow"] },
     { label: "Transactions", href: "/transactions" },
     { label: "Review", href: "/review", badge: review.count || undefined },
     { label: "Budgets", href: "/budgets" },

@@ -2,11 +2,15 @@ import { flow } from "@shared/money";
 import type { Currency, Transaction } from "@shared/types";
 import { sortedTags, tagsetKey } from "./slice-key";
 
-/** One `ADD` on a category or tag rollup item (002 data-model.md SpendingRollup). */
+/**
+ * One `ADD` on a month rollup item (002 data-model.md SpendingRollup): a category or tag, or
+ * with no id the month total and the month's untagged spending (004 research R1, R2).
+ */
 export interface MonthDelta {
   month: string;
-  dimension: "CAT" | "TAG";
-  dimensionId: string;
+  dimension: "CAT" | "TAG" | "TOTAL" | "UNTAGGED";
+  /** Absent for TOTAL and UNTAGGED. */
+  dimensionId?: string;
   currency: Currency;
   expenseMinor: number;
   incomeMinor: number;
@@ -29,7 +33,7 @@ export type RollupDelta = MonthDelta | SliceDelta;
 
 /** The item a delta adds to; each key appears once in a TransactWriteItems. */
 export function deltaKey(d: RollupDelta): string {
-  return d.dimension === "SLICE" ? `SLICE#${d.localDate}#${d.currency}#${d.categoryId ?? "-"}#${d.tagsetKey}` : `${d.month}#${d.dimension}#${d.dimensionId}#${d.currency}`;
+  return d.dimension === "SLICE" ? `SLICE#${d.localDate}#${d.currency}#${d.categoryId ?? "-"}#${d.tagsetKey}` : `${d.month}#${d.dimension}${d.dimensionId ? `#${d.dimensionId}` : ""}#${d.currency}`;
 }
 
 export function isMonthDelta(d: RollupDelta): d is MonthDelta {
@@ -45,8 +49,9 @@ const isZero = (d: RollupDelta) => (d.dimension === "SLICE" ? d.spentMinor === 0
  * The rollup deltas of a write (002 research R1, 003 research R3): the old versions'
  * contributions with a negative sign, the new ones' with a positive sign, summed per key, with
  * zero-net keys dropped so each item appears at most once in a TransactWriteItems. Each counted
- * transaction contributes to its category and tags of the month and to one spending slice; no
- * budget is involved.
+ * transaction contributes to its category and tags of the month, to the month total, to the
+ * month's untagged spending when it is spending without tags (004 research R1, R2), and to one
+ * spending slice; no budget is involved.
  */
 export const RollupPlanner = {
   plan(old: Side, next: Side): RollupDelta[] {
@@ -71,7 +76,7 @@ export const RollupPlanner = {
   },
 };
 
-/** What one transaction adds to its category's and each tag's totals and to its slice; nothing for `excluded`. */
+/** What one transaction adds to its category's and each tag's totals, its month total, and its slice; nothing for `excluded`. */
 function contribution(t: Transaction): RollupDelta[] {
   const f = flow(t.kind);
   if (f === "excluded") return [];
@@ -81,6 +86,8 @@ function contribution(t: Transaction): RollupDelta[] {
   const out: RollupDelta[] = [];
   if (t.categoryId) out.push({ ...base, dimension: "CAT", dimensionId: t.categoryId });
   for (const tag of new Set(t.tagIds ?? [])) out.push({ ...base, dimension: "TAG", dimensionId: tag });
+  out.push({ ...base, dimension: "TOTAL" });
+  if ((f === "expense" || f === "refund") && !(t.tagIds ?? []).length) out.push({ ...base, dimension: "UNTAGGED" });
   if (f === "expense" || f === "refund") {
     const tags = sortedTags(t.tagIds);
     out.push({ dimension: "SLICE", localDate: t.localDate, currency: t.currency, ...(t.categoryId ? { categoryId: t.categoryId } : {}), tagIds: tags, tagsetKey: tagsetKey(tags), spentMinor: expenseMinor, count: 1 });

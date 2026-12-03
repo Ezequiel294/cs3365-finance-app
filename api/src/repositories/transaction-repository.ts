@@ -8,6 +8,7 @@ export interface TransactionStore {
   get(userId: string, id: string): Promise<Transaction | undefined>;
   listByDate(userId: string, from: string, to: string): Promise<Transaction[]>;
   latest(userId: string): Promise<Transaction | undefined>;
+  firstLocalDate?(userId: string): Promise<string | undefined>;
   findNear(userId: string, accountId: string, from: string, to: string): Promise<Transaction[]>;
   putItem(userId: string, txn: Transaction): TransactItem;
   updateItem(userId: string, txn: Transaction, expectedVersion: number): TransactItem;
@@ -59,6 +60,16 @@ export class TransactionRepository implements TransactionStore {
       limit: 1,
     });
     return strip<Transaction>(items[0]);
+  }
+
+  /** The localDate of the earliest `TXN#` key, any kind (004 research R5); undefined with none. */
+  async firstLocalDate(userId: string): Promise<string | undefined> {
+    const items = await this.store.query(this.table, "PK = :pk AND begins_with(SK, :sk)", {
+      values: { ":pk": Keys.user(userId), ":sk": Keys.txnPrefix },
+      scanForward: true,
+      limit: 1,
+    });
+    return items[0] ? String(items[0].localDate ?? String(items[0].SK).split("#")[1]) : undefined;
   }
 
   async findNear(userId: string, accountId: string, from: string, to: string): Promise<Transaction[]> {

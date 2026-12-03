@@ -257,7 +257,7 @@ from the kind through `Transaction.flow()`:
 
 | Kind | Meaning | Flow | Effect on rollups and budgets |
 |---|---|---|---|
-| `purchase` | Card purchase, bill, or any other spending | `expense` | Adds to `expenseMinor` and to the transaction's spending slice |
+| `purchase` | Card purchase, bill, or any other spending | `expense` | Adds to `expenseMinor` (per currency) and to the transaction's spending slice |
 | `sinpe_sent` | SINPE Móvil payment to someone else | `expense` | Same as `purchase` |
 | `payment_sent` | Bank transfer (TEF) to someone else's account | `expense` | Same as `purchase` |
 | `refund` | Money back from a merchant | `refund` | Subtracts from `expenseMinor` and from the transaction's spending slice |
@@ -291,11 +291,17 @@ possible duplicate at the same time. The design's `status` (`confirmed`, `pendin
 not stored: waiting is the presence of these keys.
 
 `countsAsSpending()` is true for the `expense` and `refund` flows. `SpendingRollup` covers the
-`DAY#`, `MONTH#`, `CAT#`, and `TAG#` items; `dimension` is `TOTAL`, `CAT`, or `TAG`. Every
-rollup is kept in one currency: `expenseMinor` and `incomeMinor` are minor units of
-`currency`, never converted. Feature 002 writes only the `CAT` and `TAG` items,
-`MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `MONTH#<yyyy-mm>#TAG#<id>#<currency>`; the `TOTAL`
-items arrive with feature 04.
+`MONTH#` items; `dimension` is `TOTAL`, `UNTAGGED`, `CAT`, or `TAG`. Every rollup is kept in
+one currency: `expenseMinor` and `incomeMinor` are minor units of `currency`, never
+converted. Feature 002 writes the `CAT` and `TAG` items,
+`MONTH#<yyyy-mm>#CAT#<id>#<currency>` and `MONTH#<yyyy-mm>#TAG#<id>#<currency>`. Feature 04
+adds the month total `MONTH#<yyyy-mm>#TOTAL#<currency>` (`incomeMinor`, `expenseMinor`, and
+`count` of every counted transaction, whatever its category) and the month's spending
+without tags, `MONTH#<yyyy-mm>#UNTAGGED#<currency>` (`expenseMinor` and `count` of the
+`expense` and `refund` transactions with no tag; `incomeMinor` always 0); neither has a
+`dimensionId`. Uncategorized spending is the `TOTAL` item's `expenseMinor` minus the month's
+`CAT` items in the same currency, so it has no item. No `DAY#` total is kept: no view reads a
+day.
 `UserSettings` is the `PROFILE` item in `Reference` and holds only `weekStart` (default
 `MONDAY`). It has no `timeZone`: each transaction's `localDate` is its Costa Rica date
 (`America/Costa_Rica`), taken from the clock when the transaction is recorded, not from a
@@ -698,9 +704,9 @@ classDiagram
     }
     class AnalyticsLoader {
         <<server-side data loader>>
-        +spendingByCategory(month) CategoryShare[]
-        +spendingByTag(month) TagTotal[]
-        +monthlyTotals(from, to) MonthTotal[]
+        +spendingByCategory(month, currency) CategoryBreakdown
+        +spendingByTag(month, currency) TagBreakdown
+        +monthlyTotals(from, to) SpendingSummary
     }
     SessionService --> Session
     AuthActions --> SessionService
@@ -794,12 +800,13 @@ classDiagram
         +string href
     }
     class Delta {
-        +number amountCents
+        +number amountMinor
+        +string currency
         +number bps
         +boolean upIsGood
     }
     class Money {
-        +number cents
+        +number amountMinor
         +string currency
         +boolean signed
     }
@@ -816,6 +823,7 @@ classDiagram
         +string month
         +string latestMonthWithData
         +string currentMonth
+        +string earliestMonth
     }
     class Dialog {
         <<client component>>
@@ -937,7 +945,7 @@ block-beta
 | `Money` | Every amount | `Intl.NumberFormat`: `$1,234.56` for USD, `₡14,000` for CRC (no decimals). Negative amounts use a minus sign, "−$52.30". `signed` adds "+" to positive amounts |
 | `DataTable` | Any list with columns | Text columns left, numbers right in tabular numerals, header row in secondary text. Under 640 px each row becomes a stacked card with the first column as its title. No horizontal scrolling |
 | `Tabs` | Views of one page | Links, not buttons: the current tab is in the URL (`?tab=`), so a tab can be opened directly and works without client JavaScript |
-| `MonthPicker` | Every month-based page | "‹ Oct 2026 ›". Opens on the current month. When the current month has no data it opens on `latestMonthWithData` instead. The next arrow is disabled on the current month. The month is in the URL (`?month=2026-10`) |
+| `MonthPicker` | Every month-based page | "‹ Oct 2026 ›". Opens on the current month. When the current month has no data it opens on `latestMonthWithData` instead. The next arrow is disabled on the current month, and the previous arrow on `earliestMonth` when one is given (the dashboard's first month with any transaction). The month is in the URL (`?month=2026-10`), with the page's other parameters kept |
 | `Dialog` | Every create and edit form | Native `<dialog>` opened with `showModal()`: title, fields, then "Cancel" (secondary) and one primary button at the bottom right. Closes on success and shows a `Toast`. Full screen under 640 px |
 | `ConfirmDialog` | Every destructive action | States the consequence in one sentence and names the action on its button ("Disconnect"), never "OK" |
 | `FormField` | Every input | Visible label above, optional hint under the label in secondary text, error under the input in negative tone with `aria-describedby`. Placeholders are examples, never the label |
@@ -992,7 +1000,7 @@ as a chart series; series colours are never used for a state.
 | 3 | **One primary action per page**, in the `PageHeader`. Everything else, including the shell's "Add transaction", is `secondary` or `link`. Destructive actions are `destructive` and always confirmed |
 | 4 | **Three states per route.** `loading.tsx` renders the `Skeleton`, `error.tsx` renders `ErrorState`, and a page with no data renders one `EmptyState` |
 | 5 | **Months.** Month pages use `MonthPicker` and its default. A month is written "Oct 2026" everywhere, including chart axes; a day is "Oct 14" (with the year only when it is not the current year); a time is "3:00 PM" in Costa Rica time |
-| 6 | **Money.** Every amount goes through `Money`. The original currency is shown first and the USD amount and rate next to it (05-S01). A gain or loss goes through `Delta` |
+| 6 | **Money.** Every amount goes through `Money`, in its own currency (`amountMinor` in minor units of `currency`), with no amount in another currency beside it; totals are kept per currency and a page shows one currency at a time (`requirements-changes.md`, "Dashboard currency"). A gain or loss goes through `Delta`, signed with + or − |
 | 7 | **Layout.** Content is centred with a maximum width of 1200 px. Sections sit on a 2-column grid from 1024 px and in one column below it, in the order of the page's wireframe read left to right, top to bottom. At 360 px nothing scrolls sideways and no figure is cut off |
 | 8 | **Accessibility.** Text contrast is at least 4.5:1. Nothing is told by colour alone: states have an icon and a label, chart series have a label. Every input has a visible label, focus is always visible, and every action is reachable by keyboard |
 | 9 | **Feedback.** Every action shows that it is running (rule on `Button`), and ends in a `Toast` or in field errors. A row that was acted on is removed or updated without reloading the page |
@@ -1030,9 +1038,9 @@ classDiagram
     }
     class BarRow {
         +string label
-        +number valueCents
+        +number valueMinor
         +number shareBps
-        +number markerCents
+        +number markerMinor
         +string markerLabel
         +boolean muted
     }
@@ -1144,9 +1152,9 @@ table instead of the chart, never an empty or one-point chart.
 
 | Component | How it is drawn |
 |---|---|
-| `BarList` | HTML rows on a CSS grid: label, bar, share, amount. The bar column takes all the remaining width (at least 40% of the row); under 640 px the bar drops under the label at full width. Bar length is `value ÷ scale maximum`, where the scale maximum is the largest value or marker in the list, so the largest fills the track and a marker is never outside it. Bars are 12 px thick in `--color-series-1` (one hue: the rows are ranked, not different series); `muted` rows use `--color-axis`. Rows are sorted largest first, with `muted` rows last. Only `maxRows` (6) are shown; the rest are summed in one line, "9 smaller categories · $382.10", that opens them in a `Disclosure`. A row with `markerCents` draws a 2 px tick in `--color-text` at `marker ÷ scale maximum` across the track, with `markerLabel` in its `<title>` and printed under the row's label ("Paid $300.15", "Limit $300") |
+| `BarList` | HTML rows on a CSS grid: label, bar, share, amount. The bar column takes all the remaining width (at least 40% of the row); under 640 px the bar drops under the label at full width. Bar length is `value ÷ scale maximum`, where the scale maximum is the largest value or marker in the list, so the largest fills the track and a marker is never outside it. Bars are 12 px thick in `--color-series-1` (one hue: the rows are ranked, not different series); `muted` rows use `--color-axis`. Rows come in the order the page gives them (the dashboard's from `app/lib/breakdown.ts`: largest first, rows below zero after them with their amount and no bar, `muted` rows last). Only `maxRows` (6) are shown; the rest are summed in one line, "9 smaller categories · ₡382,100", that opens them in a `Disclosure`; for tags, whose amounts overlap, the line is "{n} more tags" with no amount. A row with `markerMinor` draws a 2 px tick in `--color-text` at `marker ÷ scale maximum` across the track, with `markerLabel` in its `<title>` and printed under the row's label ("Paid $300.15", "Limit $300") |
 | `SegmentedBar` | One whole split into at most six parts, widths proportional to the values, 2 px gaps. `tall`: 28 px high, 4 px corners, the share ("46%") printed in white inside a block that is at least 48 px wide (near-black on slot 4), and a legend listing each part's name, amount, and share. `thin`: 8 px, fully rounded, no text. A part of zero draws nothing. It is drawn only when there are at least two parts above zero |
-| `ColumnChart` | Months on the x axis, one group of columns per month, a 2 px gap between the columns of a group. The y axis starts at 0 and has four `niceTicks` with gridlines; tick labels are whole dollars ("$1,000"). X labels are the short month ("Oct"), with the year under the first month and under every January. A zero value draws no column and prints "$0" on the baseline, so a month without income reads as zero and not as a gap (04-S06). Only the latest month's columns carry a value label. `minPoints` is 3 months with data |
+| `ColumnChart` | Months on the x axis, one group of columns per month, a 2 px gap between the columns of a group. The y axis starts at 0 and has four `niceTicks` with gridlines; tick labels are whole units of the currency shown ("₡100,000", "$1,000"). X labels are the short month ("Oct"), with the year under the first month and under every January. A zero value draws no column and prints "₡0" or "$0" on the baseline, so a month without income reads as zero and not as a gap (04-S06). Only the latest month's columns carry a value label. `minPoints` is 3 months with data |
 | `LineChart` | Days on the x axis from the period start to the period end, labelled at the start, today, and the end. The main series is a 2 px line in `--color-series-1` that ends today in an 8 px dot with a 2 px surface ring and the label "Spent $136". A `context` series (the even pace) is a 2 px line in `--color-axis` labelled "Even pace" at its end. `limit` is a 1 px line in `--color-text-secondary` across the plot, labelled "Limit $90" above its right end. The y axis covers the larger of the limit and the amount spent |
 | `Meter` | A thin bar for one ratio against a limit: 8 px, fully rounded, track in `--color-series-1-track`, fill in `--color-series-1` for `min(value ÷ limit, 1)`. At or over the limit the fill is `--color-critical` and the row gains a ▲ icon. `markerCents` draws a 2 px tick in `--color-text` (the even pace for today). The figures are always printed beside it: "$136 of $90 · 151% · $46 over". The bar is never the only carrier of the number (03-S11) |
 
@@ -1204,9 +1212,8 @@ classDiagram
         <<page /sign-up/confirm>>
     }
     class SpendingBreakdown {
-        +CategoryShare[] byCategory
-        +TagTotal[] byTag
-        +headline() string
+        +CategoryBreakdown byCategory
+        +TagBreakdown byTag
     }
     class BudgetStrip {
         +BudgetProgress[] budgets
@@ -1411,16 +1418,22 @@ sections, and a table of its wording. Text in the wording tables is used as writ
 #### Dashboard `/dashboard`
 
 **Question:** where did this month's money go, and am I inside my budgets?
-**Data:** three calls (04-S01a). `monthlyTotals` for the 12 months ending with the month in
-the URL, or with the current month when the URL has none; `spendingByCategory(month)` or
-`spendingByTag(month)`; and `getProgress()`. When the URL has no `month`, the page opens the
-current month if it has income or spending, otherwise the latest of the loaded months that
-has (rule 5). The tiles and the six-month chart are read from the same twelve rows.
+**Data:** three calls (04-S01a, 004 research R5). `monthlyTotals` for the 12 months ending
+with the current month, which returns both currencies, `firstMonth`, `accountCurrencies`,
+and, when none of the twelve has data, `latestEarlierMonth`; `spendingByCategory(month,
+currency)` or `spendingByTag(month, currency)`; and `getProgress()`. The pure function
+`app/lib/dashboard-view.ts` picks the currency (the URL's; else the only one with data in the
+twelve months; else the one all accounts share; else colones) and the month (the URL's,
+clamped to `firstMonth` … the current month; else the current month if it has data; else the
+latest of the twelve that has; else `latestEarlierMonth`). The switch "Colones | Dollars"
+appears only when both currencies have data in the twelve months; nothing is remembered.
+The tiles and the six-month chart are read from the same rows; a month older than the twelve
+adds one call for the six months ending with it.
 
 ```mermaid
 block-beta
     columns 4
-    hdr["PageHeader: Dashboard · Tabs: Spending | Money in and out · MonthPicker"]:4
+    hdr["PageHeader: Dashboard · Tabs: Spending | Money in and out · MonthPicker · Colones | Dollars"]:4
     t1["StatTile<br/>Spent"] t2["StatTile<br/>Money in"] t3["StatTile<br/>Left over"] t4["StatTile<br/>To review"]
     brk["Section: Where the money went<br/>headline sentence · Category | Tag<br/>BarList"]:2 bud["Section: Budgets<br/>Meter per budget<br/>link: All budgets"]:2
     six["Section: Last 6 months<br/>ColumnChart: money in and spending · link: See 12 months"]:4
@@ -1428,15 +1441,16 @@ block-beta
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Header | `PageHeader`, `Tabs`, `MonthPicker` | Tabs "Spending" (`/dashboard`) and "Money in and out" (`/cashflow`) |
-| 2 | Tiles | 4 × `StatTile` | Spent = `expenseCents`; Money in = `incomeCents`; Left over = income − spent as a `Delta`; To review = `ReviewList.count`, linking to `/review` |
-| 3 | Where the money went | `SpendingBreakdown` → `ChartFrame` + `BarList` | Category view: one row per `CategoryShare`, share and amount at the right. "Other" (`categoryId` `other`) and "Uncategorized" are `muted` and come last. Tag view (`?groupBy=tag`): one row per `TagTotal`, with `markerCents = budgetLimitCents` where the tag has a budget |
-| 4 | Budgets | `BudgetStrip` → `Meter` | The four budgets with the highest `percent`, each with its name, `Meter`, and figures |
+| 1 | Header | `PageHeader`, `Tabs`, `MonthPicker`, currency switch | Tabs "Spending" (`/dashboard`) and "Money in and out" (`/cashflow`); the `MonthPicker` (with `earliestMonth`) and, for a user with both currencies, the switch "Colones | Dollars" on one row, with the other-currency notice under it |
+| 2 | Tiles | 4 × `StatTile` | Spent = `expenseMinor`; Money in = `incomeMinor` (the month's `MonthTotal` in the currency shown); Left over = income − spent as a `Delta`; To review = `ReviewList.count`, linking to `/review` |
+| 3 | Where the money went | `SpendingBreakdown` → `ChartFrame` + `BarList` | Category view: the rows of `CategoryBreakdown`, ordered and folded by `app/lib/breakdown.ts` (largest share first, six rows and the tail, rows below zero after them, "Other" (`categoryId` `other`) and "Uncategorized" `muted` and last), share and amount at the right. Tag view (`?groupBy=tag`): one row per `TagTotal`, ranked by amount, six rows then "{n} more tags", with `markerMinor = limitMinor` only where exactly one monthly budget in the currency shown targets that tag alone |
+| 4 | Budgets | `BudgetStrip` → `Meter` | The four running budgets in the currency shown with the highest `percent`, each with its name, `Meter`, and figures |
 | 5 | Last 6 months | `ChartFrame` + `ColumnChart` | Money in (slot 1) and spending (slot 2) per month |
 
-`SpendingBreakdown.headline()` names the largest row that is neither "Other" nor
-"Uncategorized": "Groceries took 10% of Oct 2026". A catch-all is never the headline. When
-there is an "Uncategorized" row, a second line says how much is waiting and links to Review.
+The headline comes from `app/lib/breakdown.ts`: it names the largest row that is neither
+"Other" nor "Uncategorized": "Groceries took 10% of Oct 2026". A catch-all is never the
+headline. When there is an "Uncategorized" row, a second line says how much is waiting and
+links to Review.
 
 | Where | Text |
 |---|---|
@@ -1449,19 +1463,30 @@ there is an "Uncategorized" row, a second line says how much is waiting and link
 | Budgets, none | "No budgets yet" · "Set a limit for a category or a tag to see it here." · button "Create a budget" |
 | Last 6 months, under 3 months of data | "Trends appear after three months of data. You have {n} so far." |
 | Whole page, no transactions at all | "Nothing to show yet" · "Import a statement, connect Gmail, or add a transaction to see where your money goes." · buttons "Import a statement", "Connect Gmail" |
-| Footnote | "All amounts in USD. Transfers between your own accounts and card payments are not counted." |
+| Currency switch | "Colones", "Dollars" |
+| Other currency | "You also have dollar transactions in {month}." · "You also have colones transactions in {month}." |
+| Month with nothing spent | "Nothing spent in {month}." |
+| No headline | "No category stands out in {month}: everything is in Other or not filed yet." |
+| Tag tail | "{n} more tags" |
+| Untagged | "{amount} of {month}'s spending has no tag." |
+| Tag limit | "Limit {amount}" |
+| Budgets caption | "Each budget shows its current period." |
+| Budgets, other currency only | "No budgets in {colones \| dollars}" · link "All budgets" |
+| Error | "Your figures couldn't be loaded." · button "Try again" |
+| Footnote | "All amounts in {colones \| dollars}. Transfers between your own accounts and card payments are not counted." |
 
 #### Money in and out `/cashflow`
 
 **Question:** when did money arrive, and how did spending track it?
-**Data:** `monthlyTotals` for the last 12 months. The page shows the months from the first
-one with data to the current one, so months before the user had any data are not drawn.
+**Data:** `monthlyTotals` for the last 12 months, with the dashboard's currency rule and
+switch (`?currency=`). The page shows the months from the first one with data in the
+currency shown to the current one, so months before the user had any data are not drawn.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Header | `PageHeader`, `Tabs` | Same tabs as the dashboard, "Money in and out" current |
+| 1 | Header | `PageHeader`, `Tabs`, currency switch | Same tabs as the dashboard, "Money in and out" current; the switch "Colones | Dollars" for a user with both currencies |
 | 2 | Tiles | 3 × `StatTile` | Money in, Spent, Left over for the months shown, with the range as caption ("Aug 2026 – Nov 2026") |
-| 3 | Money in and out | `ChartFrame` + `ColumnChart` | Two labelled series, money in (slot 1) and spending (slot 2); a month without income prints "$0" |
+| 3 | Money in and out | `ChartFrame` + `ColumnChart` | Two labelled series, money in (slot 1) and spending (slot 2); a month without income prints "₡0" or "$0" |
 | 4 | By month | `DataTable` | Month, Money in, Spent, Left over (a `Delta`), newest first, only the months shown |
 
 | Where | Text |
@@ -1469,7 +1494,7 @@ one with data to the current one, so months before the user had any data are not
 | Chart title | "Money in and spending by month" |
 | Under 3 months of data | "Trends appear after three months of data. You have {n} so far." (the tiles and the table are still shown) |
 | No data | "Nothing to show yet" · same actions as the dashboard |
-| Footnote | Same as the dashboard |
+| Footnote | Same as the dashboard, naming the currency shown |
 
 #### Transactions `/transactions`
 
@@ -1889,7 +1914,7 @@ right now, so the Gmail script sends the alert again), `FxUnavailableError` and
 | `ConnectionsRouter` | `POST /api/connections/gmail`, `GET /api/connections`, `POST /api/connections/gmail/{id}/rotate`, `DELETE /api/connections/{id}` | `ConnectionService` |
 | `IngestRouter` | `GET /ingest/gmail/config`, `POST /ingest/gmail`, `POST /ingest/gmail/heartbeat` | `ConnectionService`, `IngestPipeline` |
 | `BudgetsRouter` | `POST /api/budgets`, `PATCH /api/budgets/{id}`, `DELETE /api/budgets/{id}?version=n` | `BudgetService` |
-| `AnalyticsRouter` | `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}?view=burndown` (feature 03; `GET /api/analytics/spending` and `SpendingAnalyticsService` arrive with feature 04) | `BudgetAnalyticsService` |
+| `AnalyticsRouter` | `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}?view=burndown` (feature 03); `GET /api/analytics/spending` in two shapes (feature 04): `?from=yyyy-mm&to=yyyy-mm` (at most 12 months) returns a `SpendingSummary` with both currencies, and `?month=yyyy-mm&currency=CRC\|USD&groupBy=category\|tag` a `CategoryBreakdown` or `TagBreakdown` | `BudgetAnalyticsService`, `SpendingAnalyticsService` |
 | `InvestmentsRouter` | `POST /api/investments/transactions`, `GET /api/investments/transactions`, `PATCH /api/investments/transactions/{id}`, `GET /api/investments/flows?months=` | `InvestmentService` |
 | `BrokersRouter` | `GET /api/brokers`, `POST /api/brokers`, `PUT /api/brokers/{id}` | `BrokerService` |
 | `PortfolioRouter` | `GET /api/portfolio/valuation`, `GET /api/portfolio/liquidation`, `GET /api/portfolio/quote?ticker=` | `ValuationService` |
@@ -2002,8 +2027,7 @@ classDiagram
         +user(userId)$ string
         +txn(date, id)$ string
         +inv(date, id)$ string
-        +day(date)$ string
-        +month(month, dimension, id, currency)$ string
+        +month(month, dimension, id?, currency)$ string
         +slice(localDate, currency, categoryId, tagsetKey)$ string
         +budget(id)$ string
         +holding(brokerId, ticker)$ string
@@ -2031,6 +2055,7 @@ classDiagram
         +findNear(userId, accountId, from, to) Transaction[]
         +listReview(userId, prefix) Transaction[]
         +listUncategorized(userId) Transaction[]
+        +firstLocalDate(userId) string
         +putItem(txn) TransactItem
         +updateItem(txn, expectedVersion) TransactItem
         +deleteItem(txn) TransactItem
@@ -2044,6 +2069,7 @@ classDiagram
     class AggregateRepository {
         +getMonth(userId, month, dimension) SpendingRollup[]
         +getMonths(userId, months) SpendingRollup[]
+        +latestMonthBefore(userId, month) string
         +getInvestmentMonths(userId, months) InvestmentMonthRollup[]
         +querySlices(userId, from, to) SpendingSlice[]
         +addItems(deltas) TransactItem[]
@@ -2287,9 +2313,12 @@ subtracted for a refund) and whose `count` moves by 1; the old version's slice i
 and the deltas are netted per key together with the `CAT` and `TAG` deltas, so an edit that
 leaves the slice unchanged writes nothing for it. `RollupPlanner.plan(old, new)` takes no
 budget argument, and `TransactionService` neither reads budgets nor uses `BudgetMatcher`:
-the write depends only on the transaction. Features 04 and 05 add back the rest of the save
-path: the `DAY#` and `MONTH#…#TOTAL` items (04), and `FxService` for transfers between
-accounts in different currencies (05).
+the write depends only on the transaction. Feature 04 adds the `TOTAL` delta (every counted
+transaction: `expense` adds to `expenseMinor`, `refund` subtracts, `income` adds to
+`incomeMinor`, `count` moves by 1, whatever the category) and the `UNTAGGED` delta (`expense`
+and `refund` transactions with no tag), netted per key with the others, so a category-only
+edit writes no `TOTAL` delta; the worst-case merge plans at most 74 items. Feature 05 adds
+`FxService` for transfers between accounts in different currencies.
 
 ---
 ## 5. Module 01: Accounts and Ingestion
@@ -2888,40 +2917,58 @@ Costa Rica dates, not a setting).
 classDiagram
     direction LR
     class SpendingAnalyticsService {
-        +byCategory(userId, month) CategoryShare[]
-        +byTag(userId, month) TagTotal[]
-        +totals(userId, fromMonth, toMonth) MonthTotal[]
+        +byCategory(userId, month, currency) CategoryBreakdown
+        +byTag(userId, month, currency) TagBreakdown
+        +summary(userId, from, to) SpendingSummary
     }
     class CategoryShare {
         +string categoryId
         +string name
-        +number expenseCents
-        +number share
+        +number expenseMinor
+        +number shareBps
     }
     class TagTotal {
         +string tagId
         +string name
-        +number expenseCents
-        +number budgetLimitCents
+        +number expenseMinor
+        +number limitMinor
+        +string budgetName
     }
     class MonthTotal {
         +string month
-        +number incomeCents
-        +number expenseCents
+        +Currency currency
+        +number incomeMinor
+        +number expenseMinor
+        +number count
+    }
+    class SpendingSummary {
+        +MonthTotal[] months
+        +string firstMonth
+        +Currency[] accountCurrencies
+        +string latestEarlierMonth
     }
     class AggregateRepository
     class ReferenceRepository
+    class TransactionRepository
     SpendingAnalyticsService --> AggregateRepository : MONTH# items
-    SpendingAnalyticsService --> ReferenceRepository : category and tag names
+    SpendingAnalyticsService --> ReferenceRepository : category and tag names, accounts
+    SpendingAnalyticsService --> ReferenceRepository : budgets
+    SpendingAnalyticsService --> TransactionRepository : first date
+    SpendingAnalyticsService ..> SpendingSummary : returns
     SpendingAnalyticsService ..> CategoryShare : returns
     SpendingAnalyticsService ..> TagTotal : returns
     SpendingAnalyticsService ..> MonthTotal : returns
 ```
 
-`byCategory` keeps `Uncategorized` as its own row instead of dropping it. `totals` returns
-one point per month in the range, filling months with no rollup item as zero, so a month
-with no income shows as `$0` and not as a gap. Tag totals can overlap, because a transaction
-with two tags counts in both.
+Every amount is in minor units of one currency. `byCategory` keeps `Uncategorized` as its
+own row (`categoryId` null, the `TOTAL` item minus the month's `CAT` items) instead of
+dropping it, and `shareBps` is absent when the month's spending is zero or below. `summary`
+returns one `MonthTotal` per month and currency in the range, filling months with no item as
+zero, so a month with no income shows as `₡0` or `$0` and not as a gap. Tag totals can
+overlap, because a transaction with two tags counts in both; `limitMinor` and `budgetName`
+are set only when exactly one `MONTHLY` budget in the same currency, with no categories,
+targets that tag alone. The service returns rows unordered: the page ranks them, folds the
+tail, and writes the headline (`app/lib/breakdown.ts`).
 
 ---
 ## 9. Module 05: Multi-Currency

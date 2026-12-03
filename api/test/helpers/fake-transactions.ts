@@ -28,6 +28,12 @@ export class FakeTransactions implements TransactionStore {
       .map((t) => structuredClone(t));
   }
 
+  /** Like TransactionRepository.firstLocalDate: the earliest TXN# key's date (004 research R5). */
+  async firstLocalDate(userId: string) {
+    const all = [...this.bag(userId).values()].map((t) => t.localDate).sort();
+    return all[0];
+  }
+
   async latest(userId: string) {
     const all = [...this.bag(userId).values()].sort((a, b) => (b.localDate + b.id).localeCompare(a.localDate + a.id));
     return all[0] ? structuredClone(all[0]) : undefined;

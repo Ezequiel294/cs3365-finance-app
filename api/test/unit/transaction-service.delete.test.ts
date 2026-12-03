@@ -85,8 +85,8 @@ describe("TransactionService.delete with rollups (research R7)", () => {
     const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
     txns.seed(USER, transaction({ id: "a", accountId: "acc-1", version: 1, categoryId: "groceries", categorizedBy: "user", tagIds: ["uni"] }));
     await svc.delete(USER, "a", 1);
-    // TXN#, the account counter, CAT and TAG, and (003) the spending slice.
-    expect(items).toHaveLength(5);
+    // TXN#, the account counter, CAT and TAG, (003) the spending slice, and (004) the month total.
+    expect(items).toHaveLength(6);
     expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 0, incomeMinor: 0, count: 0 });
     expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(0);
   });
@@ -106,5 +106,27 @@ describe("TransactionService.delete with spending slices (003 research R3)", () 
     await svc.delete(USER, "s", 1);
     expect(writes).toBe(1);
     expect([...aggs.slices.values()].map((s) => [s.spentMinor, s.count])).toEqual([[0, 0]]);
+  });
+});
+
+// 004 T009: a delete subtracts the month total in the same transactWrite (research R1, SC-003).
+import { FakeAggregates } from "../helpers/fake-aggregates";
+import { monthInvariant } from "../helpers/month-invariant";
+import { RollupPlanner } from "../../src/rollups/rollup-planner";
+
+describe("TransactionService.delete with month totals (004 research R1)", () => {
+  it("subtracts the TOTAL item in the same write and keeps every TOTAL equal to its transactions", async () => {
+    const aggs = new FakeAggregates();
+    const writes: unknown[][] = [];
+    const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { writes.push(i); txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
+    const a = transaction({ id: "a", accountId: "acc-1", localDate: "2026-11-10", amountMinor: 5000, version: 1 });
+    const b = transaction({ id: "b", accountId: "acc-1", localDate: "2026-11-12", amountMinor: 7000, kind: "income", direction: "in", version: 1 });
+    txns.seed(USER, a, b);
+    aggs.apply(aggs.addItems(USER, RollupPlanner.plan(undefined, [a, b])));
+    await svc.delete(USER, "a", 1);
+    expect((writes[0] as Array<{ delta?: { dimension: string } }>).some((i) => i.delta?.dimension === "TOTAL")).toBe(true);
+    expect(aggs.month(USER, "2026-11", "TOTAL", "CRC")).toEqual({ expenseMinor: 0, incomeMinor: 7000, count: 1 });
+    const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(actual).toEqual(expected);
   });
 });

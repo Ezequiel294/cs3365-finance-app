@@ -303,3 +303,71 @@ describe("Feature 003 logs carry no amounts, limits, budget names, or merchants 
     expectClean003();
   });
 });
+
+// 004 T060: the spending reads, the backfill, and a write with its month deltas log no amount,
+// category, tag, budget name, or merchant (constitution VII).
+describe("Feature 004 logs carry no amounts, names, or merchants (constitution VII)", () => {
+  const SECRET_004 = ["Comida secreta", "Etiqueta secreta", "Presupuesto secreto", "5432100", "54,321", "₡54", "3210987", "PULPERIA LUNA", "pulperia luna"];
+  const expectClean004 = () => {
+    expectClean();
+    const text = logged();
+    for (const value of SECRET_004) expect(text, `log contains "${value}"`).not.toContain(value);
+  };
+
+  async function app(fail: { on: boolean }) {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { budget } = await import("../helpers/fake-reference");
+    const { SpendingAnalyticsService } = await import("../../src/services/spending-analytics-service");
+    const { AppLogger } = await import("../../src/logger");
+    const { Logger } = await import("@aws-lambda-powertools/logger");
+    const ref = new FakeReference();
+    ref.seed("user-1", account({ id: "acc-1" }));
+    ref.seedCategories("user-1", { id: "c1", name: "Comida secreta", scope: "user" });
+    ref.seedTags("user-1", { id: "t1", name: "Etiqueta secreta", scope: "user" });
+    ref.seedBudgets("user-1", budget({ id: "b1", name: "Presupuesto secreto", period: "MONTHLY", tagIds: ["t1"], limitMinor: 3210987 }));
+    const aggs = new FakeAggregates();
+    const txns = new FakeTransactions();
+    const boom = <T extends object>(o: T, names: string[]) =>
+      new Proxy(o, { get: (t, k, r) => (names.includes(String(k)) && fail.on ? async () => { throw new Error("Comida secreta 5432100 PULPERIA LUNA"); } : Reflect.get(t, k, r)) });
+    const clock = { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" };
+    const transactionService = new TransactionService({ reference: ref, catalog: ref, transactions: txns, aggregates: aggs, clock, store: { async transactWrite(i: unknown[]) { if (fail.on) throw new Error("Etiqueta secreta 5432100 PULPERIA LUNA"); txns.apply(i); ref.apply(i); aggs.apply(i); } } });
+    const factory = new TestFactory({
+      transactionService,
+      spendingAnalyticsService: new SpendingAnalyticsService({ aggregates: boom(aggs, ["getMonths", "getMonth"]), transactions: txns, reference: ref }),
+    });
+    return createApp(factory, new AppLogger(new Logger() as never));
+  }
+
+  it("a spending summary, category and tag breakdowns, and a write with its month deltas, saved and failed", async () => {
+    const fail = { on: false };
+    const a = await app(fail);
+    const send = (method: string, path: string, body?: unknown, query?: Record<string, string>) => a.resolve(httpEvent({ method, path, body, query }), lambdaContext);
+    const purchase = { accountId: "acc-1", direction: "out", amountMinor: 5432100, currency: "CRC", localDate: "2026-12-01", merchantRaw: "PULPERIA LUNA", categoryId: "c1", tagIds: ["t1"] };
+    expect((await send("POST", "/api/transactions", purchase)).statusCode).toBe(201);
+    expect((await send("GET", "/api/analytics/spending", undefined, { from: "2026-01", to: "2026-12" })).statusCode).toBe(200);
+    expect((await send("GET", "/api/analytics/spending", undefined, { month: "2026-12", currency: "CRC", groupBy: "category" })).statusCode).toBe(200);
+    expect((await send("GET", "/api/analytics/spending", undefined, { month: "2026-12", currency: "CRC", groupBy: "tag" })).statusCode).toBe(200);
+    expectClean004();
+    fail.on = true;
+    expect((await send("POST", "/api/transactions", purchase)).statusCode).toBe(500);
+    expect((await send("GET", "/api/analytics/spending", undefined, { from: "2026-01", to: "2026-12" })).statusCode).toBe(500);
+    expect((await send("GET", "/api/analytics/spending", undefined, { month: "2026-12", currency: "CRC", groupBy: "tag" })).statusCode).toBe(500);
+    expect(sink.calls.filter((c) => c[0] === "error").length).toBeGreaterThanOrEqual(3);
+    expectClean004();
+  });
+
+  it("the backfill prints counts only", async () => {
+    const { DynamoDBClient } = await import("@aws-sdk/client-dynamodb");
+    const { DynamoDBDocumentClient, PutCommand, QueryCommand } = await import("@aws-sdk/lib-dynamodb");
+    const { mockClient } = await import("aws-sdk-client-mock");
+    const { backfillMonthTotals } = await import("../../scripts/backfill-month-totals");
+    const ddb = mockClient(DynamoDBDocumentClient);
+    ddb.on(QueryCommand).resolves({ Items: [{ PK: "USER#u1", SK: "TXN#2026-12-01#a", localDate: "2026-12-01", kind: "purchase", currency: "CRC", amountMinor: 5432100, merchantRaw: "PULPERIA LUNA", tagIds: [] }] });
+    ddb.on(PutCommand).resolves({});
+    const r = await backfillMonthTotals(DynamoDBDocumentClient.from(new DynamoDBClient({ region: "us-east-2" })), { transactionsTable: "T", aggregatesTable: "A", user: "u1" });
+    const line = `read ${r.scanned} items, ${r.transactions} counted transactions, put ${r.totals} month totals and ${r.untagged} untagged items`;
+    for (const value of SECRET_004) expect(line).not.toContain(value);
+    expect(Object.values(r).every((v) => typeof v === "number")).toBe(true);
+    ddb.restore();
+  });
+});

@@ -99,8 +99,8 @@ describe("TransactionService.create with a category and tags (S2.6, research R3)
     const t = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1400000, currency: "CRC", localDate: "2026-11-10", categoryId: "groceries", tagIds: ["uni"] });
     expect(t).toMatchObject({ categoryId: "groceries", tagIds: ["uni"], categorizedBy: "user" });
     expect(t.userSetFields).toEqual(expect.arrayContaining(["categoryId", "tagIds"]));
-    // TXN#, the account counter, CAT, TAG, and (003) the spending slice.
-    expect(items).toHaveLength(5);
+    // TXN#, the account counter, CAT, TAG, (003) the spending slice, and (004) the month total.
+    expect(items).toHaveLength(6);
     expect(aggs.get(USER, "2026-11", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 1400000, incomeMinor: 0, count: 1 });
     expect(aggs.get(USER, "2026-11", "TAG", "uni", "CRC").expenseMinor).toBe(1400000);
   });
@@ -116,7 +116,8 @@ describe("TransactionService.create with a category and tags (S2.6, research R3)
     const t = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1000, currency: "CRC", localDate: "2026-12-01" });
     expect(t.categoryId).toBeUndefined();
     expect(t.tagIds).toEqual([]);
-    expect(aggs.totals.size).toBe(0);
+    // No CAT item; only (004) the month total and the month's untagged spending.
+    expect([...aggs.totals.keys()].sort()).toEqual([`${USER}|MONTH#2026-12#TOTAL#CRC`, `${USER}|MONTH#2026-12#UNTAGGED#CRC`]);
   });
 
   it("refuses an unknown category or tag (S2.7)", async () => {
@@ -186,9 +187,37 @@ describe("TransactionService.create with spending slices (003 research R3)", () 
     await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 800000, currency: "CRC", localDate: "2026-12-01", categoryId: "entertainment", tagIds: ["hobby"] });
     expect(writes).toBe(1);
     const kinds = (written as Array<{ delta?: { dimension: string } }>).map((w) => w.delta?.dimension).filter(Boolean).sort();
-    expect(kinds).toEqual(["CAT", "SLICE", "TAG"]);
+    expect(kinds).toEqual(["CAT", "SLICE", "TAG", "TOTAL"]);
     // S1.2, FR-009: 002's tag total still grows by ₡8,000 alongside the slice.
     expect(aggs.get(USER, "2026-12", "TAG", "hobby", "CRC")).toEqual({ expenseMinor: 800000, incomeMinor: 0, count: 1 });
     expect([...aggs.slices.values()]).toEqual([expect.objectContaining({ localDate: "2026-12-01", categoryId: "entertainment", tagIds: ["hobby"], spentMinor: 800000, count: 1 })]);
+  });
+});
+
+// 004 T009: every write carries its month total in the same transactWrite (research R1, SC-003).
+import { monthInvariant } from "../helpers/month-invariant";
+
+describe("TransactionService.create with month totals (004 research R1)", () => {
+  it("writes the TOTAL delta in the same transactWrite, and each TOTAL item equals its transactions", async () => {
+    const aggs = new SliceAggregates();
+    ref.seedGlobal(...builtIns());
+    ref.seedTags(USER, { id: "hobby", name: "Hobby", scope: "user" });
+    const writes: unknown[][] = [];
+    let n = 0;
+    const svc = new TransactionService({
+      reference: ref, catalog: ref, transactions: txns, aggregates: aggs, newId: () => `t${++n}`,
+      store: { async transactWrite(i: unknown[]) { writes.push(i); txns.apply(i); ref.apply(i); aggs.apply(i); } },
+      clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" },
+    });
+    await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 800000, currency: "CRC", localDate: "2026-12-01", categoryId: "entertainment", tagIds: ["hobby"] });
+    expect(writes).toHaveLength(1);
+    const dims = (writes[0] as Array<{ delta?: { dimension: string } }>).map((w) => w.delta?.dimension).filter(Boolean);
+    expect(dims).toContain("TOTAL");
+    await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 4000, currency: "USD", localDate: "2026-11-30" });
+    await svc.create(USER, { accountId: "acc-1", direction: "in", amountMinor: 25000000, currency: "CRC", localDate: "2026-12-01" });
+    expect(aggs.month(USER, "2026-12", "TOTAL", "CRC")).toEqual({ expenseMinor: 800000, incomeMinor: 25000000, count: 2 });
+    expect(aggs.month(USER, "2026-11", "TOTAL", "USD")).toEqual({ expenseMinor: 4000, incomeMinor: 0, count: 1 });
+    const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(actual).toEqual(expected);
   });
 });

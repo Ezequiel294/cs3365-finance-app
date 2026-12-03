@@ -12,7 +12,7 @@ export default function AppLayout({ children }: LayoutProps<"/">) {
     <ToastProvider>
       <header className="sticky top-0 z-30 border-b border-border bg-surface">
         <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-3 px-4">
-          <Link href="/" className="inline-flex min-h-11 items-center text-base font-semibold">
+          <Link href="/dashboard" className="inline-flex min-h-11 items-center text-base font-semibold">
             Finance App
           </Link>
           <div className="flex items-center gap-2">

@@ -124,3 +124,30 @@ describe("TransactionService.fileWaiting with spending slices (003 research R3)"
     expect(held.reduce((n, s) => n + s.spentMinor, 0)).toBe(many.reduce((n, t) => n + t.amountMinor, 0));
   });
 });
+
+// 004 T009: fileWaiting chunks count the month keys towards their 100 items (research R3, SC-003).
+import { RollupPlanner } from "../../src/rollups/rollup-planner";
+import { monthInvariant } from "../helpers/month-invariant";
+
+describe("TransactionService.fileWaiting with month totals (004 research R3)", () => {
+  it("keeps every chunk within 100 items, writes no TOTAL delta for a filing, and keeps every TOTAL equal", async () => {
+    ref.seedGlobal(...(await import("../helpers/fake-reference")).globalCategories());
+    ref.seedTags(USER, { id: "uni", name: "University", scope: "user" });
+    const many = Array.from({ length: 60 }, (_, i) => waiting(`m${String(i).padStart(2, "0")}`, { localDate: `2026-${i % 2 ? "11" : "10"}-${String((i % 28) + 1).padStart(2, "0")}`, currency: i % 3 ? "CRC" : "USD", amountMinor: 1000 + i }));
+    txns.seed(USER, ...many);
+    aggs.apply(aggs.addItems(USER, RollupPlanner.plan(undefined, many)));
+    const before = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(before.actual).toEqual(before.expected);
+    await service.fileWaiting(USER, rule());
+    for (const w of writes) {
+      expect(w.length).toBeLessThanOrEqual(100);
+      expect((w as Array<{ delta?: { dimension: string } }>).some((i) => i.delta?.dimension === "TOTAL")).toBe(false);
+    }
+    const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(actual).toEqual(expected);
+    expect(Object.keys(actual).length).toBe(4);
+    // 004 T040: the rule's tag moves every filed transaction out of its UNTAGGED item.
+    const untagged = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER, "UNTAGGED");
+    expect(untagged.actual).toEqual(untagged.expected);
+  });
+});

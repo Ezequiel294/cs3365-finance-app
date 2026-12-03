@@ -6,13 +6,13 @@ const t = { amountMinor: 2500, currency: "USD", kind: "transfer", direction: "in
 
 describe("rowAmount (T170, FR-040: money in or out on every row)", () => {
   it("signs a transfer by its direction while keeping it muted", () => {
-    expect(rowAmount({ ...t, direction: "in" })).toEqual({ cents: 2500, signed: true, tone: "muted" });
-    expect(rowAmount({ ...t, direction: "out" })).toEqual({ cents: -2500, signed: true, tone: "muted" });
+    expect(rowAmount({ ...t, direction: "in" })).toEqual({ amountMinor: 2500, signed: true, tone: "muted" });
+    expect(rowAmount({ ...t, direction: "out" })).toEqual({ amountMinor: -2500, signed: true, tone: "muted" });
   });
 
   it("shows income as positive and spending as negative", () => {
-    expect(rowAmount({ ...t, kind: "income" })).toEqual({ cents: 2500, signed: true, tone: "positive" });
-    expect(rowAmount({ ...t, kind: "purchase", direction: "out" })).toEqual({ cents: -2500, signed: false, tone: undefined });
+    expect(rowAmount({ ...t, kind: "income" })).toEqual({ amountMinor: 2500, signed: true, tone: "positive" });
+    expect(rowAmount({ ...t, kind: "purchase", direction: "out" })).toEqual({ amountMinor: -2500, signed: false, tone: undefined });
   });
 });
 

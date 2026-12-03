@@ -154,7 +154,7 @@ export function TransactionDialog({ transaction, account, catalog, onClose, onDe
           <dd>{account?.name ?? transaction.accountId}</dd>
           <dt className="text-text-secondary">Amount</dt>
           <dd>
-            <Money cents={transaction.direction === "in" ? transaction.amountMinor : -transaction.amountMinor} currency={transaction.currency} />
+            <Money amountMinor={transaction.direction === "in" ? transaction.amountMinor : -transaction.amountMinor} currency={transaction.currency} />
           </dd>
           <dt className="text-text-secondary">Money</dt>
           <dd>{transaction.direction === "in" ? "In" : "Out"}</dd>

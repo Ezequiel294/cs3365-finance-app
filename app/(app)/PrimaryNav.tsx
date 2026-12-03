@@ -8,10 +8,12 @@ export interface NavItem {
   label: string;
   href: string;
   badge?: number;
+  /** Other paths this item is current on ("Money in and out" marks Dashboard, 004 research R9). */
+  also?: string[];
 }
 
-function isCurrent(pathname: string, href: string) {
-  return pathname === href || pathname.startsWith(`${href}/`);
+function isCurrent(pathname: string, href: string, also: string[] = []) {
+  return [href, ...also].some((h) => pathname === h || pathname.startsWith(`${h}/`));
 }
 
 /**
@@ -39,7 +41,7 @@ export function PrimaryNav({ primary, more, signOutAction }: { primary: NavItem[
   }, [open]);
 
   const link = (item: NavItem, extra = "") => {
-    const current = isCurrent(pathname, item.href);
+    const current = isCurrent(pathname, item.href, item.also);
     return (
       <Link
         key={item.href}

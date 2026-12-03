@@ -77,8 +77,9 @@ describe("TransactionService.update (02-S02, research R5)", () => {
   it("writes the transaction and its netted rollup deltas in one transactWrite", async () => {
     await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni"] }, "user");
     expect(writes).toHaveLength(1);
-    // TXN#, CAT, TAG, and (003) the old slice out and the new slice in.
-    expect(writes[0]).toHaveLength(5);
+    // TXN#, CAT, TAG, (003) the old slice out and the new slice in, and (004) the first tag
+    // moving the amount out of the month's UNTAGGED item.
+    expect(writes[0]).toHaveLength(6);
   });
 
   it("refuses to remove a category once set (S2.8)", async () => {
@@ -191,3 +192,28 @@ describe("TransactionService.update with spending slices (003 research R3)", () 
   });
 });
 import { RollupPlanner as RollupPlannerForSlices } from "../../src/rollups/rollup-planner";
+
+// 004 T009: an edit moves the month total only when it changes a counted figure (research R1, SC-003).
+import { monthInvariant } from "../helpers/month-invariant";
+
+describe("TransactionService.update with month totals (004 research R1)", () => {
+  const seedTotals = async (id: string) => aggs.apply(aggs.addItems(USER, RollupPlannerForSlices.plan(undefined, (await txns.get(USER, id))!)));
+
+  it("writes no TOTAL delta for a category or tag edit, and moves it for a type change, in the same transactWrite", async () => {
+    await seedTotals("t1");
+    await service.update(USER, "t1", { categoryId: "groceries", tagIds: ["uni"] }, "user");
+    const dims = (w: unknown[]) => (w as Array<{ delta?: { dimension: string } }>).map((i) => i.delta?.dimension).filter(Boolean);
+    expect(dims(writes[0])).not.toContain("TOTAL");
+    txns.seed(USER, transaction({ id: "in1", localDate: "2026-11-20", direction: "in", kind: "income", amountMinor: 300000, tagIds: [], version: 1 }));
+    await seedTotals("in1");
+    await service.update(USER, "in1", { kind: "refund" }, "user");
+    expect(dims(writes[1])).toContain("TOTAL");
+    expect(aggs.month(USER, "2026-11", "TOTAL", "CRC")).toEqual({ expenseMinor: 1400000 - 300000, incomeMinor: 0, count: 2 });
+    await service.update(USER, "in1", { kind: "transfer" }, "user");
+    expect(aggs.month(USER, "2026-11", "TOTAL", "CRC")).toEqual({ expenseMinor: 1400000, incomeMinor: 0, count: 1 });
+    for (const dim of ["TOTAL", "UNTAGGED"] as const) {
+      const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER, dim);
+      expect(actual).toEqual(expected);
+    }
+  });
+});

@@ -394,3 +394,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution. This second session ran after the plan and its revisions
+
+#### tasks — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution, and followed the format of `specs/004-dashboard-and-insights/tasks.md`. The agent also listed the existing test files and read the review and import pages to name the files each task changes

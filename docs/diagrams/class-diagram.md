@@ -179,6 +179,7 @@ classDiagram
     class UserSettings {
         +string userId
         +string weekStart
+        +Currency combinedCurrency
     }
     class Category {
         +string id
@@ -230,10 +231,16 @@ classDiagram
         +number count
     }
     class FxRate {
-        +string date
-        +number rate
+        +string rateText
         +string rateDate
         +string source
+        +string checkedOn
+        +string obtainedAt
+        +string failedAt
+    }
+    class CurrencyCount {
+        +Currency currency
+        +number count
     }
     Transaction "*" --> "1" Account : on
     Transaction "*" --> "0..1" Category : filed as
@@ -250,6 +257,7 @@ classDiagram
     Budget ..> SpendingSlice : sums matching
     SpendingSlice ..> Transaction : sums spending
     SpendingRollup ..> Transaction : sums
+    CurrencyCount ..> Transaction : counts every kind
 ```
 
 `amountMinor` is always positive. Which way the money moved, and whether it counts, follows
@@ -302,10 +310,21 @@ without tags, `MONTH#<yyyy-mm>#UNTAGGED#<currency>` (`expenseMinor` and `count` 
 `dimensionId`. Uncategorized spending is the `TOTAL` item's `expenseMinor` minus the month's
 `CAT` items in the same currency, so it has no item. No `DAY#` total is kept: no view reads a
 day.
-`UserSettings` is the `PROFILE` item in `Reference` and holds only `weekStart` (default
-`MONDAY`). It has no `timeZone`: each transaction's `localDate` is its Costa Rica date
-(`America/Costa_Rica`), taken from the clock when the transaction is recorded, not from a
-setting. `baseCurrency` is not stored until feature 05.
+`UserSettings` is the `PROFILE` item in `Reference` and holds `weekStart` (default
+`MONDAY`, feature 03) and `combinedCurrency` (default `CRC`, feature 05), the currency of the
+Transactions page's combined estimate; it changes no stored amount, total, or budget, and not
+the dashboard's currency. There is no base currency. It has no `timeZone`: each transaction's
+`localDate` is its Costa Rica date (`America/Costa_Rica`), taken from the clock when the
+transaction is recorded, not from a setting.
+
+`FxRate` is the one global `Aggregates` item `PK = FX#USD-CRC`, `SK = LATEST` (feature 05):
+the latest BCCR buy rate the product obtained, as the decimal text the BCCR published
+(`rateText`, colones per dollar), the date the BCCR gives it (`rateDate`), `source` ("BCCR
+buy rate"), the Costa Rica date of the last successful check (`checkedOn`), when it was
+obtained (`obtainedAt`), and the last failed attempt (`failedAt`, optional). It holds no user
+data. `CurrencyCount` is the per-user `Aggregates` item `CURRENCY#<currency>`: the number of
+the user's transactions in that currency, of every kind, counted or not, so Settings knows
+whether the user has both currencies.
 
 A `SpendingSlice` is the `Aggregates` item `SLICE#<localDate>#<currency>#<categoryId or
 ->#<tagsetKey>` (feature 003, research R3). It sums the `expense` and `refund` transactions
@@ -699,8 +718,8 @@ classDiagram
     }
     class SettingsActions {
         <<Server Actions>>
-        +getSettings() UserSettings
-        +updateSettings(changes) UserSettings
+        +getSettings() SettingsView
+        +updateSettings(changes) SettingsView
     }
     class AnalyticsLoader {
         <<server-side data loader>>
@@ -1000,7 +1019,7 @@ as a chart series; series colours are never used for a state.
 | 3 | **One primary action per page**, in the `PageHeader`. Everything else, including the shell's "Add transaction", is `secondary` or `link`. Destructive actions are `destructive` and always confirmed |
 | 4 | **Three states per route.** `loading.tsx` renders the `Skeleton`, `error.tsx` renders `ErrorState`, and a page with no data renders one `EmptyState` |
 | 5 | **Months.** Month pages use `MonthPicker` and its default. A month is written "Oct 2026" everywhere, including chart axes; a day is "Oct 14" (with the year only when it is not the current year); a time is "3:00 PM" in Costa Rica time |
-| 6 | **Money.** Every amount goes through `Money`, in its own currency (`amountMinor` in minor units of `currency`), with no amount in another currency beside it; totals are kept per currency and a page shows one currency at a time (`requirements-changes.md`, "Dashboard currency"). A gain or loss goes through `Delta`, signed with + or − |
+| 6 | **Money.** Every amount goes through `Money`, in its own currency (`amountMinor` in minor units of `currency`), with no amount in another currency beside it; totals are kept per currency and a page shows one currency at a time (`requirements-changes.md`, "Dashboard currency"). The one exception is the Transactions page's combined estimate (feature 05): it follows the per-currency figures it combines, never replaces them, marks each figure "≈", and states its rate, the rate's date, and its source on the same line. A gain or loss goes through `Delta`, signed with + or − |
 | 7 | **Layout.** Content is centred with a maximum width of 1200 px. Sections sit on a 2-column grid from 1024 px and in one column below it, in the order of the page's wireframe read left to right, top to bottom. At 360 px nothing scrolls sideways and no figure is cut off |
 | 8 | **Accessibility.** Text contrast is at least 4.5:1. Nothing is told by colour alone: states have an icon and a label, chart series have a label. Every input has a visible label, focus is always visible, and every action is reachable by keyboard |
 | 9 | **Feedback.** Every action shows that it is running (rule on `Button`), and ends in a `Toast` or in field errors. A row that was acted on is removed or updated without reloading the page |
@@ -1501,19 +1520,23 @@ currency shown to the current one, so months before the user had any data are no
 **Question:** what exactly did I spend and receive this month?
 **Data:** `listTransactions(from, to)` for the month, which also returns
 `latestMonthWithData` for the `MonthPicker` default, `listAccounts()`, and `listCatalog()`.
+Only when each currency of the month's summary has a spent or money in figure other than
+zero (feature 05): `getSettings()` and `latestRate()` (`app/lib/fx-loader.ts`, `GET
+/api/fx/rate` with a 2-second limit) in parallel.
 
 ```mermaid
 block-beta
     columns 4
     hdr["PageHeader: Transactions · MonthPicker · primary: Add transaction"]:4
     sum["Summary line, per currency: 42 transactions · Spent ₡52,300 · $3,314.91 · In $2,018.67"]:4
+    est["Secondary text, only with both currencies: the combined estimate, or why there is none"]:4
     tbl["Section: TransactionTable, grouped by day, newest first<br/>Merchant · Category and tags · Account · Type · Amount<br/>a row (TransactionRow) opens TransactionDialog"]:4
 ```
 
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader`, `MonthPicker` | Primary "Add transaction" opens the same `QuickAddTransaction` dialog as the shell's button. No form on the page |
-| 2 | Summary | One line of text | Count, then spent and money in **per currency** for the month; currencies are never added together |
+| 2 | Summary | One line of text | Count, then spent and money in **per currency** for the month, then one combined estimate when both currencies appear: under the summary line, in secondary text, a line from `combinedEstimate` (`app/lib/combined-estimate.ts`) that adds the month's spent and money in in the currency chosen in Settings at the latest BCCR buy rate (`combine` in `shared/fx.ts`, rounded once, half to even), or says why there is no estimate. None when one currency's spent and money in are both zero |
 | 3 | List | `TransactionTable`, rendered on the server, with one `TransactionRow` per transaction | Day sub-headers ("Wed, Oct 14"). Columns: merchant or description; account; type `Badge`; amount in its own currency ("₡14,000", "$27.40"), with no converted amount under it. Money in is `signed` with positive tone; a refund reduces spent. Transfers and card payments are in secondary text with a "Not counted" badge, and their amount is still signed by its direction (+ in, − out), so the row says whether money came in or went out (FR-040). The category `Badge` and every tag `Badge` follow the merchant (an uncategorized row shows a warning-tone "Needs a category" badge) |
 | 4 | Edit | `TransactionDialog`, opened by the row's `TransactionRow` | Read-only: date, account, amount, currency, merchant or description, money in or out, and sources (as in 001). Editable: category (select of the catalog, built-in then own, with no empty choice once a category is set), tags (`ChipSelect`, at most 20), and type (a select of the types of the transaction's direction only: money out offers purchase, SINPE sent, bank transfer sent, between my own accounts, credit card payment; money in offers income, SINPE received, refund, between my own accounts). A line says how it was filed. After a save whose response has `offerRule`, the dialog asks the remember question before it closes (02-S05). "Delete" (`destructive`) opens a `ConfirmDialog` naming the amount, the merchant or description, and the date (01-S10) |
 | 5 | Add | `QuickAddTransaction` (owned by the shell) | Money out / Money in, amount, currency (defaults to the account's), account, date (today), merchant or description, category ("Choose automatically" by default), and a `Disclosure` "More options" with tags (`ChipSelect`). The type is not in the form in feature 002: it is changed after saving, in `TransactionDialog` |
@@ -1539,6 +1562,10 @@ block-beta
 | Deleted | Toast "Transaction deleted" |
 | Changed since opened (409) | "This transaction changed since you opened it. Reload and try again." |
 | Empty month | "No transactions in {month}" · "Your latest transactions are in {latest month}." · button "Go to {latest month}" |
+| Combined estimate (feature 05) | "In {colones \| dollars}, both currencies together: Spent ≈ {amount} · In ≈ {amount}. Estimate at ₡{rate} per dollar, BCCR buy rate of {date}." |
+| Estimate, rate dated before today | The same, ending "BCCR buy rate of {date} ({n} day old \| {n} days old)." |
+| Rate too old | "No combined estimate: the latest BCCR rate is from {date}, more than 7 days old." |
+| No rate | "No combined estimate: the BCCR rate couldn't be loaded." |
 | No transactions at all | Same `EmptyState` as the dashboard |
 
 `{merchant}` in the wording is the transaction's `merchantRaw` as stored, never the
@@ -1759,19 +1786,22 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 #### Settings `/settings`
 
 **Question:** how do I change how the app counts and names things?
-**Data:** `listCatalog()`, and `getSettings()` from feature 03. In feature 002 the page has
-only the Categories and Tags sections; Preferences joins it with feature 03, the first that
-reads the week start.
+**Data:** `listCatalog()`, and `getSettings()` from feature 03, which from feature 05 returns
+`SettingsView` with `currencies`; only when `currencies` holds both, `latestRate()` with a
+2-second limit. In feature 002 the page has only the Categories and Tags sections;
+Preferences joins it with feature 03, the first that reads the week start.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
-| 1 | Preferences (feature 03) | `PreferencesForm` | Week starts on (Monday to Sunday) only; "Save" |
+| 1 | Preferences (feature 03) | `PreferencesForm` | Week starts on (Monday to Sunday); from feature 05, for a user with accounts or transactions in both currencies only, "Combined figures in" (Colones, Dollars) with its hint and, under it, the rate line from `rateLine`; "Save" sends both fields |
 | 2 | Categories | `CatalogEditor` | Built-in categories with a "Built-in" `Badge`, then the user's own; one inline field "New category" with "Add" |
 | 3 | Tags | `CatalogEditor` | The user's tags; one inline field "New tag" with "Add" |
 
 | Where | Text |
 |---|---|
 | Week start hint (feature 03) | "Weekly budgets are recalculated when you change this." |
+| Combined currency (feature 05) | "Combined figures in" · options "Colones", "Dollars" · hint "Used only where colones and dollars are added together. Every amount still shows in its own currency." |
+| Rate line (feature 05) | "Latest rate: ₡{rate} per dollar, BCCR buy rate of {date}." (with "({n} day old \| {n} days old)" when the date is before today) · "The BCCR rate couldn't be loaded." |
 | Saved (feature 03) | Toast "Settings saved" |
 | Name taken (409) | "You already have a category called {name}." / "… a tag called {name}." |
 | No tags | "No tags yet. Tags group purchases across categories, for example University or Trip to Panama." |
@@ -1832,7 +1862,6 @@ classDiagram
     class ConflictError
     class GoneError
     class ServiceUnavailableError
-    class FxUnavailableError
     class PriceUnavailableError
     class RequestSchemas {
         <<shared Zod schemas>>
@@ -1865,13 +1894,13 @@ classDiagram
     class PortfolioRouter
     class CatalogRouter
     class SettingsRouter
+    class FxRouter
     AppError <|-- ValidationError
     AppError <|-- UnauthorizedError
     AppError <|-- NotFoundError
     AppError <|-- ConflictError
     AppError <|-- GoneError
     AppError <|-- ServiceUnavailableError
-    AppError <|-- FxUnavailableError
     AppError <|-- PriceUnavailableError
     ApiHandler --> ErrorHandler
     ApiHandler --> TransactionsRouter
@@ -1888,6 +1917,7 @@ classDiagram
     ApiHandler --> PortfolioRouter
     ApiHandler --> CatalogRouter
     ApiHandler --> SettingsRouter
+    ApiHandler --> FxRouter
     ErrorHandler ..> AppError : maps
     TransactionsRouter ..> AuthContext
     TransactionsRouter ..> RequestSchemas
@@ -1899,8 +1929,9 @@ authenticates the Gmail ingest token through `ConnectionService` instead.
 `ErrorHandler` maps `ValidationError` to 400, `UnauthorizedError` to 401, `NotFoundError` to
 404, `ConflictError` to 409, `GoneError` to 410 (an email no longer stored, 01-S08c),
 `ServiceUnavailableError` to 503 `UNAVAILABLE` (the bank's DKIM key could not be looked up
-right now, so the Gmail script sends the alert again), `FxUnavailableError` and
-`PriceUnavailableError` to 503, and anything else to 500, always as `{code, message}`.
+right now, so the Gmail script sends the alert again), `PriceUnavailableError` to 503, and
+anything else to 500, always as `{code, message}`. No route fails for want of an exchange
+rate (feature 05): `GET /api/fx/rate` answers `200` with the stored rate or `null`.
 
 **Routes per router.** Each route calls the service method named in its sequence diagram.
 
@@ -1919,7 +1950,8 @@ right now, so the Gmail script sends the alert again), `FxUnavailableError` and
 | `BrokersRouter` | `GET /api/brokers`, `POST /api/brokers`, `PUT /api/brokers/{id}` | `BrokerService` |
 | `PortfolioRouter` | `GET /api/portfolio/valuation`, `GET /api/portfolio/liquidation`, `GET /api/portfolio/quote?ticker=` | `ValuationService` |
 | `CatalogRouter` | `GET /api/catalog`, `POST /api/categories`, `POST /api/tags` | `CatalogService` |
-| `SettingsRouter` | `GET /api/settings`, `PUT /api/settings` | `SettingsService` |
+| `SettingsRouter` | `GET /api/settings` and `PUT /api/settings`, both returning `SettingsView` (`UserSettings` plus `currencies`, feature 05) | `SettingsService` |
+| `FxRouter` | `GET /api/fx/rate` (feature 05): `200 {rate: FxRate \| null}` | `FxService` |
 
 **Request bodies that changed.** `NewAccount` is `{name, bank, currency, iban?,
 cardLast4s[]}`; `iban` is `CR` plus 20 digits (spaces removed, upper-cased) and each card entry
@@ -1943,8 +1975,9 @@ returns `RuleSaved {rule, filed}`. `NewCatalogEntry` is `{name}`, trimmed, 1 to 
 characters. `NewBudget` is `{name, currency, limitMinor, period, startDate?, endDate?,
 categoryIds, tagIds}`; `BudgetChanges` is `{name?, limitMinor?, period?, startDate?, endDate?,
 categoryIds?, tagIds?, version}` and has no `currency` (a budget's currency is fixed at
-creation). `SettingsChanges` is `{weekStart}`, where `weekStart` is a day name
-(`MONDAY` to `SUNDAY`); there is no time zone setting. `GET /api/investments/flows`
+creation). `SettingsChanges` is `{weekStart?, combinedCurrency?}` with at least one field
+(feature 05), merged into the stored settings, where `weekStart` is a day name (`MONDAY` to
+`SUNDAY`) and `combinedCurrency` is `CRC` or `USD`; there is no time zone setting. `GET /api/investments/flows`
 takes `months` from 1 to 24 (default 12).
 
 ### 3b. Configuration and factories
@@ -2028,6 +2061,8 @@ classDiagram
         +txn(date, id)$ string
         +inv(date, id)$ string
         +month(month, dimension, id?, currency)$ string
+        +fxLatest()$ Key
+        +currencyCount(currency)$ string
         +slice(localDate, currency, categoryId, tagsetKey)$ string
         +budget(id)$ string
         +holding(brokerId, ticker)$ string
@@ -2076,8 +2111,10 @@ classDiagram
         +getHoldings(userId) Holding[]
         +getCash(userId) BrokerCash[]
         +putHolding(userId, holding, expectedVersion) void
-        +getFxRate(date) FxRate
-        +putFxRate(rate) void
+        +getFxLatest() FxRate
+        +putFxLatest(rate) void
+        +markFxFailure(at) void
+        +getCurrencyCounts(userId) CurrencyCount[]
         +getPrices(tickers) Price[]
         +putPrice(price) void
     }
@@ -2170,6 +2207,9 @@ needs one rule), and `listRules` queries every `RULE#` of the user (a statement 
 them once). `listUncategorized` queries the **uncategorized** index by `uncatPK`, newest
 first. Feature 002 builds only `addItems(deltas)` of `AggregateRepository`, one `ADD` update
 per rollup key; its read methods arrive with features 03 and 04, which show the totals.
+Feature 05 adds the global rate item: `getFxLatest` reads `FX#USD-CRC` / `LATEST`,
+`putFxLatest` puts it unless the stored `rateDate` is newer, and `markFxFailure` sets
+`failedAt`; `getCurrencyCounts` is one `BatchGetItem` of the user's two `CURRENCY#` items.
 `getInvestmentMonths` is one `BatchGet` of the
 `MONTH#<yyyy-mm>#INV` items for the months asked for. Repositories strip `PK` and `SK` before
 returning items, so services never see key strings.
@@ -2318,7 +2358,10 @@ transaction: `expense` adds to `expenseMinor`, `refund` subtracts, `income` adds
 `incomeMinor`, `count` moves by 1, whatever the category) and the `UNTAGGED` delta (`expense`
 and `refund` transactions with no tag), netted per key with the others, so a category-only
 edit writes no `TOTAL` delta; the worst-case merge plans at most 74 items. Feature 05 adds
-`FxService` for transfers between accounts in different currencies.
+the `CURRENCY#<currency>` delta as a separate term for every transaction of every kind,
+`excluded` included: `+1` for each new version, `−1` for each old one, netted per key with
+the others, so a create is `+1`, a delete `−1`, an edit `0`, and a merge of two into one `−1`;
+the worst-case merge plans at most 75 items. No write converts an amount.
 
 ---
 ## 5. Module 01: Accounts and Ingestion
@@ -2748,8 +2791,8 @@ classDiagram
         +Tag[] tags
     }
     class SettingsService {
-        +get(userId) UserSettings
-        +update(userId, changes) UserSettings
+        +get(userId) SettingsView
+        +update(userId, changes) SettingsView
     }
     class GlobalCatalogSeed {
         <<deploy-time seed>>
@@ -2977,52 +3020,68 @@ tail, and writes the headline (`app/lib/breakdown.ts`).
 classDiagram
     direction LR
     class FxService {
-        +toUsd(amountMinor, currency, localDate) UsdConversion
-        -convert(amountMinor, rate) number
+        +latest(today) FxRate
     }
     class FxRateProvider {
         <<interface>>
-        +rateFor(date) FxRate
+        +latest(today) FxRate
     }
     class BccrRateProvider {
         -string endpoint
         -string indicator
         -string token
-        +rateFor(date) FxRate
+        +latest(today) FxRate
         -buildUrl(fromDate, toDate) string
-        -parseSeries(json) FxRate[]
+        -parseSeries(text) FxRate
     }
-    class UsdConversion
+    class Fx {
+        <<shared/fx.ts>>
+        +parseRate(rateText)$ Fraction
+        +combine(ownMinor, otherMinor, rateText, target)$ number
+    }
+    class FxRouter
     class FxRate
     class AggregateRepository
     class ParameterStore
-    class FxUnavailableError
     FxRateProvider <|.. BccrRateProvider
+    FxRouter --> FxService
     FxService --> FxRateProvider
-    FxService --> AggregateRepository : FX# cache
-    FxService ..> UsdConversion : returns
-    FxService ..> FxUnavailableError : throws
+    FxService --> AggregateRepository : FX#USD-CRC LATEST
     BccrRateProvider --> ParameterStore : /FinanceApp/bccr/*
     BccrRateProvider ..> FxRate : returns
 ```
 
-- `FxService.toUsd` returns the amount unchanged with rate `1.0` for USD. For CRC it reads
-  `FX#USD-CRC#<date>`, asks the provider on a cache miss, and stores the result.
-- `convert` divides with exact integer arithmetic and rounds half-to-even to cents.
-- `BccrRateProvider` reads `endpoint`, `indicator`, and `token` from Parameter Store once per
-  Lambda container. `buildUrl` produces
-  `{endpoint}/{indicator}/series?fechaInicio=yyyy/mm/dd&fechaFin=yyyy/mm/dd&idioma=ES`,
-  with the query built by `URLSearchParams`. Every request sends the header
-  `Authorization: Bearer <token>`.
-- `parseSeries` reads `datos[0].series`, an array of `{ fecha, valorDatoPorPeriodo }` where
-  `fecha` is the date and `valorDatoPorPeriodo` is the colones-per-dollar rate. A non-`200`
-  status or an empty `series` array means no rate.
-- When a date has no rate (weekend or holiday), the provider asks for the 7 days before and
-  returns the latest earlier rate with its own `rateDate`.
-- If BCCR cannot be reached and nothing is cached, `FxUnavailableError` (503) is thrown and
-  the save is refused instead of using a guessed rate.
+- No transaction is converted when it is saved: a transaction has no USD amount and no rate,
+  and totals and budgets stay per currency. The rate is used only for the Transactions page's
+  combined estimate, computed when the page is shown and never stored.
+- `FxService.latest(today)` reads `FX#USD-CRC` / `LATEST`. When its `checkedOn` is today it
+  returns it without calling the BCCR. Within 10 minutes of `failedAt` it returns the item as
+  it is, or none. Otherwise it asks the provider once; on success it puts `LATEST` with
+  `checkedOn = today` and `source` "BCCR buy rate", unless the stored `rateDate` is newer, and
+  on failure it sets `failedAt` and returns the stored item. Whether a rate is fresh, aged, or
+  more than 7 days old is decided by the page from `rateDate`.
+- `BccrRateProvider` reads the `endpoint` and `token` from Parameter Store once per Lambda
+  container, with decryption. `buildUrl` produces
+  `{endpoint}/{indicator}/series?fechaInicio=yyyy/mm/dd&fechaFin=yyyy/mm/dd&idioma=ES` for
+  `today − 7` to `today`, with the query built by `URLSearchParams`, and the request sends
+  `Authorization: Bearer <token>` with a 1.5-second limit (`AbortSignal.timeout`). The token
+  and the header are never logged; the provider logs only the status, the duration, and the
+  `rateDate` it found.
+- `parseSeries` reads `datos[0].series`, an array of `{ fecha, valorDatoPorPeriodo }`, and
+  takes the entry with the latest `fecha` on or before today whose value is a positive number,
+  with its own date. The value's text is taken from the JSON source text (`JSON.parse` with a
+  reviver reading `context.source`), so no binary floating point touches the rate. A non-`200`
+  status, a malformed body, an empty series, a value that is not positive, or a timeout means
+  no rate.
+- `combine(ownMinor, otherMinor, rateText, target)` turns the rate text into an exact fraction
+  with `BigInt`, adds the other currency's minor units converted at it to the amount already
+  in `target`, and rounds the sum once, half to even, to the cent for dollars and to a whole
+  colón for colones.
+- `FxRouter` answers `GET /api/fx/rate` with `200 {rate}` or `200 {rate: null}`, and never
+  fails because of the BCCR.
 
 ---
+
 ## 10. Module 07: Investments
 
 ### 10a. Recording, fees, and brokers

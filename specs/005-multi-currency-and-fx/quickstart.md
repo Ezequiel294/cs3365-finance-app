@@ -82,7 +82,18 @@ With the four sample accounts of `docs/samples/README.md`:
    `api/scripts/generate-statement.ts` produces, as 001's quickstart does, and record the
    time from upload to result in `requirements-changes.md` ("Import speed") next to the
    earlier measurements; it must stay within 15 seconds.
-6. **Timing (SC-006)**: Open a month with both currencies twice; the second view does not
-   call the BCCR (no new BCCR log line for the day), and both pages appear within 2 seconds.
+6. **Rate wait (FR-012, SC-006)**: Open a month with both currencies twice; the second view
+   does not call the BCCR (no new BCCR log line for the day). With the day's rate not yet
+   held, neither the Transactions page nor the Settings page waits more than 2 seconds for
+   it (the unit tests force the slow case; on the deployed app, check the BCCR log line's
+   duration).
+6a. **Estimate timing (SC-006)**: For a test user, record 5,000 purchases in one month across
+   both currencies with
+   `<aws-env> npx tsx api/scripts/generate-budget-load.ts --user <sub> --transactions 5000 --budgets 0 --month <yyyy-mm>`
+   (004 research R10). With the day's rate already held, open that month's Transactions page
+   and time it as 004's quickstart §3 does (Chrome DevTools, "Mid-tier mobile" profile): the
+   page, with its estimate line, is shown within 1 second. Record the time in `demo.md`; if
+   it is over, record it and revise research R5 in a `revise(implement)` commit before
+   changing the code.
 7. **Terms (research R10)**: Read the BCCR's "Términos de Uso" page and record what it
    permits in research R10.

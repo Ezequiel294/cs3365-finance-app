@@ -343,3 +343,24 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. The command read the active feature's artifacts, the code, and the constitution
+
+### 005-multi-currency-and-fx
+
+#### specify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/005-multi-currency-and-fx Multi-currency and FX (1-pager 05) @docs/one-pagers/05-multi-currency-and-fx.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/05-multi-currency-and-roles.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md @specs/002-categorization-and-rules/spec.md @specs/003-budgets-and-limits/spec.md @specs/004-dashboard-and-insights/spec.md
+
+**Context**
+
+- `docs/one-pagers/05-multi-currency-and-fx.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (nothing converted when received or spent, combined figures are estimates at the latest BCCR rate, the dashboard converts nothing, 05-S03 to 05-S05 removed)
+- `docs/backlog.md` — 05-S03 (pair the two sides of a transfer) ranked 11th, and 01-S11 (colones statements) awaiting samples
+- `docs/diagrams/sequences/05-multi-currency-and-roles.md` — the flows for 05-S01, 05-S02, and 05-S06
+- `docs/personas.md` — the people the stories name
+- `specs/001-accounts-and-transaction-ingestion/spec.md` — how each route records an amount in its own currency
+- `specs/002-categorization-and-rules/spec.md` — the per-currency totals
+- `specs/003-budgets-and-limits/spec.md` — the per-currency budgets
+- `specs/004-dashboard-and-insights/spec.md` — the one-currency dashboard and its currency switch
+- Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (§1a, §9, and the Transactions page of §2d), `docs/diagrams/bank-formats.md` (the currency rules of each template), and `docs/samples/README.md`

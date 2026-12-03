@@ -429,7 +429,9 @@ A second, dry run found 0 items in the four partitions of each table and no obje
   on a faster connection and time both pages in a browser on a mid-range phone or Chrome's
   "Mid-tier mobile" profile (the API part is about 461 ms for the dashboard and 315 ms for
   "Money in and out", Phase 7).
-- The full backfills (quickstart.md §2 without `--user`, and 003's `backfill-slices.ts`) for
-  the transactions 001 to 003 recorded before these deployments, which this run did not read.
-  Until they run, an existing user's dashboard misses those months.
 - 001's T171 (phone timings of quick-add), the exception carried from 001.
+
+The full backfills (quickstart.md §2 without `--user`, and 003's `backfill-slices.ts`) are not
+needed. No user existed in the pool when 003 deployed, and the only real user signed up on
+2026-12-02 at 20:29 CST, after 004's rollup writes were live, so the app wrote their month
+totals and daily slices as each transaction was saved.

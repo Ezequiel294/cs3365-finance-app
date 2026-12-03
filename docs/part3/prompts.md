@@ -364,3 +364,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `specs/003-budgets-and-limits/spec.md` — the per-currency budgets
 - `specs/004-dashboard-and-insights/spec.md` — the one-currency dashboard and its currency switch
 - Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (§1a, §9, and the Transactions page of §2d), `docs/diagrams/bank-formats.md` (the currency rules of each template), and `docs/samples/README.md`
+
+#### clarify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution

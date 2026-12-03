@@ -42,6 +42,14 @@ This feature builds on features 001 to 004: the transactions and their currencie
 records, the per-currency totals of 002, the per-currency budgets of 003, and the
 one-currency pages of 004. It changes no stored amount.
 
+## Clarifications
+
+### Session 2026-12-02
+
+- Q: Should the "Combined figures in" setting and its rate line appear on the Settings page for everyone, or only for users who have accounts or transactions in both currencies? → A: Only when the user has accounts in both currencies, or any transaction in the currency none of their accounts uses.
+- Q: When the transaction list needs a rate the product doesn't have yet and the BCCR service is slow, how long should the page wait before showing the month without the combined estimate? → A: Up to 2 seconds, then the page is shown without waiting further.
+- Q: Should the "Combined figures in" choice also decide which currency the dashboard and "Money in and out" open on? → A: No. The setting affects only combined estimates; the dashboard and "Money in and out" keep feature 004's rule.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - 05-S01 See every amount in the currency it occurred in (Priority: P1)
@@ -107,14 +115,16 @@ Dollars in Settings and read "Spent ≈ $3,417.27".
    rate, its date, and its source, for example "In colones, both currencies together: Spent ≈
    ₡1,746,053 · In ≈ ₡1,031,439. Estimate at ₡510.95 per dollar, BCCR buy rate of Dec 2,
    2026."
-2. **Given** the Settings page, **When** the user opens it, **Then** it shows "Combined
+2. **Given** a user with accounts in both currencies, or with a transaction in the currency
+   none of their accounts uses, **When** they open Settings, **Then** it shows "Combined
    figures in" with the choices Colones and Dollars, Colones chosen unless the user changed
    it, and under it the latest rate with its date and source (for example "Latest rate:
    ₡510.95 per dollar, BCCR buy rate of Dec 2, 2026.").
 3. **Given** "Combined figures in" is Colones, **When** the user changes it to Dollars and
    saves, **Then** a confirmation says the settings were saved, and every combined estimate
    is shown in dollars from then on (for example "In dollars, both currencies together:
-   Spent ≈ $3,417.27"); no stored amount, total, or budget changes. The user can change it
+   Spent ≈ $3,417.27"); no stored amount, total, or budget changes, and the dashboard and
+   "Money in and out" still open on the currency feature 004's rule picks. The user can change it
    back at any time.
 4. **Given** a combined estimate, **When** it is computed, **Then** the amounts in the other
    currency are converted at the latest rate, added to the amounts already in the chosen
@@ -137,6 +147,10 @@ Dollars in Settings and read "Spent ≈ $3,417.27".
 9. **Given** an estimate shown for October, **When** the user opens October again after a
    newer rate has been obtained, **Then** the estimate is recomputed at the newer rate and
    states the newer rate and date; the per-currency figures are unchanged.
+10. **Given** a user whose accounts are all in one currency and who has no transaction in
+    the other, **When** they open Settings, **Then** neither "Combined figures in" nor the
+    rate line is shown; **and when** they later record a transaction in the other currency,
+    or add an account in it, **Then** both appear, with Colones chosen.
 
 ---
 
@@ -190,8 +204,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 ### Edge Cases
 
-- A user whose accounts and transactions are all in one currency: no combined estimate and
-  no rate appear anywhere except the Settings line, and nothing needs to be set.
+- A user whose accounts and transactions are all in one currency: no combined estimate, no
+  rate, and no "Combined figures in" setting appear anywhere, and nothing needs to be set.
+- A user whose second-currency transactions or account are all deleted: the setting and the
+  rate line are hidden again, and the choice made earlier is kept for if they return.
 - A month with spending in colones only and money in in dollars only: the summary has figures
   in both currencies, so the estimate is shown, each of its two figures combining whatever
   each currency holds.
@@ -203,6 +219,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   and its own date is stated, with its age.
 - The rate changes during the day: an estimate shown after the newer rate is obtained uses
   it; one already on screen is not updated while open.
+- The rate source is slow when the first page of the day needs the new rate: after 2
+  seconds the page is shown with the previous rate and its age, or, with none of the last 7
+  days, with "No combined estimate: the BCCR rate couldn't be loaded."; a later view uses the
+  new rate once it has been obtained.
 - The rate source answers with something that is not a rate (an error, an empty series, a
   value that is not a positive number): it is treated as no rate, and the last known rate,
   if 7 days old or less, keeps being used.
@@ -231,10 +251,12 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - **FR-005**: When the transaction list's summary for a month has figures in both currencies,
   the page MUST show one combined estimate of spent and money in, in the currency chosen in
   Settings, each figure marked "≈".
-- **FR-006**: Users MUST be able to choose, on the Settings page, the currency of combined
-  figures ("Combined figures in": Colones or Dollars), Colones by default, and change it at
+- **FR-006**: Users with accounts in both currencies, or with any transaction in the
+  currency none of their accounts uses, MUST be able to choose, on the Settings page, the
+  currency of combined figures ("Combined figures in": Colones or Dollars), Colones by default, and change it at
   any time. The choice MUST change only how combined estimates are shown, never a stored
-  amount, total, or budget.
+  amount, total, or budget, and never the currency the dashboard and "Money in and out" open
+  on, which keeps feature 004's rule.
 - **FR-007**: Every combined estimate MUST state the rate used (colones per dollar), the date
   of that rate, and its source by name ("BCCR buy rate"), on the same line as the figure.
 - **FR-008**: A combined estimate MUST use the latest official BCCR rate the product has
@@ -253,9 +275,12 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   rate it obtained while that rate is 7 days old or less, stating its age (FR-011). When no
   rate of the last 7 days is available, it MUST show per-currency figures only and say that
   the rate could not be loaded. The loss of the rate MUST NOT block or delay recording,
-  importing, filing, budgets, the dashboard, or any other page.
-- **FR-013**: The Settings page MUST show the latest rate with its date and source under
-  "Combined figures in", or say that the rate could not be loaded.
+  importing, filing, budgets, the dashboard, or any other page. A page that needs a rate it
+  has not yet obtained MUST NOT wait more than 2 seconds for it; past that, it MUST be shown
+  with the latest rate of the last 7 days, or without the estimate as above.
+- **FR-013**: Wherever "Combined figures in" is shown, the Settings page MUST show the latest
+  rate with its date and source under it, or say that the rate could not be loaded. Neither
+  is shown to a user without accounts or transactions in both currencies.
 
 **Imports keep their currency (05-S06)**
 
@@ -311,7 +336,9 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   (0 occurrences), and every recording, import, filing, budget, and dashboard scenario of
   features 001 to 004 still passes.
 - **SC-006**: The combined estimate for a month of 5,000 transactions across two currencies is
-  shown within 1 second, as part of the transaction list.
+  shown within 1 second, as part of the transaction list, when the rate is already obtained;
+  when it must be obtained, the page never waits more than 2 seconds for it (100% of slow or
+  failing rate responses in the tests).
 - **SC-007**: A user with one account and one currency sees no combined estimate and sets
   nothing (0 steps added to features 001 to 004 for that user).
 

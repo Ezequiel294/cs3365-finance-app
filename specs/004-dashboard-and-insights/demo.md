@@ -429,10 +429,6 @@ A second, dry run found 0 items in the four partitions of each table and no obje
   on a faster connection and time both pages in a browser on a mid-range phone or Chrome's
   "Mid-tier mobile" profile (the API part is about 461 ms for the dashboard and 315 ms for
   "Money in and out", Phase 7).
-- 001's SC-004 (import within 15 s): re-time a 5,000-row statement import. Every counted row of
-  a month now adds to that month's `TOTAL` item, and the import never runs two writes that
-  share a rollup item at the same time (002 research R8), so a month's writes may now run one
-  after another. If it is over 15 s, revise research R3 and 002 R8 before changing the code.
 - The full backfills (quickstart.md §2 without `--user`, and 003's `backfill-slices.ts`) for
   the transactions 001 to 003 recorded before these deployments, which this run did not read.
   Until they run, an existing user's dashboard misses those months.

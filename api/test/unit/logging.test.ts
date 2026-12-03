@@ -371,3 +371,75 @@ describe("Feature 004 logs carry no amounts, names, or merchants (constitution V
     ddb.restore();
   });
 });
+
+// 005 T044: the BCCR check, the rate route, a settings save, the currency backfill, and a write
+// with its CURRENCY delta log no token, Authorization header, amount, or merchant
+// (constitution VII; research R10).
+describe("Feature 005 logs carry no token, header, amount, or merchant (constitution VII)", () => {
+  const TOKEN = "bccr-token-SECRETO-9f8e7d";
+  const SECRET_005 = [TOKEN, "Bearer", "authorization", "Authorization", "6543210", "65,432", "₡65", "PANADERIA SOL", "panaderia sol", "511.12345"];
+  const expectClean005 = () => {
+    expectClean();
+    const text = logged();
+    for (const value of SECRET_005) expect(text, `log contains "${value}"`).not.toContain(value);
+  };
+
+  async function app(answer: "ok" | "fail" | "hang", writesFail: { on: boolean }) {
+    const { FakeAggregates } = await import("../helpers/fake-aggregates");
+    const { FxService } = await import("../../src/services/fx-service");
+    const { SettingsService } = await import("../../src/services/settings-service");
+    const { BccrRateProvider } = await import("../../src/fx/bccr-rate-provider");
+    const { FixedClock } = await import("../../src/clock");
+    const { AppLogger } = await import("../../src/logger");
+    const { Logger } = await import("@aws-lambda-powertools/logger");
+    const logger = new AppLogger(new Logger() as never);
+    const ref = new FakeReference();
+    ref.seed("user-1", account({ id: "acc-1" }));
+    const aggs = new FakeAggregates();
+    const txns = new FakeTransactions();
+    const clock = new FixedClock(new Date("2026-12-02T18:00:00Z"));
+    const body = '{"datos":[{"series":[{"fecha":"2026-12-02","valorDatoPorPeriodo":511.12345}]}]}';
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      if (answer === "fail") return new Response(`{"error":"token ${TOKEN} refused"}`, { status: 401 });
+      if (answer === "hang") return new Promise((_r, reject) => init.signal?.addEventListener("abort", () => reject(new Error(`aborted with Bearer ${TOKEN}`))));
+      return new Response(body, { status: 200 });
+    }) as unknown as typeof fetch;
+    const provider = new BccrRateProvider({ fetch: fetchImpl, parameters: { get: async () => ({ "/FinanceApp/bccr/endpoint": "https://bccr.example/api", "/FinanceApp/bccr/token": TOKEN }) }, path: "/FinanceApp/bccr", indicator: "317", logger, timeoutMs: 20 });
+    const transactionService = new TransactionService({ reference: ref, catalog: ref, transactions: txns, aggregates: aggs, clock, store: { async transactWrite(i: unknown[]) { if (writesFail.on) throw new Error("CURRENCY#CRC 6543210 PANADERIA SOL"); txns.apply(i); ref.apply(i); aggs.apply(i); } } });
+    const factory = new TestFactory({
+      transactionService,
+      fxService: new FxService({ store: aggs, provider, clock }),
+      settingsService: new SettingsService({ settings: ref, accounts: ref, counts: aggs }),
+    });
+    return createApp(factory, logger);
+  }
+
+  it.each(["ok", "fail", "hang"] as const)("a BCCR check (%s) through GET /api/fx/rate, a settings save, and a write with its CURRENCY delta, saved and failed", async (answer) => {
+    const writesFail = { on: false };
+    const a = await app(answer, writesFail);
+    const send = (method: string, path: string, body?: unknown) => a.resolve(httpEvent({ method, path, body }), lambdaContext);
+    expect((await send("GET", "/api/fx/rate")).statusCode).toBe(200);
+    expect((await send("PUT", "/api/settings", { combinedCurrency: "USD" })).statusCode).toBe(200);
+    const purchase = { accountId: "acc-1", direction: "out", amountMinor: 6543210, currency: "CRC", localDate: "2026-12-02", merchantRaw: "PANADERIA SOL" };
+    expect((await send("POST", "/api/transactions", purchase)).statusCode).toBe(201);
+    writesFail.on = true;
+    expect((await send("POST", "/api/transactions", purchase)).statusCode).toBe(500);
+    expect(sink.calls.some((c) => c[1] === "bccr rate check")).toBe(true);
+    expectClean005();
+  });
+
+  it("the currency backfill prints counts only", async () => {
+    const { DynamoDBClient } = await import("@aws-sdk/client-dynamodb");
+    const { DynamoDBDocumentClient, PutCommand, QueryCommand } = await import("@aws-sdk/lib-dynamodb");
+    const { mockClient } = await import("aws-sdk-client-mock");
+    const { backfillCurrencyCounts } = await import("../../scripts/backfill-currency-counts");
+    const ddb = mockClient(DynamoDBDocumentClient);
+    ddb.on(QueryCommand).resolves({ Items: [{ PK: "USER#u1", SK: "TXN#2026-12-01#a", localDate: "2026-12-01", kind: "purchase", currency: "CRC", amountMinor: 6543210, merchantRaw: "PANADERIA SOL" }] });
+    ddb.on(PutCommand).resolves({});
+    const r = await backfillCurrencyCounts(DynamoDBDocumentClient.from(new DynamoDBClient({ region: "us-east-2" })), { transactionsTable: "T", aggregatesTable: "A", user: "u1" });
+    const line = `read ${r.scanned} items, ${r.transactions} transactions, put ${r.counts} currency counts`;
+    for (const value of SECRET_005) expect(line).not.toContain(value);
+    expect(Object.values(r).every((v) => typeof v === "number")).toBe(true);
+    ddb.restore();
+  });
+});

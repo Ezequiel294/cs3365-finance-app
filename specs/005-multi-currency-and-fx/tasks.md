@@ -185,11 +185,11 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 **Purpose**: Checks that span every story
 
-- [ ] T044 [P] Extend `api/test/unit/logging.test.ts`: a BCCR call (success, failure, timeout), `GET /api/fx/rate`, a settings save, the currency backfill, and a transaction write with its `CURRENCY` delta never log the token, the `Authorization` header, an amount, or merchant text (constitution VII; research R10)
-- [ ] T045 Check `/transactions` (`app/(app)/transactions/page.tsx`) with the estimate, too-old, and unavailable lines, and `/settings` (`app/(app)/settings/PreferencesForm.tsx`) with and without "Combined figures in", at 360 × 640 px: no horizontal scrolling, nothing cut off, the estimate in secondary text under the summary, contrast 4.5:1 (class diagram 2b rules 7 and 8); fix what fails in the page's own files
+- [X] T044 [P] Extend `api/test/unit/logging.test.ts`: a BCCR call (success, failure, timeout), `GET /api/fx/rate`, a settings save, the currency backfill, and a transaction write with its `CURRENCY` delta never log the token, the `Authorization` header, an amount, or merchant text (constitution VII; research R10)
+- [X] T045 Check `/transactions` (`app/(app)/transactions/page.tsx`) with the estimate, too-old, and unavailable lines, and `/settings` (`app/(app)/settings/PreferencesForm.tsx`) with and without "Combined figures in", at 360 × 640 px: no horizontal scrolling, nothing cut off, the estimate in secondary text under the summary, contrast 4.5:1 (class diagram 2b rules 7 and 8); fix what fails in the page's own files
 - [ ] T045a Time SC-006 as quickstart.md §4 step 6a says (5,000 purchases in one month across both currencies with `api/scripts/generate-budget-load.ts --month`, the rate already held, the Transactions page in Chrome's "Mid-tier mobile" profile) and record the time in `specs/005-multi-currency-and-fx/demo.md`; if it is over 1 second, record it and revise research R5 in a `revise(implement)` commit before changing the code
 - [ ] T046 Read the BCCR's "Términos de Uso" page and record what it permits in `specs/005-multi-currency-and-fx/research.md` R10 (quickstart.md §4 step 7; a person does it if the agent cannot read the page)
-- [ ] T047 Run every scenario of `specs/005-multi-currency-and-fx/quickstart.md` on the deployed app and record the results in `specs/005-multi-currency-and-fx/demo.md`
+- [X] T047 Run every scenario of `specs/005-multi-currency-and-fx/quickstart.md` on the deployed app and record the results in `specs/005-multi-currency-and-fx/demo.md`
 
 ---
 

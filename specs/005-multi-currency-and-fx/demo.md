@@ -278,3 +278,74 @@ from the files), 11 of 11:
 Needs a person: a real BAC alert in dollars for a colones card through Gmail (S3.5). The
 fixture's DKIM signature no longer matches its changed body, so it cannot go through the
 deployed `POST /ingest/gmail`, which verifies DKIM; it is covered by the unit test above.
+
+## Phase 6: Polish
+
+### T044: logs
+
+`logging.test.ts` gains a 005 case, run three times, with the BCCR answering, refusing with a
+body that holds the token, and never answering (aborted at the provider's limit with an error
+whose message holds the token): `GET /api/fx/rate`, a settings save, and a transaction write
+with its `CURRENCY` delta, saved and then failing with an error whose message holds the
+amount and the merchant; and the currency backfill's printed line. No log line holds the
+token, "Bearer", "Authorization", the amount, the merchant, or the rate's text: the provider
+logs `status`, `durationMs`, and `rateDate` only, the central handler logs the error's name
+and route, and the backfill prints counts. The test passed at once, so it was proved able to
+fail with scratch breaks of the provider's log line: logging the `Authorization` header
+(3 failed, 10 passed) and logging the rate's text (1 failed, 12 passed).
+
+### T045: 360 px, states, and contrast (static check)
+
+Checked in the code. `/transactions`: the estimate, too-old, and unavailable lines are one
+`<p>` in `text-sm text-text-secondary` (001's 4.5:1 token) right under the summary line, which
+keeps its own paragraph and its figures (FR-004); the text wraps at any width, and its longest
+unbroken word is an amount such as "₡147,150,344", so nothing scrolls or is cut at 360 px.
+`/settings`: "Combined figures in" is a `FormField` like "Week starts on", its `select` is
+`w-full` on phones (`sm:max-w-xs` above), the hint is the field's hint (linked by
+`aria-describedby`), and the rate line is a wrapping `<p>` in `text-text-secondary` under the
+select; for a user with one currency neither appears. Nothing needed fixing. **Still needs a
+person**: both pages at 360 × 640 px in a signed-in browser, with a browser accessibility
+audit.
+
+### T045a: SC-006 timing (left unchecked: the browser timing needs a person)
+
+Measured the API side on the deployed app (`~/tmp/p005/sc006.mts`): user
+`synthetic-p3-005perf2` holds October 2026's 5,000 imported dollar rows; one ₡14,000
+colones purchase was added so the month has figures in both currencies, and the rate was
+already held. The month was built with the 5,000-row import rather than
+`generate-budget-load.ts --month`, because this machine's calls to AWS record purchases one
+by one far too slowly for 5,000 (004's T061 stopped at 3,465).
+
+| Read, three runs | `ApiFn` duration |
+|---|---|
+| `GET /api/transactions?from=2026-10-01&to=2026-10-31` (5,001 transactions) | 1,852, 1,684, 1,706 ms |
+| `GET /api/settings` | 200, 135, 123 ms |
+| `GET /api/fx/rate` (rate held, no BCCR call) | 44, 5, 5 ms |
+| `summarize`, `combinedEstimate`, `estimateLine` on the answer (this machine) | 17, 3, 4 ms |
+
+The estimate line read "In colones, both currencies together: Spent ≈ ₡147,150,344 · In ≈
+₡73,198,410. Estimate at ₡440.51 per dollar, BCCR buy rate of Dec 3, 2026." **SC-006 is over
+1 second for this month, on the transaction list's own read**, which the page made before
+005: the estimate's two reads run in parallel after it and add at most about 0.2 s. Recorded
+in research R5 (`c84a409`, `revise(implement)`) before any code change; no code was changed,
+because the fix belongs to 001's month read, not to the estimate. **Still needs a person**:
+the page in Chrome's "Mid-tier mobile" profile, signed in, and a decision on the month read.
+
+### T046: BCCR terms of use (left unchecked: needs a person)
+
+The research's links to the BCCR web service, its usage guide, and its terms now answer 404
+(the BCCR moved to a new website in 2026), and a web search found no "Términos de Uso" page
+for the SDDE service. **Still needs a person** to read the terms on the BCCR's site and record
+what they permit in research R10. The product's use stays as R10 describes it: one successful
+request a day for everyone (one "bccr rate check" line for the whole of 2026-12-03 after every
+check above), at most one retry every 10 minutes during an outage.
+
+### T047: quickstart scenarios
+
+Quickstart §1: 111 files, 816 tests, all pass, including the synth test (no
+`AWS::SSM::Parameter`; `ApiFn` allowed `ssm:GetParameters` on the endpoint and token only;
+`BCCR_INDICATOR=317`). §2: the parameters listed, none read or changed but by `ApiFn`; `317`
+verified as the buy rate against the service. §3: run with `--user` on the synthetic users
+only. §4 step 1 (Phase 3), steps 2, 3, 5, and 6 (Phase 4), step 4 (Phase 5): 37 of 37 checks
+on the deployed API, with the page's own functions deciding what each page shows. Step 6a and
+step 7 are T045a and T046 above. No deploy in this phase: it changed no code.

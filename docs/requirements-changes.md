@@ -49,6 +49,8 @@ why.
 | Same merchant (02-S03, 02-S05) | Merchant descriptors are assumed stable enough that a normalised form matches reliably | Two merchant texts are the same merchant when they differ only in letter case, punctuation, padding, or store numbers (runs of up to 5 digits). A branch's place name, or a run of 6 or more digits such as the account or phone number in a transfer, makes them different merchants | Branches of a chain can be filed differently, and BAC transfers (`TEF A : <account>`) are told apart only by the account number; ignoring it would let a rule for one person's payments file everyone's |
 | Review inbox (02-S06) | Uncategorized transactions are reachable in one step and cleared from one list | Every transaction no rule files waits under "To categorize", except transfers between the user's own accounts and credit card payments, which count as neither spending nor income; those can still be filed from their detail view | The BAC sample alone holds 58 transfers. Asking for a category on money that is not counted would bury the purchases that need one |
 | Categories, tags, and settings (02, 03) | Categories and groups are assumed to exist; managing them is part of the rule editor | Sixteen built-in categories are seeded, the user adds their own categories and tags on a Settings page, and the day the week starts is a setting there | Budgets and filing need a list to pick from, and the earlier design did not say where it came from, so each generator invented one in a different place |
+| What the product can access (06-S02) | One screen lists every connection, import source, and shared budget, and what each exposes | The Connections page lists the three ways data reaches the product: the Gmail connection, statement import, and manual entry. Each states what it can read, whether it has standing access or acts only when the user does, and what is kept and for how long: alert emails and statement files 30 days, transactions until deleted. The page states that no bank account is linked, no bank or email password is held, nothing is shared with another person, and no transaction data is sent to any third party | There are no bank connections and no shared budgets (see Getting transactions in, and Removed from scope), so the Gmail key is the only standing access. Stating what is not there answers the criterion as fully as listing what is |
+| What disconnecting removes (06-S02) | Revoking states plainly what will stop working and what data is removed | Disconnect removes the key and deletes at once every alert email the product still holds for the user, including those under "Emails not understood" and those received through connections replaced earlier. The record that each email was processed is kept without its content, so an email is never recorded twice. Transactions already recorded stay. Statement files are not deleted from the Connections page; they expire 30 days after upload | Without deleting anything, "what data is removed" would be nothing at all, and the emails would outlive the access they came through. All of a user's alerts come from one mailbox, so every held email goes, not only the current connection's. A statement file arrives only when the user chooses it, so there is no standing access to withdraw |
 
 ## Removed from scope
 
@@ -62,7 +64,10 @@ to 05-S05); and device lock, export, deletion, recovery, and suppressing connect
 (06-S01, 06-S03 to 06-S06).
 
 The non-functional requirements tied to those stories are removed with them. Offline manual
-entry (01) is also removed: a transaction is saved only when the device is online.
+entry (01) is also removed: a transaction is saved only when the device is online. Breach
+notification (06, "notified within 72 hours") is also removed: the AWS account allows no
+email or notification service (`aws-environment.md`), and notifying users of a breach is a
+duty of whoever operates the product rather than behavior of the app.
 
 ## Platform
 

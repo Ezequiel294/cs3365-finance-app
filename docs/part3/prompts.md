@@ -808,6 +808,81 @@ Run spec-kit's **analyze** step, read-only, on feature 002 (Categorization and R
 
 - None. The command read the active feature's artifacts, the code, and the constitution
 
+#### analyze, final — 2026-12-02 16:16 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+Run spec-kit's **analyze** step, read-only, on feature 003 (Budgets and Limits) of a student project, **Finance App**. The feature is finished, and this is the final check its Definition of Done requires before its pull request is merged.
+
+## Where
+
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-003`, branch `feature/003-budgets-and-limits`, HEAD `5485fa9`, working tree clean. Use it as your working directory.
+- **Read-only.** Do not edit, stage, or commit anything. No git command that changes state. No builds, installs, tests, deploys, or AWS calls. Never touch the other worktrees (`/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app`, `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-002`); another agent is analyzing 002 in the latter.
+- The only file you may write is the report: `.part3-notes/analyze/003-budgets-and-limits-final-<YYYY-MM-DD>.md` (`.part3-notes/` is excluded from git).
+
+## What to do
+
+1. Follow `.kiro/prompts/speckit.analyze.md` for `specs/003-budgets-and-limits/` against `.specify/memory/constitution.md`. The code is in `app/`, `api/`, `shared/`, `infra/`; `demo.md` records what was verified; the diagrams are in `docs/diagrams/`.
+2. Known decisions, which are not findings unless an artifact contradicts them:
+   - Every task is checked. Converge's LOW task T072 was moved to `docs/backlog.md`, folded into TECH-09 (commit `5485fa9`), as the Definition of Done allows; its MEDIUM task T071 was built.
+   - The slice backfill script was run for synthetic users only; no real user existed when 003 was deployed (the user pool had 0 users).
+   - Feature 001's SC-004 is 15 s (`docs/requirements-changes.md`, Import speed).
+   - Checks that need a person (browser screens, SC-005 timing) are recorded as such in `demo.md`.
+   - Departures from the 1-pager listed in `docs/requirements-changes.md` are intended.
+   - The branch merged 002 (`a98ceb5`), which had merged `main` with 001; the diagram conflicts were resolved to keep every feature's decisions. Check that the diagrams agree with 003's artifacts and code.
+3. A finding is **CRITICAL** when an artifact contradicts a MUST in the constitution, or a requirement has no task and no implementation. Cite the file and line or section for every finding.
+
+## Reply
+
+1. Counts by severity (CRITICAL, HIGH, MEDIUM, LOW).
+2. Each CRITICAL and HIGH finding in one line, with its location.
+3. A one-line verdict: whether the feature meets the Definition of Done's analyze rule (no CRITICAL findings).
+4. The report's path.
+````
+
+**Context**
+
+- `.kiro/prompts/speckit.analyze.md`, `specs/003-budgets-and-limits/`, `.specify/memory/constitution.md`, the code, `demo.md`, and `docs/diagrams/` — the step and what it checks
+- The known decisions, so they were not reported as findings: T072 folded into TECH-09 (`5485fa9`), the slice backfill run for synthetic users only (0 users in the pool when 003 deployed), SC-004 at 15 s, the checks that need a person, and the merge of 002 (`a98ceb5`), whose diagrams it was asked to check
+- Read-only in `review-003` at HEAD `5485fa9`; the report went to `.part3-notes/analyze/003-budgets-and-limits-final-2026-12-02.md`
+- Logged after the run, from its session log
+
+#### analyze, re-run after the fixes for the CRITICAL findings — 2026-12-02 16:33 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+Re-run spec-kit's **analyze** step, read-only, on feature 003 (Budgets and Limits) of a student project, **Finance App**, to confirm that the fixes for the previous final analyze cleared its CRITICAL findings.
+
+## Where
+
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-003`, branch `feature/003-budgets-and-limits`, HEAD `4367e40`, working tree clean. Use it as your working directory.
+- **Read-only.** Do not edit, stage, or commit anything; no git command that changes state; no builds, installs, tests, deploys, or AWS calls. Never touch the other worktrees (`cs3365-finance-app`, `review-002`, `review-004` under `/Users/keisynf/Documents/SoftwareEngineering/Project2/`); another agent is implementing feature 004 in `review-004`.
+- Write only the report: `.part3-notes/analyze/003-budgets-and-limits-final2-<YYYY-MM-DD>.md`.
+
+## What to do
+
+1. Read the previous report, `.part3-notes/analyze/003-budgets-and-limits-final-2026-12-02.md`, then follow `.kiro/prompts/speckit.analyze.md` for `specs/003-budgets-and-limits/` against `.specify/memory/constitution.md` (code in `app/`, `api/`, `shared/`, `infra/`; `demo.md`; diagrams in `docs/diagrams/`).
+2. The fixes since that report: `e521617` adds two rows to `docs/requirements-changes.md` (Deleting a budget, 03-S15; Budget names and count, 03-S02) for C1 and C2; `30646c4` fixes the class diagram's budget cents and Costa Rica time wording (I1, I2); `4367e40` fixes demo.md about real users and the backfill (I3) and records a Mermaid parse (63 blocks, 0 failures). Confirm each is resolved.
+3. Known decisions, not findings unless an artifact contradicts them: every task is checked; T072 (LOW) was folded into backlog item TECH-09; the user pool had 0 users when 003 was deployed; 001's SC-004 is 15 s; checks needing a person are recorded in demo.md; departures listed in `docs/requirements-changes.md` are intended.
+4. A finding is **CRITICAL** when an artifact contradicts a MUST in the constitution, or a requirement has no task and no implementation. Cite file and line for every finding.
+
+## Reply
+
+1. Counts by severity, and for each previous finding (C1, C2, I1, I2, I3): resolved or not.
+2. Each CRITICAL and HIGH finding in one line, with its location.
+3. A one-line verdict on the Definition of Done's analyze rule (no CRITICAL findings).
+4. The report's path.
+````
+
+**Context**
+
+- `.part3-notes/analyze/003-budgets-and-limits-final-2026-12-02.md` — the previous report
+- `e521617`, `30646c4`, and `4367e40` — the fixes for C1, C2, I1, I2, and I3, committed just before this run; the prompt asks to confirm each is resolved
+- Read-only in `review-003` at HEAD `4367e40`, while 004 was being implemented in `review-004`; the report went to `.part3-notes/analyze/003-budgets-and-limits-final2-2026-12-02.md`
+- Logged after the run, from its session log
+
 ### 004-dashboard-and-insights
 
 #### specify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)

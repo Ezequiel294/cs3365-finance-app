@@ -47,7 +47,9 @@ rollup planner; 003-R9: the `PROFILE` item).
      positive number. On success it puts `LATEST` (`checkedOn = today`), unless the stored
      `rateDate` is newer; on failure it sets `failedAt` and returns the stored item.
   The caller gets the rate and its date; whether it is fresh, aged, or too old is decided
-  where it is shown (R5), from the date.
+  where it is shown (R5), from the date. Two first views at the same moment, in different
+  Lambda containers, may both call the BCCR; the put's condition keeps the newer `rateDate`,
+  so the worst case is one extra call that day.
 - **Rationale**: Spec FR-008, FR-010 to FR-012. `docs/aws-environment.md` forbids
   EventBridge, so nothing can fetch on a schedule; the first page that needs the rate each
   day checks it (spec FR-010, revised during planning from "at least once per business day",
@@ -90,6 +92,9 @@ rollup planner; 003-R9: the `PROFILE` item).
   The sum is formed as one fraction and rounded once. The rate text is read from the JSON
   response's source text (`JSON.parse` with a reviver reading `context.source` for
   `valorDatoPorPeriodo`, available in Node.js 24), so no binary floating point touches it.
+  If the value arrives as a JSON string, the string is used as it is. A provider test fails
+  if the source text is unavailable, so a runtime without it is caught before deployment
+  rather than rounded silently.
 - **Rationale**: Spec FR-009, SC-004, and the 1-pager's "Arithmetic precision" (rates to at
   least 6 decimals: the text is kept whole, so every published decimal is kept). Constitution
   VI: integer minor units.
@@ -174,7 +179,12 @@ rollup planner; 003-R9: the `PROFILE` item).
     neither refused nor converted (US3 scenario 6, FR-017);
   - after every create, update, merge, and delete in the service tests, the stored
     transaction has the same `amountMinor` and `currency` and no attribute holding a
-    converted amount or a rate (FR-002, SC-001).
+    converted amount or a rate (FR-002, SC-001);
+  - every place US1 scenario 1 names shows the amount in its own currency with nothing
+    beside it: the transaction row and detail view (`transaction-row.ts`), the review
+    inbox rows (`duplicate-pair.ts` and the "To categorize" row), and the import result's
+    totals, each by a unit test of the function that formats it, with a colones amount and a
+    dollar amount.
 - **Rationale**: 001 already keeps currencies (001-R1); the stories in this feature that
   rest on it need proof, not code. Constitution IV: golden tests on the real samples.
 - **Alternatives considered**: A colones statement fixture (rejected: no real sample exists;

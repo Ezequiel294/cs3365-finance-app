@@ -168,14 +168,14 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 > fail. A test that cannot be made to fail this way does not check the scenario and is
 > rewritten.
 
-- [ ] T039 [P] [US3] Extend `api/test/golden/statements.test.ts`: every recorded row of both samples has the amount printed on its line, to the minor unit, and `currency` `USD`, taken from `Moneda` for BAC and from the account for BN, with no currency asked (S3.1–S3.4, FR-014, FR-015, SC-002)
-- [ ] T040 [P] [US3] Add `api/test/golden/fixtures/bac-card-alert-usd.eml` (a copy of `docs/samples/bac-card-alert.eml` with only its amount line changed to `Monto: USD 12.00`, research R8) and a case in `api/test/golden/alerts.test.ts`, kept apart from the sample cases: a $12.00 purchase in `USD` on "BAC colones", not converted and not refused (S3.5, FR-016); and assert that the two real sample alerts' cases (001) still record ₡2,000.00 and ₡113.00 in `CRC`, adding the assertion where a case checks only other fields (SC-002)
-- [ ] T041 [P] [US3] Extend `api/test/unit/ingest/process-csv.test.ts`: with "BAC dólares" holding a ₡2,000 manual entry, importing `bac-statement-usd.csv` records 65 rows in `USD` and is neither refused nor converted, and the account's transactions keep both currencies (S3.6, FR-017); a BAC statement whose `Moneda` is `EUR` is refused whole with "This statement is in EUR, but the account BAC dólares is in USD." (S3.7)
+- [X] T039 [P] [US3] Extend `api/test/golden/statements.test.ts`: every recorded row of both samples has the amount printed on its line, to the minor unit, and `currency` `USD`, taken from `Moneda` for BAC and from the account for BN, with no currency asked (S3.1–S3.4, FR-014, FR-015, SC-002)
+- [X] T040 [P] [US3] Add `api/test/golden/fixtures/bac-card-alert-usd.eml` (a copy of `docs/samples/bac-card-alert.eml` with only its amount line changed to `Monto: USD 12.00`, research R8) and a case in `api/test/golden/alerts.test.ts`, kept apart from the sample cases: a $12.00 purchase in `USD` on "BAC colones", not converted and not refused (S3.5, FR-016); and assert that the two real sample alerts' cases (001) still record ₡2,000.00 and ₡113.00 in `CRC`, adding the assertion where a case checks only other fields (SC-002)
+- [X] T041 [P] [US3] Extend `api/test/unit/ingest/process-csv.test.ts`: with "BAC dólares" holding a ₡2,000 manual entry, importing `bac-statement-usd.csv` records 65 rows in `USD` and is neither refused nor converted, and the account's transactions keep both currencies (S3.6, FR-017); a BAC statement whose `Moneda` is `EUR` is refused whole with "This statement is in EUR, but the account BAC dólares is in USD." (S3.7)
 
 ### Implementation for User Story 3
 
-- [ ] T042 [US3] Confirm every test of T039–T041 was seen to fail first, by a real gap or by the scratch break the note above describes; make any test that fails on the unbroken code pass by changing only the file at fault in `api/src/ingest/`; if a route converts or refuses a currency the spec keeps, record it and revise spec or plan in a `revise(implement)` commit before changing the code
-- [ ] T043 [US3] Build, run all tests, deploy, run quickstart.md §4 step 4, and record the demo steps in `specs/005-multi-currency-and-fx/demo.md`
+- [X] T042 [US3] Confirm every test of T039–T041 was seen to fail first, by a real gap or by the scratch break the note above describes; make any test that fails on the unbroken code pass by changing only the file at fault in `api/src/ingest/`; if a route converts or refuses a currency the spec keeps, record it and revise spec or plan in a `revise(implement)` commit before changing the code
+- [X] T043 [US3] Build, run all tests, deploy, run quickstart.md §4 step 4, and record the demo steps in `specs/005-multi-currency-and-fx/demo.md`
 
 **Checkpoint**: All user stories work on the deployed app
 

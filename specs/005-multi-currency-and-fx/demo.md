@@ -219,3 +219,62 @@ Settings field with its hint and rate line, the "Settings saved" toast, and the 
 currency seen on the Transactions page; and the comparison of the rate with the buy rate
 ("compra") the BCCR's website shows for 2026-12-03 (quickstart §2; the service itself names
 series `317` "Tipo cambio compra", but the website could not be read from this session).
+
+## Phase 5: US3 (05-S06) Import a statement and keep its currency
+
+What it shows: a BAC statement takes its currency from its `Moneda`, a Banco Nacional
+statement from the account, every row keeps the amount printed on its line, an alert in
+dollars for a colones card is a dollar purchase on that account, and an account holding
+both currencies takes imports in their own currency. Feature 001 already did all of this, so
+the phase adds tests and one fixture, and no code changed.
+
+Tests (T039–T041): `api/test/golden/statements.test.ts` (both samples, every row's amount
+compared with its printed line read straight from the file, all in `USD`, no converted
+attribute; BAC's currency from `Moneda` even for an account object in `CRC`; BN's from the
+account, `CRC` for a colones account), `api/test/golden/fixtures/bac-card-alert-usd.eml`
+(the BAC sample with only its amount line changed from `CRC 2,000.00` to `USD 12.00`,
+re-encoded in base64 at 76 characters a line) with a case in `alerts.test.ts` kept apart from
+the sample cases (parsed as a $12.00 purchase on card `1111`, and recorded through
+`IngestPipeline.processEmail` on "BAC colones" in `USD`, 1200, not refused); the two sample
+cases already asserted ₡2,000.00 and ₡113.00 in `CRC`. `process-csv.test.ts`: "BAC dólares"
+holding a ₡2,000 entry takes the sample's 65 rows in `USD` and keeps the entry in `CRC`; a
+BAC statement whose `Moneda` is `EUR` is refused whole with "This statement is in EUR, but
+the account BAC dólares is in USD."
+
+Each passed at once on the unbroken code, so each was proved able to fail with a scratch
+break (`~/tmp/p005/breaks-us1.py` with US3's breaks, each file restored with
+`git checkout --`):
+
+| Scratch break | Test file | Result |
+|---|---|---|
+| A BAC statement takes the account's currency | `golden/statements` | 1 failed, 12 passed |
+| A BN statement takes the file's currency, or USD | `golden/statements` | 1 failed, 12 passed |
+| A dollar row is converted to colones | `golden/statements` | 6 failed, 7 passed |
+| Every alert is recorded in colones | `golden/alerts` | 2 failed, 2 passed |
+| `saveMatched` refuses an alert in another currency than its account's | `golden/alerts` | 1 failed, 3 passed |
+| An import is refused when the account holds the other currency | `ingest/process-csv` | 2 failed, 21 passed |
+| A statement in another currency is accepted | `ingest/process-csv` | 2 failed, 21 passed |
+
+T042: on the unbroken code all pass; no route converts or refuses a currency the spec keeps,
+so no artifact changed. `npx vitest run`: 111 files, 812 tests, all pass. `npm run
+typecheck` clean.
+
+Deploy: `~/tmp/p005/deploy.sh us3`. Data and Api no changes, `FinanceAppP3Web`
+`UPDATE_COMPLETE` (80 s).
+
+Verified on the deployed app (quickstart §4 step 4; `~/tmp/p005/verify-us3.mts`, user
+`synthetic-p3-005d` with "BAC dólares" and "BN dólares"; the printed amounts read straight
+from the files), 11 of 11:
+
+| Scenario | Result |
+|---|---|
+| S3.6 | A ₡2,000 entry by hand on "BAC dólares", then `bac-statement-usd.csv` into it: `DONE`, 65 imported, totals match, not refused ✅ |
+| S3.2 | `bn-statement-usd.csv` into "BN dólares": `DONE`, 5 imported, totals match, no currency asked ✅ |
+| S3.3, SC-002 | Every recorded amount equals its printed line, to the cent, by reference and direction: 65 of 65 and 5 of 5 ✅ |
+| S3.1, S3.4 | Every row in `USD`, with no converted attribute ✅ |
+| S3.6, FR-017 | "BAC dólares" lists 1 colones and 65 dollar transactions; Settings shows both currencies ✅ |
+| S3.7 | The BAC sample with `Moneda` `EUR`: `FAILED`, "This statement is in EUR, but the account BAC dólares is in USD.", nothing recorded ✅ |
+
+Needs a person: a real BAC alert in dollars for a colones card through Gmail (S3.5). The
+fixture's DKIM signature no longer matches its changed body, so it cannot go through the
+deployed `POST /ingest/gmail`, which verifies DKIM; it is covered by the unit test above.

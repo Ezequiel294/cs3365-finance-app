@@ -317,3 +317,31 @@ describe("IngestPipeline.processCsv with the user's rules (02-S03, research R3)"
     expect(seen.find((p) => p.merchantRaw.startsWith("SINPE MOVIL Gasolina"))?.categoryId).toBe("fuel");
   });
 });
+
+// 005 T041: an account holding the other currency neither refuses nor converts an import
+// (S3.6, S3.7, FR-017).
+describe("IngestPipeline.processCsv into an account holding both currencies (005 S3.6, S3.7)", () => {
+  it("records the 65 dollar rows on BAC dólares, which holds a ₡2,000 entry, unconverted", async () => {
+    const ctx = setup();
+    ctx.txns.seed(USER, { id: "crc-entry", accountId: BAC_USD, localDate: "2026-10-02", direction: "out", kind: "purchase", currency: "CRC", amountMinor: 200000, merchantRaw: "SODA", sources: ["manual"], sourceRefs: {}, userSetFields: ["merchantRaw"], declinedDuplicateIds: [], version: 1, createdAt: "2026-10-02T12:00:00Z" } as never);
+    const job = await startImport(ctx, "imp-1", BAC_USD, "bac-statement-usd.csv");
+    expect(job).toMatchObject({ status: "DONE", imported: 65, merged: 0 });
+    const onAccount = [...ctx.txns.items.get(USER)!.values()].filter((t) => t.accountId === BAC_USD);
+    expect(onAccount).toHaveLength(66);
+    expect(onAccount.filter((t) => t.currency === "USD")).toHaveLength(65);
+    expect(onAccount.filter((t) => t.currency === "CRC")).toEqual([expect.objectContaining({ id: "crc-entry", amountMinor: 200000 })]);
+    const usdOut = onAccount.filter((t) => t.currency === "USD" && t.direction === "out").reduce((n, t) => n + t.amountMinor, 0);
+    expect(usdOut).toBe(203243);
+  });
+
+  it("refuses a BAC statement in EUR whole, with the reason", async () => {
+    const ctx = setup();
+    const text = Buffer.from(sampleBytes("bac-statement-usd.csv")).toString("latin1").replace(", USD, ", ", EUR, ");
+    ctx.raw.put(`imports/${USER}/imp-eur.csv`, new Uint8Array(Buffer.from(text, "latin1")));
+    await ctx.ingestion.putImport(USER, { id: "imp-eur", accountId: BAC_USD, fileHash: "eur", fileName: "eur.csv", status: "PROCESSING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+    const job = await ctx.pipeline.processCsv(USER, "imp-eur");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toBe("This statement is in EUR, but the account BAC dólares is in USD.");
+    expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
+  });
+});

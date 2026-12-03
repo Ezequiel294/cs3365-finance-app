@@ -48,6 +48,9 @@ describe("categoryView (S2.1–S2.6)", () => {
     const v = categoryView(breakdown([["groceries", "Groceries", 50000], ["clothing", "Clothing", -20000], ["other", "Other", 1000]]), 0);
     expect(v.headline).toBe("Groceries took 161% of Oct 2026");
     expect(v.after.map((r) => [r.label, r.noBar, r.amount])).toEqual([["Clothing", true, "−₡200"], ["Other", false, "₡10"]]);
+    // T064: a negative share is not a share of what was spent (spec Assumptions).
+    expect(v.after[0].share).toBeUndefined();
+    expect(v.after[1].share).toBe("3%");
   });
 
   it("says no category stands out when everything is in Other or not filed (spec Edge Cases)", () => {

@@ -55,7 +55,8 @@ export function categoryView(b: CategoryBreakdown, reviewCount: number): Breakdo
     label: r.name,
     valueMinor: r.expenseMinor,
     amount: formatMoney(r.expenseMinor, b.currency),
-    ...(r.shareBps !== undefined ? { share: percent(r.shareBps) } : {}),
+    // A row below zero has no share: a negative share is not a share of what was spent (T064).
+    ...(r.shareBps !== undefined && r.expenseMinor > 0 ? { share: percent(r.shareBps) } : {}),
     muted: isCatchAll(r),
     noBar: r.expenseMinor < 0,
   });

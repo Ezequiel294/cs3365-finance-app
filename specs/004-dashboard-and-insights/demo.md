@@ -315,3 +315,20 @@ on the synthetic users only. The rows that need a browser (the first screen at 3
 
 Deploy: `~/tmp/p004/deploy.sh polish` (the denser tiles); Data and Api unchanged,
 `FinanceAppP3Web` `UPDATE_COMPLETE` (81 s).
+
+## Phase 8: Convergence
+
+`speckit.converge` (an independent read-only pass over spec, plan, tasks, constitution, and
+code) found no CRITICAL or HIGH gap, one MEDIUM, and two LOW, appended as T064 to T066
+(`f76fff1`). It checked 34 functional requirements, 7 success criteria, 38 acceptance
+scenarios, 13 edge cases, research R1–R10, and constitution principles I–VII; T061's browser
+timing is a person's step, not a code gap.
+
+- **T064 (MEDIUM, spec Edge Cases, FR-008)**, done: a category whose refunds exceed its
+  purchases no longer prints a negative share ("−65%") in its row, its bar title, or "Show as
+  table". The `breakdown.test.ts` expectation was added first and failed ("expected '-65%' to
+  be undefined"), then `categoryView` left the share out of rows below zero.
+  `npx vitest run`: 101 files, 696 tests, all pass; `npm run typecheck` clean. Deploy
+  `~/tmp/p004/deploy.sh conv`: `FinanceAppP3Web` `UPDATE_COMPLETE` (87 s), Data and Api
+  unchanged.
+- **T065 and T066 (LOW)**, not built here: moved to `docs/backlog.md` as `TECH-10`.

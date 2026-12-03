@@ -56,7 +56,7 @@ that baseline (constitution V).
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T007 Confirm feature 004 is done: every task in `specs/004-dashboard-and-insights/tasks.md` is checked or moved to the backlog, `npm test` and `npm run typecheck` pass on this branch, and the 004 stacks are deployed; record the baseline commit in `specs/005-multi-currency-and-fx/demo.md`
+- [X] T007 Confirm feature 004 is done: every task in `specs/004-dashboard-and-insights/tasks.md` is checked or moved to the backlog, `npm test` and `npm run typecheck` pass on this branch, and the 004 stacks are deployed; record the baseline commit in `specs/005-multi-currency-and-fx/demo.md`
 
 **Checkpoint**: Foundation ready; user story work can begin
 

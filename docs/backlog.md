@@ -49,6 +49,7 @@ The backlog follows Sommerville, *Engineering Software Products* (chapters 2 and
 | Stories removed from the design | `01-S06`, `07-S06`, `04-S04`, `05-S03`, `03-S13`, `02-S04`, `06-S04` |
 | Feature 002's convergence review (`specs/002-categorization-and-rules/tasks.md`, Phase 9) | `TECH-09` (seven LOW findings, T096 to T102, moved here instead of being built in 002); feature 003's LOW finding T072 is the same as T096 and is folded into it) |
 | Feature 004's convergence review (`specs/004-dashboard-and-insights/tasks.md`, Phase 8) | `TECH-10` (two LOW findings, T065 and T066, moved here instead of being built in 004) |
+| Feature 005's convergence review (`specs/005-multi-currency-and-fx/tasks.md`, Phase 7) | `TECH-11` (two LOW findings, T050 and T051, moved here instead of being built in 005) |
 | What the three iterations showed | `TECH-01` (two Mermaid syntax errors reached `main`), `TECH-02` (signed-in flows were only checked by hand), `TECH-07` (agent B's web stack failed twice on the SSM parameter that `cdk-nextjs` creates), `TECH-08` (the Portfolio page, which lists brokers and holdings, shows "This page could not load" with minified React error #441) |
 
 Gaps found in the review of iteration 3's generated application are added as they are
@@ -75,8 +76,9 @@ confirmed, ranked with the rest.
 | 15 | [01-S11](#01-s11--import-colones-statements) | Feature change | Import colones statements | Patricia | 3 | Refinement | — |
 | 16 | [TECH-09](#tech-09--categorization-follow-ups-from-convergence) | Engineering improvement | Categorization follow-ups from convergence | Team | 3 | Implementation | — |
 | 17 | [TECH-10](#tech-10--dashboard-follow-ups-from-convergence) | Engineering improvement | Dashboard follow-ups from convergence | Team | 2 | Implementation | — |
+| 18 | [TECH-11](#tech-11--multi-currency-follow-ups-from-convergence) | Engineering improvement | Multi-currency follow-ups from convergence | Team | 2 | Implementation | — |
 
-**17 items, 60 points:** 7 features, 4 feature changes, and 6 engineering improvements.
+**18 items, 62 points:** 7 features, 4 feature changes, and 7 engineering improvements.
 "State" is shortened to the last word. Rank and state are separate: `TECH-08` and `01-S11`
 rank high while still being refined.
 
@@ -327,6 +329,26 @@ the deadline, and each was a task (T065 and T066) in
   chart's `minPoints` count either the months with data (FR-023, US4/AC6, class diagram §2c)
   or the months shown from the first one with data (research R8, as built); the choice is made
   and `cashflow.ts` and its tests, or research R8 and §2c, are aligned with it.
+
+**Size.** 2 points: two small, independent changes, each one file and one test or one
+artifact revision.
+
+#### TECH-11 — Multi-currency follow-ups from convergence
+
+**As** the team, **we want** the two LOW findings of feature 005's `speckit.converge` run
+fixed **so that** no write path can skip the per-currency transaction counts and the import
+result says what the spec says about its totals. They were left out of 005 to keep the
+deadline, and each was a task (T050 and T051) in `specs/005-multi-currency-and-fx/tasks.md`
+before it moved here.
+
+- T050: `TransactionService.save` in `api/src/services/transaction-service.ts` has no caller
+  and writes a transaction without its `CURRENCY#` count or any rollup; it is removed, or
+  routed through the shared write, with a test that every remaining write path keeps each
+  count equal to the user's transactions in that currency (005 research R7).
+- T051: 05-S06 scenario 3 says the import result's totals are given in the statement's
+  currency, but the result shows counts and "Totals match the statement" with no amount; the
+  totals are shown in that currency through a pure formatter with a test, or scenario 3 and
+  005 research R8 are amended to say the result shows no amounts.
 
 **Size.** 2 points: two small, independent changes, each one file and one test or one
 artifact revision.

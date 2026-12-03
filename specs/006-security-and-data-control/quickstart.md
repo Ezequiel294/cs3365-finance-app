@@ -37,8 +37,9 @@ Expected:
   Disconnect (research R7).
 - `outbound-calls.test.ts` passes, and fails if a `fetch` is added to a file outside the
   allowed list or a dependency outside the reviewed list is added (R9, R10).
-- The `infra` synth test finds an AES256 default encryption rule on every bucket and no
-  table with SSE disabled (R8). It still finds no `AWS::SSM::Parameter`.
+- The `infra` synth test finds an AES256 default encryption rule on the `raw-ingest` bucket,
+  no table with SSE disabled, and an `ApiFn` policy that allows `s3:List*` on the bucket and
+  `s3:DeleteObject*` on its objects (R8). It still finds no `AWS::SSM::Parameter`.
 
 ## 2. Deploy
 

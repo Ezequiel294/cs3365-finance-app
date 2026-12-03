@@ -151,10 +151,18 @@ in pure functions follows 004's presentation functions (`dashboard-labels.ts`).
 
 **Decision.** FR-013 is met by the services' own encryption: every DynamoDB table is
 encrypted at rest with AES-256 under an AWS owned key, and every S3 bucket encrypts new
-objects with SSE-S3 (AES-256). The `raw-ingest` bucket states `BucketEncryption.S3_MANAGED`
-explicitly, and an assertion in `infra/test/synth.test.ts` checks that every bucket has an
-AES256 default encryption rule and that no table sets `SSESpecification.SSEEnabled` to
-`false`. No KMS key is created.
+objects with SSE-S3 (AES-256). The `raw-ingest` bucket, the one bucket that holds user data,
+states `BucketEncryption.S3_MANAGED` explicitly, and an assertion in
+`infra/test/synth.test.ts` checks that it has an AES256 default encryption rule and that no
+table sets `SSESpecification.SSEEnabled` to `false`. No KMS key is created.
+
+The assertion covers `raw-ingest` only. The web stack's buckets are created by `cdk-nextjs`
+and hold the built app, not user data; when they set no rule, S3 still encrypts their
+objects with SSE-S3 by default, but the template shows nothing an assertion could check.
+
+The same test asserts that `ApiFn`'s policy allows `s3:List*` on the `raw-ingest` bucket and
+`s3:DeleteObject*` on its objects, which `grantReadWrite` grants (Constitution Check III),
+so purge cannot reach production without the permission it needs.
 
 **Rationale.** KMS keys are not allowed (`aws-environment.md`), and both defaults already
 use AES-256. Stating the bucket's rule makes the requirement visible in the code, and the

@@ -78,7 +78,7 @@ page changed (`/connections`); no new page, table, or stack.
 |---|---|---|
 | I. Every requirement traces to a 1-pager story | Pass. 06-S02 keeps its ID; 06-S01 and 06-S03 to 06-S06 removed by `requirements-changes.md`; departures recorded there ("What the product can access", "What disconnecting removes", breach notification under Removed from scope) | Pass. The `409` on a second revoke (R4) traces to the spec's edge case; the outbound-calls test (R9) to FR-014; the encryption assertion (R8) to FR-013 |
 | II. Behavior in the spec, structure in the plan | Pass. Buckets, items, routes, and S3 calls appear only in plan artifacts | Pass |
-| III. The stack and the diagrams are fixed | Pass. No new AWS service: `ApiFn` already has read and write on `raw-ingest` (`grantReadWrite` includes `s3:List*` and `s3:DeleteObject*`) | Pass, provided the diagram updates below land in this pull request. No new client component: `GmailActions` gains the held count and "Delete them now"; the new sections are server-rendered. Every write goes through a Server Action |
+| III. The stack and the diagrams are fixed | Pass. No new AWS service: `ApiFn` already has read and write on `raw-ingest` (`grantReadWrite` includes `s3:List*` and `s3:DeleteObject*`; the synth test asserts both, research R8) | Pass, provided the diagram updates below land in this pull request. No new client component: `GmailActions` gains the held count and "Delete them now"; the new sections are server-rendered. Every write goes through a Server Action |
 | IV. Test-first; each story phase leaves the app working | Pass by plan: the story phase starts with failing tests of the order of revoke, partial failure, and the wording; S3 and DynamoDB are mocked | Pass |
 | V. Nothing built ahead of need | Pass. No export, deletion of the account, device lock, or recovery; no background job | Pass. Every change serves 06-S02 or one of its kept NFRs |
 | VI. Money is described honestly | Pass. Nothing about amounts changes; the page states that the app works without a connection | Pass. FR-010: no transaction, rollup, or budget is touched by revoke or purge |
@@ -155,7 +155,7 @@ api/
     └── outbound-calls.test.ts       # new (research R9, R10)
 infra/
 ├── lib/api-stack.ts     # raw-ingest: encryption: BucketEncryption.S3_MANAGED
-└── test/synth.test.ts   # + every bucket AES256; no table with SSE disabled
+└── test/synth.test.ts   # + raw-ingest AES256; no table with SSE disabled; ApiFn may list and delete on raw-ingest
 ```
 
 **Structure Decision**: 001's layout (`app/`, `shared/`, `api/src/`, `infra/`). The design

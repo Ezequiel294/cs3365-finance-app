@@ -43,6 +43,8 @@ removes.
 
 - Q: When the user disconnects Gmail, what happens to the alert emails the product still holds from that connection (up to 30 days, including "Emails not understood")? → A: They are deleted at once; the record that each was processed is kept without its content, so nothing is recorded twice.
 - Q: Should the Connections page let the user delete the statement files still held before their 30 days run out? → A: No. The page states that files are read only when the user chooses them and are deleted after 30 days.
+- Q: When the key has been refused but some held emails cannot be deleted, what happens? → A: The key is always refused first; the result says how many emails are left, and the Connections page shows that count with "Delete them now" to try again.
+- Q: Should the Connections page and the Disconnect confirmation show how many alert emails the product currently holds? → A: Yes: the count and the date of the oldest, and the confirmation says how many will be deleted.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -71,8 +73,9 @@ entry still work.
    the time of the script's last contact.
 2. **Given** a user with a working Gmail connection, **When** they read its entry, **Then**
    it says the script reads only the BAC and Banco Nacional alert emails it forwards, that
-   each received email is kept 30 days and then deleted, and that the product never sees the
-   user's Gmail or bank password.
+   each received email is kept 30 days and then deleted, how many alert emails the product
+   holds now and the date of the oldest (for example "Holds 14 alert emails, the oldest from
+   Nov 4"), and that the product never sees the user's Gmail or bank password.
 3. **Given** any user, **When** they read the Connections page, **Then** it states that no
    bank account is linked, that statement import and manual entry reach the product only when
    the user acts, and that nothing is shared with another person. *(Replaces "shared budget"
@@ -80,8 +83,8 @@ entry still work.
 4. **Given** a Gmail connection that is waiting, working, or stopped, **When** the user
    chooses Disconnect, **Then** before anything changes a confirmation states what will stop
    working (new bank emails stop arriving and are no longer recorded), what data is removed
-   (every alert email the product still holds, including any under "Emails not
-   understood"), and what stays (the transactions already recorded, statement
+   (every alert email the product still holds, with their number, for example "14 alert
+   emails will be deleted", including any under "Emails not understood"), and what stays (the transactions already recorded, statement
    import, and manual entry).
 5. **Given** the user confirms the disconnection, **When** it completes, **Then** the key is
    refused from then on, every alert email the product held is deleted and none is listed
@@ -106,12 +109,18 @@ entry still work.
   connection and offers "Connect Gmail"; statement import and manual entry are listed as
   usual, and nothing on the page suggests the product is incomplete without a connection
   (constitution VI: the app is fully usable without linking any bank account).
+- The product holds no alert emails when the user disconnects (none received yet, or all
+  older than 30 days): the confirmation says no emails will be deleted, and the key is still
+  refused at once.
 - A user disconnects a connection marked as stopped: the stopped notice of 01-S09 no longer
   appears on any page, since there is no connection left to stop.
 - The script is sending an email at the moment the user confirms: an email accepted before
   the disconnection completed is recorded; any request after it is refused.
 - The disconnection cannot reach the service: nothing changes, the connection stays as it
   was, and the user is told the connection is still active and they can retry.
+- The key is refused but some held emails cannot be deleted: the connection is listed as
+  disconnected, the result says how many emails are left, and the Connections page shows
+  that count with "Delete them now" until a retry deletes them all (FR-007a).
 - The connection was already replaced or disconnected in another tab or device: the
   disconnection says it is already disconnected and the page shows the current state.
 - An email waiting under "Emails not understood" when the user disconnects: it is deleted
@@ -134,8 +143,10 @@ entry still work.
   from it and for how long.
 - **FR-003**: The Gmail entry MUST show the connection's status (waiting for the first
   email, working, or stopped), the time of the script's last contact, the start of its key
-  for recognition, and that the script reads only BAC and Banco Nacional alert emails. It
-  MUST NOT show the key itself or anything from which the key can be recovered.
+  for recognition, that the script reads only BAC and Banco Nacional alert emails, and how
+  many alert emails the product holds now with the date of the oldest ("Holds no alert
+  emails" when there are none). It MUST NOT show the key itself or anything from which the
+  key can be recovered.
 - **FR-004**: The page MUST state that no bank account is linked, that the product never
   holds a bank or email password, that nothing is shared with another person, and that no
   transaction data is sent to any third party.
@@ -145,20 +156,26 @@ entry still work.
 **Withdrawing access (06-S02, criteria 2 and 3)**
 
 - **FR-006**: Before a disconnection takes effect, the user MUST be shown what will stop
-  working, what data is removed, and what stays, and MUST confirm.
+  working, what data is removed with the number of alert emails to be deleted, and what
+  stays, and MUST confirm.
 - **FR-007**: Disconnecting MUST remove the connection's key so that it can never be used
   again, and MUST delete at once the content of every alert email the product still holds
   for the user, including those under "Emails not understood" and those received through
   connections replaced earlier. The record that each email was processed MUST be kept,
   without its content, so no email is recorded twice.
+- **FR-007a**: Disconnecting MUST refuse the key before it deletes any email, so withdrawing
+  access never waits on the deletion. If some held emails cannot be deleted, the
+  disconnection still counts as done; the result MUST say how many emails are left, and the
+  Connections page MUST show that count with "Delete them now", which tries again, until
+  none are left.
 - **FR-008**: A disconnection MUST take effect immediately: the next request with the old
   key is refused, with no waiting period, support request, or further step by the user.
 - **FR-009**: A disconnection MUST NOT be reversible except by connecting again, which
   issues a new key.
 - **FR-010**: A disconnection MUST NOT change any transaction, total, or budget already
   recorded, and MUST NOT affect statement import or manual entry.
-- **FR-011**: A failed disconnection MUST change nothing and tell the user the connection is
-  still active.
+- **FR-011**: A disconnection that fails before the key is refused MUST change nothing and
+  tell the user the connection is still active.
 
 **Statement files (06-S02, criteria 1 and 2)**
 
@@ -184,6 +201,9 @@ entry still work.
 - **Gmail connection** (feature 001): The link to the user's mailbox. Status (waiting for
   the first email, working, stopped, disconnected), the start of its key, the time of its last
   contact, and when it was disconnected.
+- **Held alert emails**: The alert emails the product still holds for the user, from any of
+  their connections, each kept at most 30 days. Shown as a count and the date of the oldest;
+  all of them are deleted on Disconnect.
 
 ## Success Criteria *(mandatory)*
 
@@ -238,4 +258,5 @@ entry still work.
   understood" entries); the note on revoking in section 5b of the class diagram; and the
   Connections page in section 2d (entries for statement import and manual entry, the
   statement that no bank account is linked and nothing is shared, retention periods in the
-  wording table, and the disconnection date on past connections).
+  wording table, the count and oldest date of held alert emails with "Delete them now", and
+  the disconnection date on past connections).

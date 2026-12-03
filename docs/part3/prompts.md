@@ -1513,3 +1513,14 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 - `specs/001-accounts-and-transaction-ingestion/spec.md` — the Gmail connection, its key, and revoking it (01-S08, 01-S09), which 06-S02 builds on
 - Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (the Connections page of §2d and §5b), and `docs/diagrams/architecture.md` (the 30-day expiry of stored emails and statement files)
 - Answered during the command: two [NEEDS CLARIFICATION] questions, on deleting the held alert emails when disconnecting (yes, at once) and on deleting held statement files from the page (no, they expire after 30 days)
+
+#### clarify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution
+- Two questions asked and answered: what happens when the key is refused but some held emails cannot be deleted (key first, leftovers shown with "Delete them now"), and whether the page and confirmation show how many alert emails are held (yes, with the oldest date)

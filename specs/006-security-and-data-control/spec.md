@@ -121,6 +121,9 @@ entry still work.
 - The key is refused but some held emails cannot be deleted: the connection is listed as
   disconnected, the result says how many emails are left, and the Connections page shows
   that count with "Delete them now" until a retry deletes them all (FR-007a).
+- The number of held emails cannot be checked when the page opens: the Gmail entry says the
+  number couldn't be checked, Disconnect and "Delete them now" stay available, and the
+  Disconnect confirmation says every held email will be deleted without giving a number.
 - The connection was already replaced or disconnected in another tab or device: the
   disconnection says it is already disconnected and the page shows the current state.
 - An email waiting under "Emails not understood" when the user disconnects: it is deleted
@@ -145,8 +148,9 @@ entry still work.
   email, working, or stopped), the time of the script's last contact, the start of its key
   for recognition, that the script reads only BAC and Banco Nacional alert emails, and how
   many alert emails the product holds now with the date of the oldest ("Holds no alert
-  emails" when there are none). It MUST NOT show the key itself or anything from which the
-  key can be recovered.
+  emails" when there are none). When the number cannot be checked, the entry MUST say so
+  instead, and every action on the page MUST stay available. It MUST NOT show the key itself
+  or anything from which the key can be recovered.
 - **FR-004**: The page MUST state that no bank account is linked, that the product never
   holds a bank or email password, that nothing is shared with another person, and that no
   transaction data is sent to any third party.
@@ -165,9 +169,9 @@ entry still work.
   without its content, so no email is recorded twice.
 - **FR-007a**: Disconnecting MUST refuse the key before it deletes any email, so withdrawing
   access never waits on the deletion. If some held emails cannot be deleted, the
-  disconnection still counts as done; the result MUST say how many emails are left, and the
-  Connections page MUST show that count with "Delete them now", which tries again, until
-  none are left.
+  disconnection still counts as done; the result MUST say how many emails are left, or, when
+  they cannot be counted, that some may be left. The Connections page MUST show "Delete them
+  now", which tries again, while it holds any alert email or cannot count them.
 - **FR-008**: A disconnection MUST take effect immediately: the next request with the old
   key is refused, with no waiting period, support request, or further step by the user.
 - **FR-009**: A disconnection MUST NOT be reversible except by connecting again, which

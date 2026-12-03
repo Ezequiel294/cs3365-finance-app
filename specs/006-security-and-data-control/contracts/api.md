@@ -33,7 +33,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | # | Section | Shows |
 |---|---|---|
 | 1 | Header | Title "Connections"; subtitle |
-| 2 | Gmail connection | With a connection: `StatusBadge`, the key line, last contact, "Can read", the held line, the retention line, and `GmailActions` (Replace the key, Disconnect). With none: the 001 `EmptyState`, "Connect Gmail", and, when `HeldEmails.count > 0`, the held line. In both cases, "Delete them now" whenever `HeldEmails.count > 0` (spec FR-007a) |
+| 2 | Gmail connection | With a connection: `StatusBadge`, the key line, last contact, "Can read", the held line, the retention line, and `GmailActions` (Replace the key, Disconnect). With none: the 001 `EmptyState`, "Connect Gmail", and, when `HeldEmails.count > 0`, the held line. In both cases, "Delete them now" whenever `HeldEmails.count > 0` or the count failed (spec FR-007a) |
 | 3 | Statement import | "Can read" and "Keeps" lines; a link "Import a statement" |
 | 4 | Manual entry | "Can read" and "Keeps" lines |
 | 5 | What the app doesn't have | Four lines, below |

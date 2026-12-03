@@ -131,8 +131,8 @@ after 30 days, transactions kept), manual entry (only what you type), and "What 
 doesn't have" (no linked bank account, no bank or email password, nothing shared with
 anyone, no transaction data sent to any third party). Past connections show their
 disconnection date. `GmailActions` receives the held count, so the Disconnect confirmation
-states it, and it shows "Delete them now" whenever the count is above zero, with or without a
-working connection. Spec FR-007a keeps the button until no held emails are left, so emails a
+states it, and it shows "Delete them now" whenever the count is above zero or could not be
+read, with or without a working connection. Spec FR-007a keeps the button until no held emails are left, so emails a
 failed purge left behind keep it even after the user connects again. With a working
 connection the button also deletes emails received since, which the confirmation says,
 and the connection keeps working; it is the same purge as R2's step 2. The wording is built by pure functions in `app/lib/access-labels.ts`, which

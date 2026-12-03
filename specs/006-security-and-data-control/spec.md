@@ -80,12 +80,12 @@ entry still work.
 4. **Given** a Gmail connection that is waiting, working, or stopped, **When** the user
    chooses Disconnect, **Then** before anything changes a confirmation states what will stop
    working (new bank emails stop arriving and are no longer recorded), what data is removed
-   (the alert emails the product still holds from that connection, including any under
-   "Emails not understood"), and what stays (the transactions already recorded, statement
+   (every alert email the product still holds, including any under "Emails not
+   understood"), and what stays (the transactions already recorded, statement
    import, and manual entry).
 5. **Given** the user confirms the disconnection, **When** it completes, **Then** the key is
-   refused from then on, the alert emails held from that connection are deleted and no longer
-   listed under "Emails not understood", the connection moves under past connections as
+   refused from then on, every alert email the product held is deleted and none is listed
+   under "Emails not understood", the connection moves under past connections as
    disconnected, the page offers "Connect Gmail", and no support request, waiting period, or
    further step is needed.
 6. **Given** a disconnected connection, **When** the script next contacts the product with
@@ -114,7 +114,7 @@ entry still work.
 - The connection was already replaced or disconnected in another tab or device: the
   disconnection says it is already disconnected and the page shows the current state.
 - An email waiting under "Emails not understood" when the user disconnects: it is deleted
-  with the connection's other held emails and can no longer be retried; the purchase can
+  with every other held email and can no longer be retried; the purchase can
   still be entered by hand or imported from a statement.
 - The same email is sent again after a disconnection, through a new connection: it is not
   recorded twice, because the fact that it was processed is kept without its content
@@ -146,8 +146,9 @@ entry still work.
   working, what data is removed, and what stays, and MUST confirm.
 - **FR-007**: Disconnecting MUST remove the connection's key so that it can never be used
   again, and MUST delete at once the content of every alert email the product still holds
-  from that connection, including those under "Emails not understood". The record that each
-  email was processed MUST be kept, without its content, so no email is recorded twice.
+  for the user, including those under "Emails not understood" and those received through
+  connections replaced earlier. The record that each email was processed MUST be kept,
+  without its content, so no email is recorded twice.
 - **FR-008**: A disconnection MUST take effect immediately: the next request with the old
   key is refused, with no waiting period, support request, or further step by the user.
 - **FR-009**: A disconnection MUST NOT be reversible except by connecting again, which
@@ -199,7 +200,10 @@ entry still work.
 - "Replace the key" and connecting again (feature 001) also withdraw the old key
   immediately; they are part of 01-S08 and are not specified again here. They do not delete
   held emails, since the same mailbox keeps forwarding alerts; only Disconnect does
-  (FR-007).
+  (FR-007). Because all of a user's alerts come from one mailbox, Disconnect deletes every
+  held email rather than only those of the current connection (Clarifications Q1 asked about
+  "that connection"; emails left from a replaced one would make the confirmation's "what
+  data is removed" untrue).
 - Account sign-in itself (the user's own password to Finance App) is not an access the user
   grants the product, so it is not listed as a way in.
 - Shared budgets do not exist (removed in `docs/requirements-changes.md`), so the criterion's
@@ -212,3 +216,10 @@ entry still work.
   arrive (feature 001, FR-025a, and the statement upload's retention); the page states those
   periods. Disconnecting shortens the emails' period to now (FR-007); statement files keep
   theirs (Clarifications, 2026-12-03).
+- The design describes Disconnect as removing only the key, and the Connections page as the
+  Gmail connection alone. The plan updates, in the same pull request: the 06-S02 sequence
+  diagram (the confirmation's wording, the deletion of held emails and their "Emails not
+  understood" entries); the note on revoking in section 5b of the class diagram; and the
+  Connections page in section 2d (entries for statement import and manual entry, the
+  statement that no bank account is linked and nothing is shared, retention periods in the
+  wording table, and the disconnection date on past connections).

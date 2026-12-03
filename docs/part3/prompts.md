@@ -696,6 +696,45 @@ Feature 001 (Accounts and Transaction Ingestion) was merged into `main` (PR #5, 
 - Recorded in 002's section because 002's final analyze below checks this merge; it also merged 002 into 003
 - Logged after the run, from its session log
 
+#### analyze, final — 2026-12-02 16:16 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+Run spec-kit's **analyze** step, read-only, on feature 002 (Categorization and Rules) of a student project, **Finance App**. The feature is finished, and this is the final check its Definition of Done requires before its pull request is merged.
+
+## Where
+
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-002`, branch `feature/002-categorization-and-rules`, HEAD `da2a8a7` (it has `main` with feature 001 merged in), working tree clean. Use it as your working directory.
+- **Read-only.** Do not edit, stage, or commit anything. No git command that changes state. No builds, installs, tests, deploys, or AWS calls. Never touch the other worktrees (`/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app`, `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-003`); another agent is analyzing 003 in the latter.
+- The only file you may write is the report: `.part3-notes/analyze/002-categorization-and-rules-final-<YYYY-MM-DD>.md` (`.part3-notes/` is excluded from git).
+
+## What to do
+
+1. Follow `.kiro/prompts/speckit.analyze.md` for `specs/002-categorization-and-rules/` against `.specify/memory/constitution.md`. The code is in `app/`, `api/`, `shared/`, `infra/`; `demo.md` records what was verified; the diagrams are in `docs/diagrams/`.
+2. Known decisions, which are not findings unless an artifact contradicts them:
+   - Every task is checked. Converge's seven LOW tasks (T096 to T102) were moved to `docs/backlog.md` as TECH-09 (commit `842bc54`), as the Definition of Done allows.
+   - Feature 001's SC-004 is 15 s (`docs/requirements-changes.md`, Import speed); 002's T093 was revised to measure against it (`ff17efb`).
+   - Checks that need a person (browser screens, SC-002 timing, real bank alerts) are recorded as such in `demo.md`.
+   - Departures from the 1-pager listed in `docs/requirements-changes.md` are intended.
+   - The branch just merged `main` (`da2a8a7`); the diagram conflicts were resolved to keep both 001's and 002's decisions. Check that the diagrams agree with 002's artifacts and code.
+3. A finding is **CRITICAL** when an artifact contradicts a MUST in the constitution, or a requirement has no task and no implementation. Cite the file and line or section for every finding.
+
+## Reply
+
+1. Counts by severity (CRITICAL, HIGH, MEDIUM, LOW).
+2. Each CRITICAL and HIGH finding in one line, with its location.
+3. A one-line verdict: whether the feature meets the Definition of Done's analyze rule (no CRITICAL findings).
+4. The report's path.
+````
+
+**Context**
+
+- `.kiro/prompts/speckit.analyze.md`, `specs/002-categorization-and-rules/`, `.specify/memory/constitution.md`, the code, `demo.md`, and `docs/diagrams/` — the step and what it checks
+- The known decisions, so they were not reported as findings: the LOW converge tasks moved to TECH-09 (`842bc54`), T093 measured against 15 s (`ff17efb`), the checks that need a person, and the merge of `main` (`da2a8a7`), whose diagrams it was asked to check
+- Read-only in `review-002` at HEAD `da2a8a7`; the report went to `.part3-notes/analyze/002-categorization-and-rules-final-2026-12-02.md`
+- Logged after the run, from its session log
+
 ### 003-budgets-and-limits
 
 #### specify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)

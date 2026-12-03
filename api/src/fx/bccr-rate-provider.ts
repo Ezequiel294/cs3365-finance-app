@@ -62,6 +62,25 @@ function deadline(ms: number): { signal: AbortSignal; clear: () => void } {
   return { signal: controller.signal, clear: () => clearTimeout(timer) };
 }
 
+/** `promise`, or a rejection as soon as `signal` aborts (a read that never answers stops waiting). */
+function abortable<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+    promise.then(
+      (v) => {
+        signal.removeEventListener("abort", onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener("abort", onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
 /**
  * `datos[0].series` → the entry with the latest `fecha` on or before today whose value is a
  * positive number (research R2). The value's text is read from the JSON source text, so binary
@@ -102,11 +121,12 @@ export function parseSeries(text: string, today: string): ProvidedRate | null {
 /**
  * The BCCR's reference buy rate (class diagram §9; research R1, R3, R10). The endpoint and
  * token are read from Parameter Store once per instance; each check is one request for
- * `today − 7` to `today` with a 1.5-second limit. The token and the Authorization header are
+ * `today − 7` to `today`, and the read and the request share one 1.5-second limit. The token and the Authorization header are
  * never logged: a check logs its status, its duration, and the rate's date only.
  */
 export class BccrRateProvider implements FxRateProvider {
   private params?: Promise<{ endpoint: string; token: string }>;
+  private paramsRead = false;
   private readonly fetchImpl: typeof fetch;
   private readonly logger: AppLogger;
   private readonly timeoutMs: number;
@@ -120,7 +140,10 @@ export class BccrRateProvider implements FxRateProvider {
   private parameters(): Promise<{ endpoint: string; token: string }> {
     const names = { endpoint: `${this.deps.path}/endpoint`, token: `${this.deps.path}/token` };
     this.params ??= this.deps.parameters.get([names.endpoint, names.token]).then(
-      (v) => ({ endpoint: v[names.endpoint].replace(/\/+$/, ""), token: v[names.token] }),
+      (v) => {
+        this.paramsRead = true;
+        return { endpoint: v[names.endpoint].replace(/\/+$/, ""), token: v[names.token] };
+      },
       (e) => {
         this.params = undefined;
         throw e;
@@ -133,20 +156,21 @@ export class BccrRateProvider implements FxRateProvider {
     const started = Date.now();
     let status = 0;
     let rate: ProvidedRate | null = null;
+    // One limit for the Parameter Store read and the request together (FR-012; convergence T049).
+    const limit = deadline(this.timeoutMs);
     try {
-      const { endpoint, token } = await this.parameters();
+      const { endpoint, token } = await abortable(this.parameters(), limit.signal);
       const query = new URLSearchParams({ fechaInicio: slashed(daysBefore(today, 7)), fechaFin: slashed(today), idioma: "ES" });
       const url = `${endpoint}/${encodeURIComponent(this.deps.indicator)}/series?${query}`;
-      const limit = deadline(this.timeoutMs);
-      try {
-        const res = await this.fetchImpl(url, { headers: { Authorization: `Bearer ${token}`, accept: "application/json" }, signal: limit.signal });
-        status = res.status;
-        if (res.status === 200) rate = parseSeries(await res.text(), today);
-      } finally {
-        limit.clear();
-      }
+      const res = await this.fetchImpl(url, { headers: { Authorization: `Bearer ${token}`, accept: "application/json" }, signal: limit.signal });
+      status = res.status;
+      if (res.status === 200) rate = parseSeries(await abortable(res.text(), limit.signal), today);
     } catch {
       rate = null;
+      // A read cut off by the limit is started again by the next check.
+      if (!this.paramsRead) this.params = undefined;
+    } finally {
+      limit.clear();
     }
     this.logger.info("bccr rate check", { status, durationMs: Date.now() - started, rateDate: rate?.rateDate ?? null });
     return rate;

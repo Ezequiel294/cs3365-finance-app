@@ -104,3 +104,24 @@ describe("Settings (S2.2, S2.10, FR-006, FR-013)", () => {
     expect(rateLine(null, TODAY)).toBe("The BCCR rate couldn't be loaded.");
   });
 });
+
+// 005 T048: SC-006 as amended, the 1-pager's "Conversion performance".
+describe("SC-006: converting and totalling 5,000 transactions in both currencies", () => {
+  it("completes within 1 second, with the estimate of the per-currency sums", async () => {
+    const { summarize } = await import("./transaction-summary");
+    const rows = Array.from({ length: 5000 }, (_, i) => ({
+      id: `t${i}`, accountId: "a", localDate: "2026-10-15", direction: i % 5 === 0 ? "in" : "out", kind: i % 5 === 0 ? "income" : i % 7 === 0 ? "transfer" : "purchase",
+      currency: i % 2 ? "USD" : "CRC", amountMinor: 100 + (i % 997) * 37, sources: ["csv"], sourceRefs: {}, declinedDuplicateIds: [], userSetFields: [], createdAt: "x", version: 1,
+    })) as never[];
+    const t0 = performance.now();
+    const summary = summarize(rows);
+    const e = combinedEstimate(summary, rate("440.51000000"), "CRC", TODAY);
+    const text = e ? estimateLine(e) : "";
+    const ms = performance.now() - t0;
+    expect(ms).toBeLessThan(1000);
+    const crc = summary.find((s) => s.currency === "CRC")!;
+    const usd = summary.find((s) => s.currency === "USD")!;
+    expect(e).toMatchObject({ kind: "estimate", spentMinor: Math.round((crc.spentMinor + usd.spentMinor * 440.51) / 100) * 100 });
+    expect(text.startsWith("In colones, both currencies together: Spent ≈ ₡")).toBe(true);
+  });
+});

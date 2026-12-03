@@ -127,6 +127,40 @@ describe("BccrRateProvider.latest (research R1, R2, R4)", () => {
     for (const l of lines) expect(l).not.toContain(TOKEN);
   });
 
+  it("counts the Parameter Store read inside the same 1.5 s limit (T049, FR-012)", async () => {
+    vi.useFakeTimers();
+    const p = new BccrRateProvider({
+      fetch: (async () => new Response(body(entry("2026-12-02", "510.95")))) as unknown as typeof fetch,
+      parameters: { get: () => new Promise<Record<string, string>>(() => {}) },
+      path: "/FinanceApp/bccr",
+      indicator: "317",
+      logger,
+    });
+    let settled: unknown = "pending";
+    const pending = p.latest("2026-12-02").then((r) => (settled = r));
+    await vi.advanceTimersByTimeAsync(1499);
+    expect(settled).toBe("pending");
+    await vi.advanceTimersByTimeAsync(1);
+    await pending;
+    expect(settled).toBeNull();
+  });
+
+  it("gives the read and the request 1.5 s together, not 1.5 s each", async () => {
+    vi.useFakeTimers();
+    const p = new BccrRateProvider({
+      fetch: ((_url: string, init: RequestInit) => new Promise<Response>((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted"))))) as unknown as typeof fetch,
+      parameters: { get: () => new Promise((resolve) => setTimeout(() => resolve({ "/FinanceApp/bccr/endpoint": ENDPOINT, "/FinanceApp/bccr/token": TOKEN }), 1000)) },
+      path: "/FinanceApp/bccr",
+      indicator: "317",
+      logger,
+    });
+    let settled: unknown = "pending";
+    const pending = p.latest("2026-12-02").then((r) => (settled = r));
+    await vi.advanceTimersByTimeAsync(1500);
+    await pending;
+    expect(settled).toBeNull();
+  });
+
   it("reads the endpoint and token once per instance, and never the indicator parameter", async () => {
     const p = provider(ok(body(entry("2026-12-02", "510.95"))));
     await p.latest("2026-12-02");

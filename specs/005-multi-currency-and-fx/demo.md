@@ -349,3 +349,39 @@ verified as the buy rate against the service. §3: run with `--user` on the synt
 only. §4 step 1 (Phase 3), steps 2, 3, 5, and 6 (Phase 4), step 4 (Phase 5): 37 of 37 checks
 on the deployed API, with the page's own functions deciding what each page shows. Step 6a and
 step 7 are T045a and T046 above. No deploy in this phase: it changed no code.
+
+## Phase 7: Convergence
+
+`speckit.converge` (an independent read-only pass in a fresh context over spec, plan,
+research, tasks, constitution, and code) found no CRITICAL finding, one HIGH, one MEDIUM, and
+two LOW, appended as T048 to T051 (`95798eb`). It checked 20 functional requirements, 7
+success criteria, 23 acceptance scenarios, 10 edge cases, 25 plan decisions (research
+R1–R11 with R1 and R10 as revised, the data model, the contracts, the diagram rows), 49
+tasks, and constitution principles I–VII.
+
+- **T048 (HIGH, SC-006)**, done: SC-006 asked for the whole list, with its estimate, within
+  1 s for 5,000 transactions, which T045a showed the list's own month read misses. SC-006,
+  research R5, and quickstart §4 step 6a were amended first (`a7eac26`, `revise(implement)`)
+  to the 1-pager's "Conversion performance": converting and totalling 5,000 transactions
+  across two currencies for display within 1 s. Then a test in `combined-estimate.test.ts`:
+  `summarize`, `combinedEstimate`, and `estimateLine` over 5,000 transactions in both
+  currencies within 1 s, with the estimate equal to the per-currency sums converted. It passed
+  at once (the code already met the amended criterion) and failed with a scratch break that
+  makes `summarize` take 1 ms per transaction (1 failed, 14 passed). Re-timed on the deployed
+  app after this phase's deploy (`~/tmp/p005/sc006.mts`, `synthetic-p3-005perf2`, 5,001
+  transactions, three runs): `GET /api/settings` 152 to 158 ms and `GET /api/fx/rate` 5 to
+  90 ms in parallel, the page's arithmetic 3 to 17 ms, so the estimate adds at most about
+  0.18 s; the list read was 2,209 to 2,766 ms (the first run on a new container). The
+  page's browser time is still T045a's, a person's step.
+- **T049 (MEDIUM, FR-012)**, done: the provider's 1.5 s limit started only after the
+  Parameter Store read, so a cold container whose read hung could keep the route past the
+  page's 2 s and the page would show "couldn't be loaded" although a stored rate was there.
+  Tests first (4 failed: a read that never answers, a 1 s read plus a request that never
+  answers, and the route with and without a stored rate): now one limit covers the read and
+  the request, `FxService` marks `failedAt` and returns the stored rate, and a read cut off
+  by the limit is started again by the next check. `npx vitest run`: 111 files, 821 tests,
+  all pass; `npm run typecheck` clean. Deploy `~/tmp/p005/deploy.sh conv`: Data no changes,
+  `FinanceAppP3Api` and `FinanceAppP3Web` `UPDATE_COMPLETE` (117 s). `GET /api/fx/rate` after
+  it: `200`, the held rate, `ApiFn` 7 ms. The hung read itself cannot be forced on the
+  deployed app; the unit tests force it.
+- **T050 and T051 (LOW)**, not built here: moved to `docs/backlog.md` as `TECH-11`.

@@ -205,10 +205,10 @@ range "Aug 2026 – Oct 2026", and the month table.
 
 **Purpose**: Checks that span every story
 
-- [ ] T060 [P] Extend `api/test/unit/logging.test.ts`: a spending summary, category and tag breakdown read, the backfill, and a transaction write with its month deltas never log an amount, a category or tag name, a budget name, or merchant text (constitution VII)
+- [X] T060 [P] Extend `api/test/unit/logging.test.ts`: a spending summary, category and tag breakdown read, the backfill, and a transaction write with its month deltas never log an amount, a category or tag name, a budget name, or merchant text (constitution VII)
 - [ ] T061 Add `--month <yyyy-mm>` to `api/scripts/generate-budget-load.ts` (all purchases dated across that month, in both currencies and across categories and tags; without it the script records the same data as in 003; one worker per currency, because every write now adds to its month's shared `TOTAL` item; research R10), run it for a test user as quickstart.md §3 says, time SC-001 on both pages on a mid-range Android phone, or, without one, in Chrome with the DevTools "Mid-tier mobile" profile (4× CPU slowdown and Fast 4G), and record the times in `specs/004-dashboard-and-insights/demo.md`; if a page is over 1.5 s, record it and revise research R5 or R9 in a `revise(implement)` commit before changing the code
-- [ ] T062 Check `/dashboard` and `/cashflow` at 360 × 640 px with the stale banner, the switch, and the notice shown (FR-006, research R9), in every state (loading, empty, error, under three months), and class diagram 2b rule 8 (contrast 4.5:1, nothing told by colour alone, visible focus, keyboard reachability) (FR-025, FR-026, SC-004, SC-005, SC-006); fix what fails in the page's own files
-- [ ] T063 Run every scenario of `specs/004-dashboard-and-insights/quickstart.md` on the deployed app and record the results in `specs/004-dashboard-and-insights/demo.md`
+- [X] T062 Check `/dashboard` and `/cashflow` at 360 × 640 px with the stale banner, the switch, and the notice shown (FR-006, research R9), in every state (loading, empty, error, under three months), and class diagram 2b rule 8 (contrast 4.5:1, nothing told by colour alone, visible focus, keyboard reachability) (FR-025, FR-026, SC-004, SC-005, SC-006); fix what fails in the page's own files
+- [X] T063 Run every scenario of `specs/004-dashboard-and-insights/quickstart.md` on the deployed app and record the results in `specs/004-dashboard-and-insights/demo.md`
 
 ---
 

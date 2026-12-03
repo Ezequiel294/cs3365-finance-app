@@ -237,3 +237,81 @@ month), the page's `cashflowView` and `lastSix` on the totals route's answer, 8 
 
 Needs a person (Cognito sign-in): both pages in a browser (the columns and legend, the tabs,
 Dashboard marked current on `/cashflow`, "See 12 months").
+
+## Phase 7: Polish
+
+### T060: logs
+
+`logging.test.ts` gains a 004 case: a transaction write with its month deltas, the spending
+summary, and the category and tag breakdowns, each run once saved and once failing with an
+error whose message holds a category name, a tag name, an amount, and the merchant, plus a
+budget named in the tag-limit read; and the backfill's printed line. No log line holds any of
+them (the central handler logs the error's name and the route only; the backfill prints
+counts). Passed at once: 004 adds no log call.
+
+### T061: SC-001 timing data (left unchecked: the browser timing needs a person)
+
+`api/scripts/generate-budget-load.ts` gains `--month <yyyy-mm>` (tested first in
+`generate-budget-load.test.ts`; research R10 and quickstart §3 were revised first, in
+`877754f`, because every write now adds to its month's shared `TOTAL` item, so the script runs
+one worker per currency). Run for the test user `synthetic-p3-004load` with `--transactions
+5000 --budgets 20 --month 2026-12`: it created the 20 budgets and recorded purchases at about
+2.7 per second at first, then slowed to about 0.2 per second as this machine's calls to AWS
+slowed (one `aws lambda invoke` took 21.7 s end to end against 310 ms inside `ApiFn`). **It was
+stopped after 3,465 purchases** (965 in colones and 2,500 in dollars, all in December 2026),
+not the 5,000 of SC-001. The run also showed that each worker used only half its categories
+and tags (its own purchases have one parity); `loadMonthPurchase` now indexes by the worker's
+own count, with a test that each worker covers all its categories and its three tags.
+
+Measured on the deployed `ApiFn` (`~/tmp/p004/sc001.mts`, the durations from the invoke log):
+
+| Read | `ApiFn` duration |
+|---|---|
+| `GET /api/analytics/spending?from=2026-01&to=2026-12` (24 keys, the first date, the accounts) | 315 ms |
+| `GET /api/review` (the To review count) | 31 ms |
+| `GET /api/analytics/spending?month=2026-12&currency=CRC&groupBy=category` | 81 ms |
+| `GET /api/analytics/spending?month=2026-12&currency=CRC&groupBy=tag` | 27 ms |
+| `GET /api/analytics/budgets` (20 budgets) | 146 ms |
+
+The dashboard makes the first two in parallel and then the breakdown and the budgets in
+parallel, so its API time is about 315 + 146 = 461 ms; "Money in and out" makes the first
+only (315 ms). None of these reads grows with the number of transactions: the summary is one
+`BatchGetItem` of 24 keys plus two single-page queries, and a breakdown is one query of the
+month's `CAT` or `TAG` items. **Still needs a person**: SC-001 itself, the time until each page
+shows its figures in a browser on a mid-range phone or Chrome's "Mid-tier mobile" profile,
+signed in, with 5,000 transactions (run the script to 5,000 on a faster connection first).
+No page was over 1.5 s in what could be measured, so research R5 and R9 stand.
+
+### T062: 360 px, states, and accessibility (static check)
+
+Checked in the code. `/dashboard` at 360 × 640 px with the stale banner (40 px), the tabs, the
+month picker and currency switch on one row (they wrap only if the switch does not fit), and
+the notice: the tiles are `dense` (72 px, two rows of two with an 8 px gap) with values at the
+small size on phones and `truncate` as the last resort, then the "Where the money went"
+heading and its headline sentence; the 001 shell's 24 px top padding and 44 px tab rows make
+this about 600 px plus the 56 px bottom tab bar, so on a 640 px screen the headline sentence
+sits at the fold. **Still needs a person** to confirm S1.7 and SC-002 on a phone. Nothing has
+a fixed width over 360 px: `BarList` rows put the bar under the label below 640 px, the
+`ColumnChart` and bars are SVGs that scale to their width, and every table is `DataTable`,
+whose rows stack below 640 px. Both routes have `loading.tsx` (placeholders in the page's
+shape, no figure), `error.tsx` ("Your figures couldn't be loaded." and "Try again", which
+re-fetches with Next 16's `retry`), "Nothing to show yet", and the under-three-months state.
+Class diagram 2b rule 8: a sign and an arrow on every `Delta`, the share and amount printed on
+every bar, a legend of swatch and label and fixed slots for the two series, the limit written
+as "Limit {amount}" as well as marked, the meters' figures as text; tick and zero labels use
+`--color-text-secondary` (001's 4.5:1 token); every control is a link or a button, with a
+visible focus outline on the To review tile and the budget links. Nothing needed fixing beyond
+the denser tiles. **Still needs a person**: both pages at 360 px in a signed-in browser, with a
+browser accessibility audit.
+
+### T063: quickstart scenarios
+
+Every 04-S01a, 04-S01, 04-S03, and 04-S06 row of quickstart.md §4 was run against the deployed
+API in Phases 3 to 6 (`verify-us1.mts` to `verify-us4.mts`, 48 of 48 checks), with the page's
+own pure functions deciding what each page shows. Quickstart §1: 101 files, 696 tests, all
+pass, including the synth test (no `AWS::SSM::Parameter`). Quickstart §2 was run with `--user`
+on the synthetic users only. The rows that need a browser (the first screen at 360 × 640 px,
+"Show as table", the switch and tabs, the loading and error states) are listed under each phase.
+
+Deploy: `~/tmp/p004/deploy.sh polish` (the denser tiles); Data and Api unchanged,
+`FinanceAppP3Web` `UPDATE_COMPLETE` (81 s).

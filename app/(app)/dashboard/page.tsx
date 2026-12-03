@@ -94,12 +94,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         {view.otherCurrencyHasData ? <p className="mt-1 text-xs text-text-secondary">{otherCurrencyNotice(view.currency, view.month)}</p> : null}
       </div>
 
-      <div className="mb-6 grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-3">
-        <StatTile label="Spent" value={<Value>{t.spent}</Value>} />
-        <StatTile label="Money in" value={<Value>{t.moneyIn}</Value>} />
-        <StatTile label="Left over" value={<Value><Delta amountMinor={t.leftOverMinor} currency={view.currency} /></Value>} />
+      <div className="mb-4 grid grid-cols-2 gap-2 sm:mb-6 lg:grid-cols-4 lg:gap-3">
+        <StatTile dense label="Spent" value={<Value>{t.spent}</Value>} />
+        <StatTile dense label="Money in" value={<Value>{t.moneyIn}</Value>} />
+        <StatTile dense label="Left over" value={<Value><Delta amountMinor={t.leftOverMinor} currency={view.currency} /></Value>} />
         <Link href="/review" className="rounded-[8px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent" aria-label={`To review: ${t.toReview}. Open Review`}>
-          <StatTile label="To review" value={<Value>{t.toReview}</Value>} caption={t.toReviewCaption} />
+          <StatTile dense label="To review" value={<Value>{t.toReview}</Value>} caption={t.toReviewCaption} />
         </Link>
       </div>
 

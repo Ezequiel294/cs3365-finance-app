@@ -638,6 +638,64 @@ You are resuming the implementation of feature 002 (Categorization and Rules) of
 
 - None. The command read the active feature's artifacts, the code, and the constitution
 
+#### merge, not a spec-kit step (main into 002, 002 into 003, redeploy) — 2026-12-02 15:48 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+You are completing two git merges in a student project, **Finance App** (GitHub spec-kit), then redeploying. Work autonomously and do not ask questions. The user has pre-approved the commit messages and AWS actions below.
+
+## Background
+
+Feature 001 (Accounts and Transaction Ingestion) was merged into `main` (PR #5, merge commit `01d14d8`). Since feature 002 last merged 001 (at `4e54ea6`), 001 gained: an update of the diagrams to match its implementation (`17b7993`), the Accounts page rendered on the server (T178, `04b2258`), a fix so a failed email retry stays retryable (T179, `778a543` and `99381d0`), and several artifact text fixes. Feature 002 (Categorization and Rules) and feature 003 (Budgets and Limits, built on 002) changed some of the same files, notably the diagrams. The deployed app is built from 003 and lacks T178 and T179.
+
+## Part 1: finish the merge of `main` into 002
+
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-002`, branch `feature/002-categorization-and-rules`. **A merge of `origin/main` is in progress there** (started with `git merge --no-ff --no-commit origin/main`). Conflicted files:
+  - `api/test/unit/ingest/process-email.test.ts` (1 hunk: 002 added a describe block for rule-filed alerts, 001 added one for the T179 retry; keep both, each properly closed, and make sure the helpers each block uses exist in the merged `setup()`).
+  - `docs/diagrams/class-diagram.md` (7 hunks), `docs/diagrams/sequences/01-accounts-and-ingestion.md` (5 hunks), `docs/diagrams/sequences/README.md` (1 hunk).
+- Resolve every hunk so the result describes **both** features: keep 001's implementation decisions (from `17b7993` and the T179 commits: upload-failed route, stuck-claim rules, `claimedAt`, the DKIM 503, server-rendered lists with small client components, the retry order, the merge keep choice, the alert merchant on merge, and the other fields) **and** 002's (categorization in the save path, `Normalizer` → `Categorizer`, per-currency category and tag rollups, `uncatPK`/`uncatSK`, user-only `RULE#`, `RollupPlanner`, `TransactionDialog` titled "Edit transaction", `saveBatch` and the batching of rule-filed rows from 002's research R8 revision). Where both changed the same line, combine them; never drop either feature's decision. Use `git show 17b7993`, `git show 778a543`, and 002's diagram commits (`git log --oneline -- docs/diagrams` on the branch) to see what each side intended. Also check the files git merged automatically for the same concepts (for example `docs/diagrams/architecture.md`, `api/src/services/review-service.ts`, `api/src/ingest/ingest-pipeline.ts`) and make sure the merged code still has both 001's T179 retry fix and 002's categorization.
+- Check: no conflict markers anywhere (`git grep -n '^<<<<<<<\|^>>>>>>>' -- .`); every Mermaid block in the changed diagram files parses with `node ~/tmp/p002-mmcheck/check.mjs <files>` (do not modify the validator; semicolons in sequence messages break parsing); `npm run typecheck`, `npx vitest run`, and `npx next build` pass in this worktree (`node_modules` is installed; if a dependency is missing run `npm install --registry=https://registry.npmjs.org/` and do not commit an unrelated `package-lock.json` change). If a test fails because the two features interact, fix the code or test in the merge (keep both behaviors); do not change any spec-kit artifact's meaning.
+- Commit the merge with exactly this message: `Merge remote-tracking branch 'origin/main' into feature/002-categorization-and-rules`.
+
+## Part 2: merge 002 into 003
+
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-003`, branch `feature/003-budgets-and-limits`, clean. Run `git merge --no-ff --no-commit feature/002-categorization-and-rules`.
+- Resolve any conflicts the same way, keeping 003's decisions too (budgets, daily spending slices, the slice backfill, Preferences, the weekly days-left line, and 003's updates to `docs/backlog.md`, `docs/part3/prompts.md`, and the diagrams). In `docs/part3/prompts.md`, keep every entry under its own feature heading (001, then 002, then 003).
+- Same checks as Part 1 in this worktree (`node_modules` is installed). Commit with exactly: `Merge branch 'feature/002-categorization-and-rules' into feature/003-budgets-and-limits`.
+
+## Part 3: redeploy from 003
+
+- From `review-003/infra`, run `cdk synth` and confirm no template contains `AWS::SSM::Parameter`, then `npx cdk deploy --all --require-approval never`, in the background with a log outside the repo (for example `~/tmp/pmerge/`), and wait. If it fails with a CDK asset-publishing or role-assumption error, retry once.
+- Every command that talks to AWS runs with
+  `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2 <command>`.
+  For the `aws` CLI only, also put `HOME=/Users/keisynf/.finance-aws` in front if it fails on `.aws/cli/cache` or "Operation not permitted". Never open, print, copy, or change the credential files, and never read any SecureString value.
+- Only touch `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`. Never touch the Part 2 stacks (`FinanceAppA1…` to `FinanceAppB3…`) or `CDKToolkit`. Never run `cdk destroy` or `cdk bootstrap`, and never delete a stack.
+- After the deploy, check: the app URL `https://d1e1bv50ijakn8.cloudfront.net/sign-in` returns 200, and `GET https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com/api/accounts` without a token returns 401. **Do not create synthetic users, invoke the API with a user id, or read or write any table item**: real users may have data now.
+
+## Rules
+
+- Never touch `/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app` (the main worktree). In each worktree, do not run git commands that change other branches (no checkout, switch, branch, rebase, reset, stash, worktree). `git merge --abort` is allowed only if a merge becomes unrecoverable; then start it again.
+- Plain `git`, as the existing identity (Keisy Nunez <keisy.nf@gmail.com>). Never push, amend, or rebase. No `Co-Authored-By` trailer and no AI attribution. Never commit `.part3-notes/`, `node_modules/`, `.next/`, `cdk.out/`, build output, or logs.
+
+## Report
+
+1. For each merge: the conflicted files, how you resolved each (one line per hunk or group), and any code or test change the merge needed.
+2. Both merge commits, `<sha> <subject>`.
+3. Mermaid check, typecheck, tests (files and counts), and build results in each worktree.
+4. The deploy: each P3 stack's final status, and the two URL checks.
+5. The final `git status --short` of both worktrees.
+````
+
+**Context**
+
+- The merge of `origin/main` (001, PR #5, `01d14d8`) into 002 left in progress in `review-002`, with its conflicted files — to finish it keeping both features' decisions
+- `17b7993`, `778a543`, and 002's diagram commits — what each side intended in the conflicting diagrams
+- Then the merge of 002 into 003 in `review-003`, keeping every `docs/part3/prompts.md` entry under its own feature heading
+- The redeploy from 003, so the deployed app gained T178 and T179; only URL checks, because real users might have data
+- Recorded in 002's section because 002's final analyze below checks this merge; it also merged 002 into 003
+- Logged after the run, from its session log
+
 ### 003-budgets-and-limits
 
 #### specify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)

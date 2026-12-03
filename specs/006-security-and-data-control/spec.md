@@ -104,7 +104,8 @@ entry still work.
 
 - A user who never connected Gmail opens the page: the Gmail entry says there is no
   connection and offers "Connect Gmail"; statement import and manual entry are listed as
-  usual, and nothing on the page suggests the product is incomplete without a connection.
+  usual, and nothing on the page suggests the product is incomplete without a connection
+  (constitution VI: the app is fully usable without linking any bank account).
 - A user disconnects a connection marked as stopped: the stopped notice of 01-S09 no longer
   appears on any page, since there is no connection left to stop.
 - The script is sending an email at the moment the user confirms: an email accepted before
@@ -181,7 +182,7 @@ entry still work.
   import, or manual entry. What it can read, whether it has standing access, what the product
   keeps from it, and for how long.
 - **Gmail connection** (feature 001): The link to the user's mailbox. Status (waiting for
-  first contact, working, stopped, disconnected), the start of its key, the time of its last
+  the first email, working, stopped, disconnected), the start of its key, the time of its last
   contact, and when it was disconnected.
 
 ## Success Criteria *(mandatory)*
@@ -190,14 +191,14 @@ entry still work.
 
 - **SC-001**: After the user confirms a disconnection, the old key is refused within
   5 seconds, and on every attempt after that (0 accepted requests with a revoked key).
-- **SC-002**: A user can go from opening the Connections page to a confirmed disconnection
-  in under 30 seconds, with one confirmation and no other step.
-- **SC-003**: Every way data reaches the product appears on the Connections page; a reviewer
-  comparing the page with the product's routes in finds none missing.
+- **SC-002**: A user withdraws the Gmail connection from the Connections page with one
+  action and one confirmation, and no other step, request, or wait.
+- **SC-003**: The Connections page lists the Gmail connection, statement import, and manual
+  entry, and the product has no other way for data to reach it.
 - **SC-004**: After a disconnection, 100% of the transactions, totals, and budgets recorded
   before it are unchanged, and a statement import and a manual entry succeed.
 - **SC-005**: No page, response, or log shows a connection key after the moment it was first
-  issued.
+  issued, and the key is never stored on the user's device.
 
 ## Assumptions
 

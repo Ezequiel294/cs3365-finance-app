@@ -346,6 +346,75 @@ timing is a person's step, not a code gap.
 - The final `speckit.analyze` found no CRITICAL issue (0 CRITICAL, 3 HIGH, 6 MEDIUM, 7 LOW);
   its report is kept outside the repository (`.part3-notes/`).
 
+## G2: 5,000-row import after 004
+
+The final analyze (finding G2, HIGH) asked whether 004 slowed 001's statement import: since 004
+every counted row also adds to its month's `TOTAL` item, and the import never runs two writes
+that share a rollup item at once. 001's SC-004 is 15 s from the end of the upload to `DONE`.
+
+**Method**, as 001's T151: `node api/scripts/generate-statement.ts <out.csv> 5000` (5,000 rows,
+423,145 bytes, all in October 2026) and the same with 1,000 rows (85,344 bytes). Each run used
+a new synthetic user, called through `ApiFn` with a synthetic Cognito `sub` as in 001 (no user
+was created in the pool), with one account "BAC dólares" and no rules. Each run then called
+`POST /api/imports`, uploaded the file through the presigned POST, and polled
+`GET /api/imports/{id}` (`~/tmp/p004-perf/run.mjs`). Worker time is the `Duration` of the
+`ImportWorkerFn` `REPORT` log line. "Upload to `DONE`" is the job's `updatedAt` at `DONE` minus
+the S3 object's `LastModified`, which has whole seconds only. `ImportWorkerFn` has 3,008 MB and
+a 60 s timeout, and its bundle holds the `TOTAL` and `UNTAGGED` deltas.
+
+| Run | Rows | Start | Worker `Duration` | Init | Max memory used | Upload to `DONE` | Result |
+|---|---|---|---|---|---|---|---|
+| `synthetic-p3-004perf1` | 5,000 | cold | 10,509 ms | 609 ms | 196 MB | 12.9 s | `DONE`, 5,000 imported, 0 row errors, 0 skipped, totals and counts match |
+| `synthetic-p3-004perf2` | 5,000 | warm | 9,337 ms | — | 201 MB | 11.1 s | same |
+| `synthetic-p3-004perf3` | 1,000 | warm | 2,103 ms | — | 201 MB | 3.0 s | `DONE`, 1,000 imported, 0 row errors, totals and counts match |
+| `synthetic-p3-004perf4` | 5,000 | warm | 10,019 ms | — | 201 MB | 10.9 s | same as perf1 |
+
+No run timed out, and each upload started exactly one worker run. After perf2's import, its
+`MONTH#2026-10#TOTAL#USD` item counted 5,000 transactions and `MONTH#2026-10#UNTAGGED#USD`
+counted 3,349 (the rows of money out).
+
+**Mechanism.** In `api/src/ingest/ingest-pipeline.ts`, `rollupKeys` gives each row the rollup
+items its write adds to (from `RollupPlanner.plan`). `planWrites` puts new rows with the same
+key set into one `TransactWriteItems` of up to 100 items (002 research R8). The writer loop in
+`importRows` then starts only a write whose keys are not in its `busy` set. Since 004,
+`contribution` in `api/src/rollups/rollup-planner.ts` gives every counted row its month's
+`TOTAL` key and every untagged expense row its month's `UNTAGGED` key. So every write of a
+month holds the same `TOTAL` key, and the 16 writers run that month's writes one at a time. A
+replay of `planWrites` and the writer loop on this file (`~/tmp/p004-perf/plan.mts`, outside
+the repo) gives these numbers:
+
+| Keys | Writes | Of which batches | Writes in flight |
+|---|---|---|---|
+| Without `TOTAL` and `UNTAGGED` (before 004) | 1,744 (1,651 rows of money in alone, with no rollup key; 93 batches by day's slice) | 93 | 16 |
+| With them (deployed) | 127 (about 39 rows each) | 127 | 1 |
+
+The time stayed about the same because the same change also packs every row into a batch:
+127 writes one after another, at about 70 to 85 ms each, take about as long as 001's 5,000
+single-row writes 16 at a time. The time grows with the rows: 2.1 s for 1,000 rows (38 writes)
+and 9.3 to 10.5 s for 5,000 (127 writes). A statement that spans two months gets one queue per
+month.
+
+**Verdict: SC-004 is still met.** 10.9 to 12.9 s from upload to `DONE` (9.3 to 10.5 s of worker
+time) is under 15 s and in the range 001 measured before 004 (10.3 to 11.9 s, T151) and 002
+measured (T093). The margin is 2 to 4 s. Not measured: a file whose rows are filed by rules
+makes more, smaller batches. The replay of T093's file with its three rules gives 161 writes in
+a row. At the speed measured here, that is about 12 to 13 s of worker time, close to 15 s from
+upload. Research R3 and 002 R8 stay as they are.
+
+**Synthetic data deleted** (`~/tmp/p004-perf/cleanup.mjs`, a query on each exact partition
+`USER#synthetic-p3-004perf{1,2,3,4}`, no scan; nothing else read or touched):
+
+| Store | perf1 | perf2 | perf3 | perf4 | Total |
+|---|---|---|---|---|---|
+| `Reference` items | 1 | 1 | 1 | 1 | 4 |
+| `Transactions` items | 5,000 | 5,000 | 1,000 | 5,000 | 16,000 |
+| `Ingestion` items | 5,002 | 5,002 | 1,002 | 5,002 | 16,008 |
+| `Aggregates` items | 33 | 33 | 33 | 33 | 132 |
+| Raw-ingest objects (`imports/<user>/`) | 1 | 1 | 1 | 1 | 4 |
+
+A second, dry run found 0 items in the four partitions of each table and no object under
+`imports/` or `raw/` for these users. No Cognito user was created or deleted.
+
 ## Still needs a person
 
 - Sign in to the deployed app and walk both pages: the dashboard's tiles, month picker

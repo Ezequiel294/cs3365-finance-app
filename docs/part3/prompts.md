@@ -1524,3 +1524,13 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution
 - Two questions asked and answered: what happens when the key is refused but some held emails cannot be deleted (key first, leftovers shown with "Delete them now"), and whether the page and confirmation show how many alert emails are held (yes, with the oldest date)
+
+#### plan — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-plan
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/aws-environment.md` (services allowed, no KMS, SES, SNS, or scheduler), `docs/diagrams/architecture.md` (the `raw-ingest` bucket and its expiry), `docs/diagrams/class-diagram.md` (§1a `Connection`, `IngestMessage`, `UnparsedEntry`; §2d Connections; §3a; §3c; §5b), `docs/diagrams/sequences/06-security-and-data-control.md` and `README.md`, the code of `ConnectionService`, the connections router, `IngestionRepository`, `RawObjectStore`, the DynamoDB keys, the Connections page and its actions, `ConfirmDialog`, the stale banner, the API and Data stacks, and every outbound call and runtime dependency, and the `plan.md` and `quickstart.md` of feature 005

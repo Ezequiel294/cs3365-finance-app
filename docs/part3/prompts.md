@@ -371,6 +371,53 @@ When all commits are done, follow `.kiro/prompts/speckit.analyze.md` again for t
 - No deploy and no AWS calls, because feature 002's agent was deploying from `review-002`; the re-run report went to `.part3-notes/analyze/001-accounts-and-transaction-ingestion-final2-2026-12-02.md`
 - Logged after the run, from its session log
 
+#### implement, fix of analyze finding I6 (T179) — 2026-12-02 13:55 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+Fix one bug in feature 001 (Accounts and Transaction Ingestion) of a student project, **Finance App**, built with GitHub spec-kit. Work autonomously and do not ask questions. The user has pre-approved the commit formats below.
+
+## Where
+
+- Repository: `/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app`, branch `feature/001-accounts-and-transaction-ingestion`, working tree clean. Use it as the working directory, and stay on this branch (no checkout, switch, branch, rebase, reset, merge, stash).
+- **Never touch** the worktrees `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-002` and `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-003` (another agent is implementing feature 003 in the latter and deploying the AWS stacks).
+- **Do not deploy and do not run any AWS command.** The fix reaches AWS later through the next feature's deploy; record that in `demo.md`.
+- `node_modules` is installed. Read `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, and `specs/001-accounts-and-transaction-ingestion/` (spec, plan, research R7, data-model, contracts, tasks, demo).
+
+## The bug (analyze finding I6, HIGH)
+
+Report: `.part3-notes/analyze/001-accounts-and-transaction-ingestion-final2-2026-12-02.md` (finding I6). In `api/src/services/review-service.ts`, `retry` (around lines 90 to 99) sets the email's `MSG#` record to `processing` and deletes its `UNPARSED#` entry **before** calling `pipeline.reprocessFromStore`. If reprocessing throws (for example the DKIM 503 for a temporary failure, or no exchange... any error), the record is left `processing`, the email disappears from Review, a second retry gets 404, and the Gmail script never resends it because it was already labelled. One failed retry loses the bank alert.
+
+The intended behavior, from 01-S08c (spec US7), FR-025, research R7, and the stuck-claim rules added in Phase 13 (T154): a failed retry must leave the email retryable and listed under "Emails not understood". Remove the `UNPARSED#` entry only once reprocessing has succeeded (or reached a final outcome such as saved, merged, or duplicate), and on failure put the record back to `unparsed` (keeping its reason), then rethrow so the user sees the error. Read `reprocessFromStore` and the pipeline's claim and release logic first, and make the fix consistent with them (do not double-release or leave a claim that blocks the next retry).
+
+## Steps and commits (pre-approved formats)
+
+1. Add a task at the end of Phase 13 in `specs/001-accounts-and-transaction-ingestion/tasks.md`: `- [ ] T179 …` describing the fix, citing US7, FR-025, research R7, T154, and analyze finding I6. If research R7, data-model.md, contracts, or the class diagram / `docs/diagrams/sequences/01-accounts-and-ingestion.md` (01-S08c) describe the retry order in a way the fix changes, update them too. Commit these artifact changes on their own:
+   `revise(implement): add T179 to keep a failed retry's email retryable` (body: why, citing I6 and the sources). Parse any changed Mermaid block with `node ~/tmp/p002-mmcheck/check.mjs <files>`.
+2. **Test first:** add tests (in the existing review-service and pipeline test files) that reprocessing throwing leaves the record `unparsed` with its reason and the `UNPARSED#` entry in place, that a second retry then works, and that a successful retry still removes the entry. Run them and confirm they fail on the current code for the right reason.
+3. Fix the code. Then `npm run typecheck`, `npx vitest run`, and `npx next build` must pass (logs outside the repo, for example `~/tmp/p001i6/`). Add a short "T179" note to the Phase 13 section of `demo.md` (what changed, which tests, and that it is not deployed yet). Check T179 and commit:
+   `speckit(implement): generated phase 13 (convergence T179) for 001-accounts-and-transaction-ingestion`
+
+Plain `git`, as the existing identity (Keisy Nunez <keisy.nf@gmail.com>). Never push, amend, rebase, or reset. Stage exact paths; never `git add -A` or `git add .`. No `Co-Authored-By` trailer and no AI attribution. Never commit `.part3-notes/`, `node_modules/`, `.next/`, build output, or logs.
+
+## Report
+
+1. What you changed in the artifacts and the code, in a few lines.
+2. Both commits, `<sha> <subject>`.
+3. The new tests, and confirmation that they failed before the fix.
+4. Test results (files and counts), typecheck, and build.
+5. The final `git status --short`.
+````
+
+**Context**
+
+- `.part3-notes/analyze/001-accounts-and-transaction-ingestion-final2-2026-12-02.md` finding I6 — the bug: a failed retry left the email `processing` and removed it from Review
+- `api/src/services/review-service.ts` (`retry`) and the pipeline's `reprocessFromStore` and claim logic — the code to fix
+- US7 (01-S08c), FR-025, research R7, and T154 — the intended behavior, cited in the new task T179
+- No deploy and no AWS calls, because feature 003's agent was deploying from `review-003`
+- Logged after the run, from its session log
+
 ### 002-categorization-and-rules
 
 #### specify — 2026-12-01 — Ezequiel Buck, Claude Code (Claude Opus 5.5)

@@ -33,7 +33,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | # | Section | Shows |
 |---|---|---|
 | 1 | Header | Title "Connections"; subtitle |
-| 2 | Gmail connection | With a connection: `StatusBadge`, last contact, "Can read", the held line, the retention line, and `GmailActions` (Replace the key, Disconnect). With none: the 001 `EmptyState`, "Connect Gmail", and, when `HeldEmails.count > 0`, the held line. In both cases, "Delete them now" whenever `HeldEmails.count > 0` (spec FR-007a) |
+| 2 | Gmail connection | With a connection: `StatusBadge`, the key line, last contact, "Can read", the held line, the retention line, and `GmailActions` (Replace the key, Disconnect). With none: the 001 `EmptyState`, "Connect Gmail", and, when `HeldEmails.count > 0`, the held line. In both cases, "Delete them now" whenever `HeldEmails.count > 0` (spec FR-007a) |
 | 3 | Statement import | "Can read" and "Keeps" lines; a link "Import a statement" |
 | 4 | Manual entry | "Can read" and "Keeps" lines |
 | 5 | What the app doesn't have | Four lines, below |
@@ -44,7 +44,8 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | Where | Text |
 |---|---|
 | Subtitle | "Everything that can bring data into the app, what it keeps, and how to stop it." |
-| Gmail · Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards. It never sees your Gmail or bank password." |
+| Gmail · Key | "Key •••• {prefix}" (the start of the current key, never the key; spec FR-003) |
+| Gmail · Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards, and has access until you disconnect. It never sees your Gmail or bank password." |
 | Gmail · Held | `count > 0`: "Holds {n} alert email(s), the oldest from {MMM d}." · `count = 0`: "Holds no alert emails." · count failed: "The number of alert emails held couldn't be checked. Disconnecting still deletes all of them." |
 | Gmail · Retention | "Each email is deleted 30 days after it arrives. Transactions recorded from it stay." |
 | Statement import · Can read | "Reads only the statement files you choose. It has no access to your bank." |

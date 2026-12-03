@@ -153,7 +153,8 @@ Dollars in Settings and read "Spent ≈ $3,417.27".
 10. **Given** a user whose accounts are all in one currency and who has no transaction in
     the other, **When** they open Settings, **Then** neither "Combined figures in" nor the
     rate line is shown; **and when** they later record a transaction in the other currency,
-    or add an account in it, **Then** both appear, with Colones chosen.
+    or add an account in it, **Then** both appear, with Colones chosen, or the choice the
+    user made the last time the setting was shown.
 
 ---
 
@@ -209,8 +210,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 
 - A user whose accounts and transactions are all in one currency: no combined estimate, no
   rate, and no "Combined figures in" setting appear anywhere, and nothing needs to be set.
-- A user whose second-currency transactions or account are all deleted: the setting and the
-  rate line are hidden again, and the choice made earlier is kept for if they return.
+- A user whose transactions in the second currency are all deleted, with no account in that
+  currency (or whose only account in it has its currency changed while it has no
+  transactions): the setting and the rate line are hidden again, and the choice made earlier
+  is kept for if they return.
 - A month with spending in colones only and money in in dollars only: the summary has figures
   in both currencies, so the estimate is shown, each of its two figures combining whatever
   each currency holds.

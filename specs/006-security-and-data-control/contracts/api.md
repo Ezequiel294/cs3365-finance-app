@@ -22,8 +22,8 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | Action | Calls | Returns |
 |---|---|---|
 | `getHeldEmails()` | `GET /api/connections/gmail/emails` | `HeldEmails`, or `undefined` when the count fails. A failed count never fails the page: the held line shows its error text and every action stays available (research R7) |
-| `revokeConnection(id)` | `DELETE /api/connections/{id}` | `ActionResult<PurgeResult>`; revalidates `/connections` |
-| `deleteHeldEmails()` | `DELETE /api/connections/gmail/emails` | `ActionResult<PurgeResult>`; revalidates `/connections` |
+| `revokeConnection(id)` | `DELETE /api/connections/{id}` | `ActionResult<PurgeResult>`; revalidates `/connections`, `/review`, and the app layout (the review badge counts "Emails not understood") |
+| `deleteHeldEmails()` | `DELETE /api/connections/gmail/emails` | `ActionResult<PurgeResult>`; revalidates `/connections`, `/review`, and the app layout |
 
 ## Connections page
 

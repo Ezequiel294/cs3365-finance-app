@@ -48,7 +48,8 @@ encryption property (updated in place) and `ApiFn`'s code. Deploy as in 001's qu
 
 ## 3. Scenarios on the deployed app
 
-Sign in as a test user with "BAC colones" (card `1111`) registered, one imported statement,
+Keep the connection key when connecting during setup: row 4 sends a request with it, and it
+is shown only once. Sign in as a test user with "BAC colones" (card `1111`) registered, one imported statement,
 and a working Gmail connection whose script has forwarded at least one alert. Send one more
 alert whose card is on no account, so that something waits under "Emails not understood".
 
@@ -57,8 +58,8 @@ alert whose card is on no account, so that something waits under "Emails not und
 | 1 | Open Connections | The Gmail section shows "Working", the last contact, the "Can read" line, "Holds {n} alert emails, the oldest from {date}", and the retention line. Statement import, manual entry, and "What the app doesn't have" follow, with the wording of the contract | Scenarios 1–3, FR-001–FR-004 |
 | 2 | Choose Disconnect | The dialog states that new emails stop, that {n} alert emails will be deleted including those under Emails not understood, and what stays | Scenario 4, FR-006 |
 | 3 | Confirm, noting the time | Toast "Disconnected. {n} alert emails deleted."; the section offers "Connect Gmail" and says "Holds no alert emails"; Past connections lists the key prefix with today's date; the review inbox no longer shows the not-understood email | Scenario 5, FR-005, FR-007 |
-| 4 | Within 5 s of confirming, have the script send an alert, or `curl` `POST /ingest/gmail` with the old key | `401`; nothing recorded; the script's trigger stops | Scenario 6, SC-001, FR-008 |
-| 5 | In the S3 console (read only), open `raw/<sub>/` of the `raw-ingest` bucket | No objects (or only one that arrived during step 3; see R3, shown on the page with "Delete them now") | FR-007 |
+| 4 | Within 5 s of confirming, have the script send an alert, or `curl` `POST /ingest/gmail` with the key kept at setup | `401`; nothing recorded; the script's trigger stops | Scenario 6, SC-001, FR-008 |
+| 5 | `<aws-env> aws s3 ls s3://<RawBucketName output>/raw/<sub>/` (the role can read the bucket) | No objects (or only one that arrived during step 3; see R3, shown on the page with "Delete them now") | FR-007 |
 | 6 | Open the dashboard, transactions, and budgets; import a statement; add a transaction by hand | Every earlier figure is unchanged; the import and the entry succeed | Scenario 8, SC-004, FR-010 |
 | 7 | Choose "Connect Gmail" | A new key is shown; the old key is still refused | Scenario 7, FR-009 |
 | 8 | In a second tab still showing the old page, choose Disconnect on the old connection | "This connection was already disconnected."; the page shows the current state | Edge case, R4 |

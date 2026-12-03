@@ -132,6 +132,20 @@ rollup planner; 003-R9: the `PROFILE` item).
   puts each count from one scan of `Transactions` after the first 005 deployment, as 004's
   month-total backfill does. Write size: at most 1 more item per write; 004-R3's worst-case
   merge goes from 74 to 75 items, under DynamoDB's 100.
+  - **Every kind counts.** The planner's `contribution(t)` returns nothing for `excluded`
+    kinds (transfers between own accounts, card payments), so the `CURRENCY` delta is a
+    separate term of `plan(old, next)`, one per transaction on each side, added for every
+    kind. Netting gives the right count with no special case: a create is `+1`, a delete
+    `−1`, an edit `0` (the currency cannot change), a merge of two transactions into one
+    `−1`, and an import row merged into an existing transaction `0`.
+  - **Imports.** `IngestPipeline.planWrites` (001-R8) writes alone each row that touches no
+    rollup item and groups the others by the set of items they touch. With the count, every
+    new row touches its file's one `CURRENCY` item, so excluded rows (58 of the BAC sample's
+    65) are grouped by that one key, up to 49 rows per write, instead of written alone. The
+    rows that add to rollups already share the month's `TOTAL` item since 004, so every
+    concurrent write of a file now shares one more item; exact matches are still written
+    alone. The quickstart re-times the 5,000-row import against 001's SC-004 (15 seconds)
+    after the first 005 deployment, and the timing is recorded as 004's was.
 - **Rationale**: Clarification 1 shows the setting to a user with "any transaction in the
   currency none of their accounts uses", and the edge case hides it again once those are all
   deleted. 004's `TOTAL` items count only counted transactions, and reading all of a user's

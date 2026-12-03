@@ -73,7 +73,11 @@ With the four sample accounts of `docs/samples/README.md`:
    colones: no estimate on the Transactions page, and no "Combined figures in" in Settings.
 4. **05-S06**: Check the imported rows against the file (amounts and currency); the import
    into "BAC dólares", which holds a colones entry, is neither refused nor converted.
-5. **Timing (SC-006)**: Open a month with both currencies twice; the second view does not
+5. **Import timing (001 SC-004)**: Import the 5,000-row file that
+   `api/scripts/generate-statement.ts` produces, as 001's quickstart does, and record the
+   time from upload to result in `requirements-changes.md` ("Import speed") next to the
+   earlier measurements; it must stay within 15 seconds.
+6. **Timing (SC-006)**: Open a month with both currencies twice; the second view does not
    call the BCCR (no new BCCR log line for the day), and both pages appear within 2 seconds.
-6. **Terms (research R10)**: Read the BCCR's "Términos de Uso" page and record what it
+7. **Terms (research R10)**: Read the BCCR's "Términos de Uso" page and record what it
    permits in research R10.

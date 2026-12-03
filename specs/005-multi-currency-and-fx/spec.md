@@ -119,8 +119,9 @@ Dollars in Settings and read "Spent ≈ $3,417.27".
 2. **Given** a user with accounts in both currencies, or with a transaction in the currency
    none of their accounts uses, **When** they open Settings, **Then** it shows "Combined
    figures in" with the choices Colones and Dollars, Colones chosen unless the user changed
-   it, and under it the latest rate with its date and source (for example "Latest rate:
-   ₡510.95 per dollar, BCCR buy rate of Dec 2, 2026.").
+   it, the hint "Used only where colones and dollars are added together. Every amount still
+   shows in its own currency.", and under it the latest rate with its date and source (for
+   example "Latest rate: ₡510.95 per dollar, BCCR buy rate of Dec 2, 2026.").
 3. **Given** "Combined figures in" is Colones, **When** the user changes it to Dollars and
    saves, **Then** a confirmation says the settings were saved, and every combined estimate
    is shown in dollars from then on (for example "In dollars, both currencies together:

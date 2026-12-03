@@ -1494,3 +1494,22 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 **Context**
 
 - None. The command read the active feature's artifacts, the code, and the constitution; it ran as a read-only sub-agent in a fresh context, and its proposed Phase 7 was appended to `tasks.md` as it returned it
+
+### 006-security-and-data-control
+
+#### specify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/006-security-and-data-control Security and data control (1-pager 06) @docs/one-pagers/06-security-and-data-control.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/06-security-and-data-control.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md
+
+**Context**
+
+- `docs/one-pagers/06-security-and-data-control.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (no bank connection, only the Gmail mailbox; one Gmail connection at a time; shared budgets removed; 06-S01 and 06-S03 to 06-S06 removed)
+- `docs/backlog.md` — 06-S04 (export all data) ranked 14th, release 2, and left out of this feature
+- `docs/diagrams/sequences/06-security-and-data-control.md` — the flow for 06-S02
+- `docs/personas.md` — the people the stories name
+- `specs/001-accounts-and-transaction-ingestion/spec.md` — the Gmail connection, its key, and revoking it (01-S08, 01-S09), which 06-S02 builds on
+- Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (the Connections page of §2d and §5b), and `docs/diagrams/architecture.md` (the 30-day expiry of stored emails and statement files)
+- Answered during the command: two [NEEDS CLARIFICATION] questions, on deleting the held alert emails when disconnecting (yes, at once) and on deleting held statement files from the page (no, they expire after 30 days)

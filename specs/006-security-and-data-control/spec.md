@@ -1,0 +1,214 @@
+# Feature Specification: Security and Data Control
+
+**Feature Branch**: `feature/006-security-and-data-control`
+
+**Created**: 2026-12-03
+
+**Status**: Draft
+
+**Input**: User description: "SPECIFY_FEATURE_DIRECTORY=specs/006-security-and-data-control Security and data control (1-pager 06) @docs/one-pagers/06-security-and-data-control.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/06-security-and-data-control.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md"
+
+## Scope
+
+This feature gives the user one place that says everything Finance App can currently reach
+and holds about them through its ways in, and lets them withdraw any standing access at
+once. The product's only standing access is the key the user's own Gmail script presents
+(feature 001, 01-S08); statement files and manual entries reach the product only when the
+user acts. The page states, for each way in, what it can read, what the product keeps from
+it and for how long, and what withdrawing it stops and removes.
+
+Where 1-pager 06 and `docs/requirements-changes.md` disagree, the latter wins:
+
+- **There is no bank connection.** The only connection is the user's Gmail mailbox, which
+  forwards the card alerts BAC and Banco Nacional send ("Getting transactions in (01)").
+  The product never holds a bank or email password.
+- **There are no shared budgets.** Shared household budgets were removed (03-S07 to 03-S09),
+  so the page lists none and nothing in the product is visible to another person.
+- **One Gmail connection at a time.** Connecting again replaces the current connection,
+  whose key stops working at once ("Gmail connections (01-S08)").
+
+Stories of 1-pager 06 not in this feature: 06-S01 (no prompts to connect), 06-S03 (device
+lock), 06-S04 (export all data), 06-S05 (delete all data), and 06-S06 (account recovery), all
+removed in `docs/requirements-changes.md`. 06-S04 stays in `docs/backlog.md` (rank 14,
+release 2). The non-functional requirements tied to those stories are removed with them.
+
+This feature builds on feature 001, which already creates, replaces, and revokes the Gmail
+connection and refuses a revoked key (01-S08, scenarios 3, 4, and 12). This feature makes
+that page the complete statement of access, and makes revoking say what it stops and what it
+removes.
+
+## Clarifications
+
+### Session 2026-12-03
+
+- Q: When the user disconnects Gmail, what happens to the alert emails the product still holds from that connection (up to 30 days, including "Emails not understood")? → A: They are deleted at once; the record that each was processed is kept without its content, so nothing is recorded twice.
+- Q: Should the Connections page let the user delete the statement files still held before their 30 days run out? → A: No. The page states that files are read only when the user chooses them and are deleted after 30 days.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - 06-S02 See what the product can access and withdraw it (Priority: P1)
+
+As Patricia, I want to see exactly what the product can currently access and withdraw any of
+it immediately so that I can decide what it may see and change my mind whenever I want.
+
+**Why this priority**: It is the only story of 1-pager 06 still in scope, and the one that
+makes Patricia's condition for using the product checkable: she can see that nothing reaches
+her bank, and she can cut off the one standing access there is without asking anyone.
+
+**Independent Test**: With a working Gmail connection and one imported statement, open the
+Connections page and see the Gmail connection, statement import, and manual entry, each with
+what it can read and what the product keeps; choose Disconnect, read what will stop and what
+will be removed, confirm, and see the connection listed as disconnected; then send an alert
+from the script with the old key and see it refused, while a statement import and a manual
+entry still work.
+
+**Acceptance Scenarios**:
+
+1. **Given** a signed-in user, **When** they open the Connections page, **Then** one page
+   lists every way data reaches the product: the Gmail connection (or that there is none),
+   statement import, and manual entry. Each entry states what it can read and what the
+   product keeps from it and for how long; the Gmail connection also shows its status and
+   the time of the script's last contact.
+2. **Given** a user with a working Gmail connection, **When** they read its entry, **Then**
+   it says the script reads only the BAC and Banco Nacional alert emails it forwards, that
+   each received email is kept 30 days and then deleted, and that the product never sees the
+   user's Gmail or bank password.
+3. **Given** any user, **When** they read the Connections page, **Then** it states that no
+   bank account is linked, that statement import and manual entry reach the product only when
+   the user acts, and that nothing is shared with another person. *(Replaces "shared budget"
+   in the criterion: shared budgets were removed, per `docs/requirements-changes.md`.)*
+4. **Given** a Gmail connection that is waiting, working, or stopped, **When** the user
+   chooses Disconnect, **Then** before anything changes a confirmation states what will stop
+   working (new bank emails stop arriving and are no longer recorded), what data is removed
+   (the alert emails the product still holds from that connection, including any under
+   "Emails not understood"), and what stays (the transactions already recorded, statement
+   import, and manual entry).
+5. **Given** the user confirms the disconnection, **When** it completes, **Then** the key is
+   refused from then on, the alert emails held from that connection are deleted and no longer
+   listed under "Emails not understood", the connection moves under past connections as
+   disconnected, the page offers "Connect Gmail", and no support request, waiting period, or
+   further step is needed.
+6. **Given** a disconnected connection, **When** the script next contacts the product with
+   its old key, **Then** it is refused, no email is accepted or recorded, and the script stops
+   checking for alerts.
+7. **Given** a disconnected connection, **When** the user wants email alerts again, **Then**
+   the only way back is to choose "Connect Gmail", which issues a new key; the old key never
+   works again.
+8. **Given** a disconnection, **When** the user goes on using the product, **Then** every
+   transaction, total, and budget already recorded is unchanged, and statement import and
+   manual entry work exactly as before.
+
+---
+
+### Edge Cases
+
+- A user who never connected Gmail opens the page: the Gmail entry says there is no
+  connection and offers "Connect Gmail"; statement import and manual entry are listed as
+  usual, and nothing on the page suggests the product is incomplete without a connection.
+- A user disconnects a connection marked as stopped: the stopped notice of 01-S09 no longer
+  appears on any page, since there is no connection left to stop.
+- The script is sending an email at the moment the user confirms: an email accepted before
+  the disconnection completed is recorded; any request after it is refused.
+- The disconnection cannot reach the service: nothing changes, the connection stays as it
+  was, and the user is told the connection is still active and they can retry.
+- The connection was already replaced or disconnected in another tab or device: the
+  disconnection says it is already disconnected and the page shows the current state.
+- An email waiting under "Emails not understood" when the user disconnects: it is deleted
+  with the connection's other held emails and can no longer be retried; the purchase can
+  still be entered by hand or imported from a statement.
+- The same email is sent again after a disconnection, through a new connection: it is not
+  recorded twice, because the fact that it was processed is kept without its content
+  (feature 001, FR-026).
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Seeing access (06-S02, criterion 1)**
+
+- **FR-001**: The Connections page MUST list, on one page, every way data reaches the
+  product: the Gmail connection (or "No connection"), statement import, and manual entry.
+- **FR-002**: For each way in, the page MUST state what it can read, whether it has
+  standing access or reaches the product only when the user acts, and what the product keeps
+  from it and for how long.
+- **FR-003**: The Gmail entry MUST show the connection's status (waiting for the first
+  email, working, or stopped), the time of the script's last contact, the start of its key
+  for recognition, and that the script reads only BAC and Banco Nacional alert emails. It
+  MUST NOT show the key itself or anything from which the key can be recovered.
+- **FR-004**: The page MUST state that no bank account is linked, that the product never
+  holds a bank or email password, and that nothing is shared with another person.
+- **FR-005**: Disconnected connections MUST be listed under past connections, each with the
+  start of its key and when it was disconnected.
+
+**Withdrawing access (06-S02, criteria 2 and 3)**
+
+- **FR-006**: Before a disconnection takes effect, the user MUST be shown what will stop
+  working, what data is removed, and what stays, and MUST confirm.
+- **FR-007**: Disconnecting MUST remove the connection's key so that it can never be used
+  again, and MUST delete at once the content of every alert email the product still holds
+  from that connection, including those under "Emails not understood". The record that each
+  email was processed MUST be kept, without its content, so no email is recorded twice.
+- **FR-008**: A disconnection MUST take effect immediately: the next request with the old
+  key is refused, with no waiting period, support request, or further step by the user.
+- **FR-009**: A disconnection MUST NOT be reversible except by connecting again, which
+  issues a new key.
+- **FR-010**: A disconnection MUST NOT change any transaction, total, or budget already
+  recorded, and MUST NOT affect statement import or manual entry.
+- **FR-011**: A failed disconnection MUST change nothing and tell the user the connection is
+  still active.
+
+**Statement files (06-S02, criteria 1 and 2)**
+
+- **FR-012**: The statement import entry MUST state that the product reads only the files the
+  user chooses, keeps each uploaded file 30 days and then deletes it, and keeps the
+  transactions recorded from it. Statement files are not deleted from this page: they have
+  no standing access, and they expire on that schedule.
+
+### Key Entities
+
+- **Way in**: A route by which data reaches the product: the Gmail connection, statement
+  import, or manual entry. What it can read, whether it has standing access, what the product
+  keeps from it, and for how long.
+- **Gmail connection** (feature 001): The link to the user's mailbox. Status (waiting for
+  first contact, working, stopped, disconnected), the start of its key, the time of its last
+  contact, and when it was disconnected.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: After the user confirms a disconnection, the old key is refused within
+  5 seconds, and on every attempt after that (0 accepted requests with a revoked key).
+- **SC-002**: A user can go from opening the Connections page to a confirmed disconnection
+  in under 30 seconds, with one confirmation and no other step.
+- **SC-003**: Every way data reaches the product appears on the Connections page; a reviewer
+  comparing the page with the product's routes in finds none missing.
+- **SC-004**: After a disconnection, 100% of the transactions, totals, and budgets recorded
+  before it are unchanged, and a statement import and a manual entry succeed.
+- **SC-005**: No page, response, or log shows a connection key after the moment it was first
+  issued.
+
+## Assumptions
+
+- Users are signed in; sign-up and sign-in are provided by the product's account sign-in, as
+  in feature 001.
+- Feature 001 already provides connecting, replacing the key, disconnecting, refusing a
+  revoked key, and past connections (01-S08, 01-S09). This feature changes what the
+  Connections page states and what the disconnection confirmation says, not how the key is
+  issued or checked.
+- "Replace the key" and connecting again (feature 001) also withdraw the old key
+  immediately; they are part of 01-S08 and are not specified again here. They do not delete
+  held emails, since the same mailbox keeps forwarding alerts; only Disconnect does
+  (FR-007).
+- Account sign-in itself (the user's own password to Finance App) is not an access the user
+  grants the product, so it is not listed as a way in.
+- Shared budgets do not exist (removed in `docs/requirements-changes.md`), so the criterion's
+  "shared budget" is met by stating that nothing is shared with another person.
+- The 1-pager's revocation latency ("within 5 seconds and irreversible without the user
+  re-granting access") is kept as SC-001 and FR-009. Its other non-functional requirements
+  that remain in scope (no password stored, logs without amounts or merchants, TLS) are
+  already product-wide rules from feature 001 and the constitution.
+- Received alert emails and uploaded statement files are already deleted 30 days after they
+  arrive (feature 001, FR-025a, and the statement upload's retention); the page states those
+  periods. Disconnecting shortens the emails' period to now (FR-007); statement files keep
+  theirs (Clarifications, 2026-12-03).

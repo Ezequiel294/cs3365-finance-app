@@ -238,16 +238,18 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - **FR-009**: A combined estimate MUST convert the other currency's amounts at that rate, add
   them to the amounts already in the chosen currency, and round the result half to even
   once, to the cent for dollars and to the whole colón for colones. Amounts MUST be exact
-  decimal values throughout; the rate MUST be used exactly as published.
+  decimal values throughout, never binary floating point; the rate MUST be kept to at least 6
+  decimal places and used exactly as published, with no rounding of its own.
 - **FR-010**: The product MUST obtain the BCCR rate at least once per business day. For a day
   with no published rate, it MUST use the latest earlier rate and state that rate's own date.
 - **FR-011**: When the latest rate's date is before today's Costa Rica date, the estimate MUST
   state the rate's age in days. When the rate is more than 7 days old, the product MUST NOT
   show a combined estimate and MUST say why, showing per-currency figures only.
-- **FR-012**: When no rate of the last 7 days is available, the product MUST show
-  per-currency figures only and say that the rate could not be loaded. The loss of the rate
-  MUST NOT block or delay recording, importing, filing, budgets, the dashboard, or any other
-  page.
+- **FR-012**: When the rate source cannot be reached, the product MUST keep using the latest
+  rate it obtained while that rate is 7 days old or less, stating its age (FR-011). When no
+  rate of the last 7 days is available, it MUST show per-currency figures only and say that
+  the rate could not be loaded. The loss of the rate MUST NOT block or delay recording,
+  importing, filing, budgets, the dashboard, or any other page.
 - **FR-013**: The Settings page MUST show the latest rate with its date and source under
   "Combined figures in", or say that the rate could not be loaded.
 
@@ -335,6 +337,13 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - "More than 24 hours old" (rate freshness) is read as a rate whose date is before today's
   Costa Rica date, because the BCCR publishes one rate per date; the 7-day cutoff is counted
   in days from that date.
+- The 1-pager's "Rate freshness" and "Rate availability" cannot both hold: one shows a rate
+  up to 7 days old with its age, the other drops to original currencies "within one refresh
+  cycle" of losing the source. Freshness wins (FR-012): an outage of a day or a weekend
+  leaves a rate that is still labeled with its date and age, so dropping the estimate at
+  once would remove a checkable figure for no gain; past 7 days the estimate goes, as both
+  rules want. What availability protects, that nothing else ever waits on the rate, is kept.
+  Recorded in `docs/requirements-changes.md` ("Exchange rate freshness").
 - The rate is the BCCR's published reference buy rate (colones per dollar), the one source
   `docs/requirements-changes.md` names. It is the rate a bank pays for dollars changed into
   colones, which is the direction of the personas' own exchanges (Ezequiel moves his dollar

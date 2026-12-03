@@ -27,6 +27,8 @@ Expected:
 - `purgeHeldEmails` deletes in batches of 1,000 objects and 25 entries, keeps every `MSG#`
   item, and logs only counts (R2, R11).
 - `getToken` reads with `ConsistentRead` (R5).
+- A retry of an "Emails not understood" entry whose stored email is missing answers `410`
+  and deletes the entry, as one older than 30 days does (R2).
 - The connections router answers `200 PurgeResult` to `DELETE /api/connections/{id}`, and
   serves `GET`/`DELETE /api/connections/gmail/emails` without matching `{id}` (R6).
 - `access-labels.ts` gives each line of the wording table, singular and plural, and the

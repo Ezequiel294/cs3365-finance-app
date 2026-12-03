@@ -47,8 +47,13 @@ failure in step 2 never fails the call, because the key is already refused (FR-0
 cleanup can never keep access open. The two stores cannot share a transaction, so the plan
 reports what is left instead of pretending to be atomic. Deleting S3 objects first means a
 leftover is always visible in the count (R1). An `UNPARSED#` entry left behind after its
-object was deleted repairs itself: a retry of it already answers `410` and removes the entry
-(`ReviewService.retry`).
+object was deleted is counted in `left` until "Delete them now" removes it. Until then a
+retry of it must not fail with a server error: today `ReviewService.retry` answers `410`
+only for an email older than 30 days, and for a newer one `reprocessFromStore` throws when
+it reads the missing object. So `RawObjectStore.getObject` maps S3's `NoSuchKey` to a
+`MissingObjectError`, and `retry` treats it like an email past 30 days: it deletes the entry
+and answers `410` "This email is no longer stored. Add the purchase by hand or import its
+statement." (spec Edge Cases: a deleted email "can no longer be retried").
 
 **Alternatives considered.** Purge first, then revoke: a storage error would keep the key
 working, which the clarification rejected. A background retry of leftovers: the account

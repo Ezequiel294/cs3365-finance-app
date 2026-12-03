@@ -107,6 +107,87 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/diagrams/`, `docs/samples/` — the design the code follows, and the bank samples for the golden tests
 - Run by an autonomous sub-agent after `speckit.analyze` reported no CRITICAL findings
 
+#### implement, run 2 (phase 11, polish, converge) — 2026-12-01 23:56 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+You are finishing feature 001 (Accounts and Transaction Ingestion) of a student project, **Finance App**, built with GitHub spec-kit. A previous run implemented phases 1 to 10 and ran out of turns. Your job is small and specific. Work autonomously and do not ask questions. The user has pre-approved the commit formats and AWS actions below.
+
+## Where things stand
+
+- Repo: `/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app`. Use it as the working directory for every command.
+- Branch `feature/001-accounts-and-transaction-ingestion` is checked out, HEAD `07c270d` (phase 10). Stay on it. Do not switch, create, rebase, reset, or delete branches. Leave the local branch `backup/001-before-squash` alone.
+- All 215 tests pass (`npx vitest run`). The stacks `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web` are deployed in `us-east-2`. App `https://d1e1bv50ijakn8.cloudfront.net`, API `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+- **Phase 11 (US9 01-S09)** is coded but uncommitted: `api/test/unit/connection-service.test.ts` and `app/(app)/layout.tsx` are modified, and `app/(app)/StaleBannerSlot.tsx`, `app/lib/stale-banner.ts`, `app/lib/stale-banner.test.ts` are new. The `stale` flag in `api/src/services/connection-service.ts` and the `reconnect=1` handling on `app/(app)/connections/` already exist from phase 8. Tasks T135 to T140 are unchecked, and `demo.md` has no Phase 11 section.
+- **Phase 12 (Polish, T141 to T145)** has not started.
+
+Read first: `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md`, and `specs/001-accounts-and-transaction-ingestion/` (spec.md, plan.md, research.md, data-model.md, contracts/, quickstart.md, tasks.md, demo.md). `AGENTS.md` warns this Next.js version differs from your training data; read `node_modules/next/dist/docs/` before changing Next.js code.
+
+## Your tasks, in order
+
+1. **Finish Phase 11.** Check each of T135 to T139 against the code. Complete anything missing (tests first, and they must fail before the fix). Run `npm run typecheck`, `npx vitest run`, and `npx next build`; deploy; run the 01-S09 scenario of quickstart.md on the deployed app as far as your role allows; write the Phase 11 section of `demo.md` in the same style as the other phases; check T135 to T140. Commit (format 2 below).
+2. **Phase 12 (Polish), T141 to T145**, as tasks.md describes them, tests first where a task adds tests:
+   - T141 logging test.
+   - T142 the 5,000-row BAC-format generator and the timed import on the deployed app.
+   - T143 measure the lowest TLS version the deployed CloudFront and API Gateway endpoints accept (for example `openssl s_client -connect <host>:443 -tls1`, `-tls1_1`, `-tls1_2`, `-tls1_3`) and record the result in `docs/requirements-changes.md` as the task says. This is an artifact change, so commit it on its own as `revise(implement)` (format 1).
+   - T144 the 360 px, states, and accessibility check. Use headless Chrome if it starts; if it cannot run, record that, check what you can from the markup and CSS, and say what still needs a person.
+   - T145 run every quickstart scenario you can on the deployed app and record the results in `demo.md`.
+   Then check T141 to T145 and commit the phase (format 2).
+3. **Delete the synthetic test data** the earlier run left in the `FinanceAppP3` DynamoDB tables (users `synthetic-p3-agent` and `dupuser-*`, and any other synthetic user ids recorded in `demo.md`), and any S3 objects under those users in the P3 raw-ingest bucket. Delete only items whose partition key belongs to those synthetic users; never delete a table, a bucket, or anything of another user. Record what you deleted (counts) in `demo.md`, and include that in the Phase 12 commit if it happens before it, otherwise in a final `revise(implement): record the synthetic data clean-up` commit.
+4. **Run `speckit.converge`.** Follow `.kiro/prompts/speckit.converge.md` for this feature. If it appends tasks to tasks.md, commit that raw output as `speckit(converge): generated converge tasks for 001-accounts-and-transaction-ingestion`, appending this entry under `### 001-accounts-and-transaction-ingestion` at the end of `docs/part3/prompts.md` in the same commit (today's date):
+
+```markdown
+#### converge — <YYYY-MM-DD> — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution
+```
+
+   If it finds nothing to add, do not commit anything for it; just report its result. Do not implement converge's new tasks; list them in your report.
+
+## Rules
+
+- **Commits.** Plain `git`, as the existing identity (Keisy Nunez <keisy.nf@gmail.com>). Never push. Never amend, rebase, or reset. Stage exact paths; never `git add -A` or `git add .`. If `git add` fails on one path, fix the list and add again so a phase lands in **one** commit, not two. No `Co-Authored-By` trailer and no AI attribution.
+  1. Artifact fixes, before the code that depends on them: `revise(implement): <what changed>`, with a body that says why and which task, 1-pager, diagram, or decision it comes from.
+  2. End of a phase: `speckit(implement): generated phase 11 (US9 01-S09) for 001-accounts-and-transaction-ingestion` and `speckit(implement): generated phase 12 (polish) for 001-accounts-and-transaction-ingestion`.
+  Never commit `.part3-notes/`, `node_modules/`, `.next/`, `cdk.out/`, build output, logs, `.env*`, or anything containing a secret.
+- **Artifacts before code.** If the code shows an artifact is wrong, fix the artifact in a `revise(implement)` commit first.
+- **npm.** Use `https://registry.npmjs.org/` (the `.npmrc` files already set it; pass `--registry=https://registry.npmjs.org/` to `npx` for public packages).
+- **AWS.** Every command that talks to AWS runs with
+  `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2 <command>`.
+  For the `aws` CLI only, also put `HOME=/Users/keisynf/.finance-aws` in front if it fails on `.aws/cli/cache` or "Operation not permitted". Never open, print, copy, or change the credential files, and never read any SecureString value. Only touch `FinanceAppP3*` stacks and their resources; never read, change, or delete the Part 2 stacks (`FinanceAppA1…` to `FinanceAppB3…`) or `CDKToolkit`. Deploy with `npx cdk deploy --all --require-approval never`, one at a time, in the background with a log if it is long. Never run `cdk destroy`, `cdk bootstrap`, or delete a stack. Before any deploy, `cdk synth` must show no `AWS::SSM::Parameter`.
+- **Long commands.** If your shell tool has a time limit, run long commands in the background with output to a log and wait for them. Stop any server or watcher you start.
+- **Turn budget.** You have a limited number of turns. Commit each phase as soon as it is done, so finished work is never left uncommitted. If you are running low, stop at a clean point: commit what is complete, check only the tasks that are truly done, and report what remains.
+
+## Final report
+
+1. What you completed, task by task (T135 to T145, the clean-up, converge), and what you did not.
+2. Every commit you made, `<sha> <subject>`, in order.
+3. Every `revise(implement)` change and its reason.
+4. Tests: command and result (files and counts).
+5. Deployment: each P3 stack's final status, and the app and API URLs.
+6. Measurements: the T142 import time and row count, the T143 lowest TLS version per endpoint.
+7. What still needs a person, from `demo.md`.
+8. Converge: its findings, and any tasks it appended.
+9. Errors you could not resolve, with the exact message.
+10. The final `git status --short` (should show only ignored or no files).
+````
+
+**Context**
+
+- `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md` — the agent, commit, test-first, Definition of Done, and AWS rules
+- `specs/001-accounts-and-transaction-ingestion/` (including `demo.md`) — the tasks left (T135 to T145) and how the earlier phases were verified
+- The state at HEAD `07c270d`: phase 11 coded but not committed, phase 12 not started, 215 tests passing, and the deployed app and API URLs, so the run checked the existing work instead of redoing it
+- `.kiro/prompts/speckit.converge.md` — the converge step the run ended with; its entry is the `converge` entry below
+- Run because run 1 ran out of turns after phase 10
+- Logged after the run, from its session log
+
 #### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
 
 **Prompt**
@@ -116,6 +197,79 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 **Context**
 
 - None. The command read the active feature's artifacts, the code, and the constitution
+
+#### implement, run 3 (the converge tasks) — 2026-12-02 08:39 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+You are finishing feature 001 (Accounts and Transaction Ingestion) of a student project, **Finance App**, built with GitHub spec-kit. Phases 1 to 12 are implemented, committed, and deployed. `speckit.converge` then appended **Phase 13: Convergence** (tasks T146 to T177) to `specs/001-accounts-and-transaction-ingestion/tasks.md`: bugs and gaps in code that earlier phases marked done. Your job is to implement Phase 13. Work autonomously and do not ask questions. The user has pre-approved the commit formats and AWS actions below.
+
+## Where things stand
+
+- Repo: `/Users/keisynf/Documents/SoftwareEngineering/Project2/cs3365-finance-app`. Use it as the working directory for every command.
+- Branch `feature/001-accounts-and-transaction-ingestion` is checked out, HEAD `eeeaaf4`, working tree clean. Stay on it. Do not switch, create, rebase, reset, or delete branches. Leave the local branch `backup/001-before-squash` alone. The user may `git push` this branch while you work; that is fine and changes nothing locally.
+- `npx vitest run`: 42 files, 225 tests, all pass. Stacks `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web` are deployed in `us-east-2`. App `https://d1e1bv50ijakn8.cloudfront.net`, API `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+- Read first: `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md`, and everything in `specs/001-accounts-and-transaction-ingestion/` (spec, plan, research, data-model, contracts, quickstart, tasks, demo). `AGENTS.md` warns that this Next.js version differs from your training data; read `node_modules/next/dist/docs/` before changing Next.js code.
+
+## What to do
+
+Implement T146 to T177 in this order: the HIGH tasks T146 to T155 first, then T156 to T166, then T167 to T177. Each task names its source (a requirement, acceptance criterion, plan decision, or constitution rule); the task text and that source define what "done" means.
+
+- **Tests first.** For every task that changes behavior, write or extend a test first, run it to confirm it fails on the current code for the right reason, then fix the code until it passes.
+- **T151 (SC-004, a 5,000-row import within 10 s after upload).** The user chose to raise the memory of the import worker Lambda (`ImportWorkerFn`, currently 512 MB in `infra/lib/api-stack.ts`), which also gives it more CPU. Raise it (try 1769 MB first, one full vCPU; go up to 3008 MB if needed), deploy, and re-measure with `api/scripts/generate-statement.ts` the way Phase 12 did (T142). If plan.md or research.md states the worker's memory, update that artifact first in a `revise(implement)` commit. If it still does not finish under 10 s at 3008 MB, keep the best setting, record the measurements in `demo.md`, leave T151 unchecked, and report it. Do not change the SC-004 target.
+- **T162 (Gmail thread search)** is a check first. Decide from the Gmail search semantics and the script whether a later alert in a labelled thread is skipped; fix it only if it is, and record the reasoning either way.
+- **T166 and T175** each allow either a code fix or recording the decision in an artifact. Prefer the code fix when it is small; otherwise record the decision as a `revise(implement)` commit to the artifact the task names.
+- **T171 (phone timings)** needs a person with a phone. Do not check it. Record in `demo.md` that it still needs a person, and report it.
+- **Artifacts before code.** If a fix shows that spec.md, plan.md, research.md, data-model.md, contracts/, or tasks.md is wrong, fix the artifact first in its own `revise(implement)` commit.
+- At the end: `npm run typecheck`, `npx vitest run`, `npx next build`, deploy, then re-run on the deployed app the quickstart scenarios the fixes touch (as far as your role allows: invoke `ApiFn` directly with a synthetic user id, as earlier phases did). Add a "Phase 13" section to `demo.md` with what you verified and what still needs a person. Delete every synthetic user's items from the `FinanceAppP3` tables and S3 objects from the P3 raw-ingest bucket afterwards (only items of synthetic users; never a table, a bucket, or another user's data), and record the counts in `demo.md`.
+
+## Commits (pre-approved formats)
+
+Plain `git`, as the existing identity (Keisy Nunez <keisy.nf@gmail.com>). Never push. Never amend, rebase, or reset. Stage exact paths; never `git add -A` or `git add .`. If `git add` fails on one path, fix the list and run it again so each commit is complete. No `Co-Authored-By` trailer and no AI attribution.
+
+- Artifact fixes: `revise(implement): <what changed>`, with a body saying why and which task or source it comes from.
+- Phase 13 code, tests, config, `demo.md`, and the checked boxes in `tasks.md`, committed in three groups as each group is done, so finished work is never left uncommitted:
+  - `speckit(implement): generated phase 13 (convergence T146-T155) for 001-accounts-and-transaction-ingestion`
+  - `speckit(implement): generated phase 13 (convergence T156-T166) for 001-accounts-and-transaction-ingestion`
+  - `speckit(implement): generated phase 13 (convergence T167-T177) for 001-accounts-and-transaction-ingestion`
+  Deploy and verify can happen once at the end; put that `demo.md` section in the last group, or in a final `revise(implement): record the phase 13 checks on the deployed app` commit if the last group is already committed.
+- Never commit `.part3-notes/`, `node_modules/`, `.next/`, `cdk.out/`, build output, logs, `.env*`, or anything containing a secret. Keep helper scripts and logs outside the repo (for example in `~/tmp/p13`) or in `.part3-notes/`.
+
+## AWS
+
+- Every command that talks to AWS runs with
+  `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2 <command>`.
+  For the `aws` CLI only, also put `HOME=/Users/keisynf/.finance-aws` in front if it fails on `.aws/cli/cache` or "Operation not permitted". Never open, print, copy, or change the credential files, and never read any SecureString value.
+- Only touch `FinanceAppP3*` stacks and their resources. Never read, change, or delete the Part 2 stacks (`FinanceAppA1…` to `FinanceAppB3…`) or `CDKToolkit`. Deploy with `npx cdk deploy --all --require-approval never`, one at a time, in the background with a log if it is long. Before any deploy, `cdk synth` must show no `AWS::SSM::Parameter`. Never run `cdk destroy` or `cdk bootstrap`, and never delete a stack. If a deploy fails because a service or permission is not allowed, do not work around it; record the error and change the approach within the design.
+- npm: use `https://registry.npmjs.org/` (the `.npmrc` files set it; pass `--registry=https://registry.npmjs.org/` to `npx` for public packages).
+- Long commands: if your shell tool has a time limit, run them in the background with output to a log and wait. Stop any server or watcher you start.
+
+## Turn budget
+
+You have a limited number of turns. Commit each group as soon as it is done. If you run low, stop at a clean point: commit what is complete, check only the tasks that are truly done, and report exactly which tasks remain.
+
+## Final report
+
+1. Each task T146 to T177: done, not done, or needs a person, with one line on what changed.
+2. Every commit, `<sha> <subject>`, in order.
+3. Every `revise(implement)` change and its reason.
+4. Tests: command and result (files and counts).
+5. T151: the memory setting and the measured times at each setting tried.
+6. Deployment: each P3 stack's final status, and the app and API URLs.
+7. What you verified on the deployed app, and what still needs a person.
+8. Synthetic data deleted (counts).
+9. Errors you could not resolve, with the exact message.
+10. The final `git status --short`.
+````
+
+**Context**
+
+- `AGENTS.md`, `docs/process.md`, `.specify/memory/constitution.md`, `docs/aws-environment.md` — the agent, commit, test-first, Definition of Done, and AWS rules
+- `specs/001-accounts-and-transaction-ingestion/tasks.md` Phase 13 (T146 to T177), appended by converge — the tasks to implement; each names the source that defines done
+- `infra/lib/api-stack.ts` (`ImportWorkerFn`, 512 MB) and `api/scripts/generate-statement.ts` — the user's choice for T151 (SC-004) to raise the import worker's memory, measured the way T142 did
+- The state at HEAD `eeeaaf4`: 42 test files and 225 tests passing, stacks deployed
+- Logged after the run, from its session log
 
 ### 002-categorization-and-rules
 

@@ -12,9 +12,10 @@
 
 This feature makes the product's handling of two currencies, colones and US dollars,
 explicit and checkable. Every amount stays in the currency it happened in, wherever it is
-shown. Where a page shows figures in both currencies, it adds one combined estimate in the
-currency the user chose, converted at the latest official rate of the Banco Central de Costa
-Rica (BCCR), and states that rate, its date, and its source next to it. Statements and alerts
+shown. Where the transaction list shows a month's figures in both currencies, it adds one
+combined estimate in the currency the user chose, converted at the latest official rate of
+the Banco Central de Costa Rica (BCCR), and states that rate, its date, and its source next
+to it. Statements and alerts
 keep the currency they arrive in, row by row.
 
 Where 1-pager 05 and `docs/requirements-changes.md` disagree, the latter wins:
@@ -307,7 +308,7 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   and not converted.
 - **FR-017**: An account that already holds transactions in the other currency MUST NOT
   cause an import, alert, or entry on it to be refused or converted; each transaction keeps
-  its own currency, and the account's lists and totals show each currency separately.
+  its own currency, and the transaction list shows each currency separately.
 
 **Across the feature**
 
@@ -348,8 +349,8 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - **SC-005**: With the rate unavailable, or older than 7 days, no combined estimate is shown
   (0 occurrences), and every recording, import, filing, budget, and dashboard scenario of
   features 001 to 004 still passes.
-- **SC-006**: The combined estimate for a month of 5,000 transactions across two currencies is
-  shown within 1 second, as part of the transaction list, when the rate is already obtained;
+- **SC-006**: For a month of 5,000 transactions across two currencies, the transaction list,
+  with its combined estimate, is shown within 1 second when the rate is already obtained;
   when it must be obtained, the page never waits more than 2 seconds for it (100% of slow or
   failing rate responses in the tests).
 - **SC-007**: A user with one account and one currency sees no combined estimate and sets

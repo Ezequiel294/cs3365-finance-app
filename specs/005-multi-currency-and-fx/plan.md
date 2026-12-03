@@ -143,7 +143,7 @@ api/
 │   ├── routers/         # + fx.ts (GET /api/fx/rate); settings.ts takes SettingsChanges
 │   ├── rollups/         # RollupPlanner: + CURRENCY delta, netted with the others
 │   ├── repositories/    # keys.ts: + fxLatest, currencyCount; aggregate-repository.ts: FX item and counts
-│   ├── factory.ts, config.ts, handlers/api.ts   # wire the provider, BCCR_PARAMETER_PATH, the fx router
+│   ├── factory.ts, config.ts, handlers/api.ts   # wire the provider, BCCR_PARAMETER_PATH, BCCR_INDICATOR, the fx router
 ├── scripts/
 │   └── backfill-currency-counts.ts   # one-time, after the first 005 deploy (research R7)
 └── test/
@@ -151,7 +151,7 @@ api/
     │                    #   the mixed-account import
     └── unit/            # provider, fx service and router, settings, planner, backfill, no-conversion invariant
 infra/
-└── lib/api-stack.ts     # ApiFn: ssm:GetParameter(s) on /FinanceApp/bccr/*; env BCCR_PARAMETER_PATH
+└── lib/api-stack.ts     # ApiFn: ssm:GetParameters on /FinanceApp/bccr/endpoint and /token; env BCCR_PARAMETER_PATH, BCCR_INDICATOR=317
 ```
 
 **Structure Decision**: 001's layout (`app/`, `shared/`, `api/src/`, `infra/`). `combine` is

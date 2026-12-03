@@ -83,8 +83,8 @@ flowchart LR
 
 **Legend:** solid arrow = request or data flow; dashed arrow = auth check, direct upload, config read, logging, or a deploy-time write.
 
-`ApiFn` reads the BCCR parameters under `/FinanceApp/bccr/*` once per Lambda container
-(feature 05) and calls the BCCR with a 1.5-second limit, so a page that waits for the rate
+`ApiFn` reads the BCCR endpoint and token under `/FinanceApp/bccr/*` once per Lambda
+container (feature 05; the buy-rate series `317` is its own `BCCR_INDICATOR`) and calls the BCCR with a 1.5-second limit, so a page that waits for the rate
 never waits more than 2 seconds.
 All stack, table, function, and role names start with `FinanceApp`; Part 3 uses the
 prefix `FinanceAppP3`. Feature 001 deploys the `Transactions`, `Reference`, and `Ingestion`

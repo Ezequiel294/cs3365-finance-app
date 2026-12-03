@@ -12,12 +12,15 @@ rollup planner; 003-R9: the `PROFILE` item).
 ## R1. Which BCCR rate, and from where
 
 - **Decision**: The BCCR's reference **buy** rate (*tipo de cambio de referencia, compra*),
-  expected to be indicator `317` (unverified, see below), read through the endpoint of class diagram §9:
+  indicator `317` (verified during implementation, see below), read through the endpoint of
+  class diagram §9:
   `{endpoint}/{indicator}/series?fechaInicio=yyyy/mm/dd&fechaFin=yyyy/mm/dd&idioma=ES` with
-  `Authorization: Bearer <token>`. `endpoint`, `indicator`, and `token` stay in Parameter
-  Store under `/FinanceApp/bccr/*` as `docs/aws-environment.md` lists them, and are read at
-  runtime. The quickstart checks that the `indicator` parameter (a plain `String`, not a
-  secret) holds `317`; the code does not hard-code the series, so the parameter is the one
+  `Authorization: Bearer <token>`. `endpoint` and `token` stay in Parameter Store under
+  `/FinanceApp/bccr/*` as `docs/aws-environment.md` lists them, and are read at runtime. The
+  series is set by Part 3's own stack, as the environment variable `BCCR_INDICATOR=317` of
+  `ApiFn`, not read from the `/FinanceApp/bccr/indicator` parameter: that parameter holds
+  `318`, the sell rate Part 2 chose, and the Part 2 stacks' Lambdas still read it, so changing
+  it would change Part 2's rate. The code does not hard-code the series; the stack is the one
   place it is set. The figure names its source as "BCCR buy rate".
 - **Rationale**: Spec FR-007, FR-010, and the assumption on the buy rate (the rate a bank
   pays for dollars changed into colones, the direction of the personas' own exchanges).
@@ -28,10 +31,19 @@ rollup planner; 003-R9: the `PROFILE` item).
   deployment (quickstart §2): the BCCR's published list of indicators, and the value the
   service returns for `317` on a recent date compared with the buy rate on the BCCR's
   website for that date.
+  **Verified (2026-12-03, implementation)**: one request each to the real service for
+  `2026-11-26` to `2026-12-03` answered `200` with `datos[0].nombreIndicador` "Tipo cambio
+  compra" for `317` (₡440.51 on 2026-12-03) and "Tipo cambio venta" for `318` (₡445.01 the
+  same day), eight entries each, one per calendar day including the weekend, with
+  `valorDatoPorPeriodo` a JSON number. The `/FinanceApp/bccr/indicator` parameter holds
+  `318`, so the buy rate is set in the stack instead (Decision).
 - **Alternatives considered**: The sell rate `318` (rejected in the spec). The Ministerio de
   Hacienda endpoint in the 1-pager (rejected: `requirements-changes.md` names the BCCR, and
-  one source keeps provenance simple). Hard-coding `317` (rejected: the design keeps the
-  indicator in Parameter Store, and changing the series would then need a deploy).
+  one source keeps provenance simple). Hard-coding `317` in the code (rejected: the stack's
+  environment keeps it configuration, next to `BCCR_PARAMETER_PATH`). Reading the
+  `indicator` parameter (rejected during implementation: it holds Part 2's `318`, Part 2
+  still reads it, and this feature writes no parameter). A second parameter for Part 3
+  (rejected: no stack may create an `AWS::SSM::Parameter`, and the agent may not write one).
 
 ## R2. When the rate is obtained, and what is kept
 
@@ -217,11 +229,14 @@ line sits under the summary line in secondary text.
   that page and recording here what it permits. The product's use is small and does not grow
   with users: at most one successful call per day for everyone (R2), and at most one retry
   every 10 minutes during an outage.
-- **Token**: read with `GetParameters` and decryption once per container; only the
-  parameter path is passed as an environment variable (`BCCR_PARAMETER_PATH`). The token and
+- **Token**: read with one `GetParameters` call for `endpoint` and `token`, with
+  decryption, once per container; only the parameter path is passed as an environment
+  variable (`BCCR_PARAMETER_PATH`), with the series (`BCCR_INDICATOR`, R1). The token and
   the `Authorization` header are never logged; the provider logs only the HTTP status, the
-  duration, and the `rateDate` it found. `ApiFn` gets `ssm:GetParameter` and
-  `ssm:GetParameters` on `/FinanceApp/bccr/*`; the SecureString uses the AWS-managed
+  duration, and the `rateDate` it found. `ApiFn` gets only `ssm:GetParameters`, on exactly
+  the two parameters it reads (`/FinanceApp/bccr/endpoint` and `/FinanceApp/bccr/token`),
+  least privilege rather than the `/FinanceApp/bccr/*` wildcard and `ssm:GetParameter` that
+  `docs/aws-environment.md` allows; the SecureString uses the AWS-managed
   `aws/ssm` key, whose policy allows decryption through Parameter Store, so no KMS key or
   grant is created (KMS keys are not allowed).
 - **Rationale**: Spec assumption on the 1-pager's unverified terms; constitution VII.

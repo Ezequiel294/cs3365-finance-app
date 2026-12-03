@@ -3061,7 +3061,9 @@ classDiagram
   on failure it sets `failedAt` and returns the stored item. Whether a rate is fresh, aged, or
   more than 7 days old is decided by the page from `rateDate`.
 - `BccrRateProvider` reads the `endpoint` and `token` from Parameter Store once per Lambda
-  container, with decryption. `buildUrl` produces
+  container, with decryption, in one `GetParameters` call; the `indicator` is `317`, the buy
+  rate, from the stack's `BCCR_INDICATOR` (the `/FinanceApp/bccr/indicator` parameter holds
+  Part 2's sell rate and is not read). `buildUrl` produces
   `{endpoint}/{indicator}/series?fechaInicio=yyyy/mm/dd&fechaFin=yyyy/mm/dd&idioma=ES` for
   `today − 7` to `today`, with the query built by `URLSearchParams`, and the request sends
   `Authorization: Bearer <token>` with a 1.5-second limit (`AbortSignal.timeout`). The token

@@ -32,25 +32,26 @@ Expected:
   (SC-002).
 - After every write in the service tests, no transaction has a converted amount or a rate,
   and each `CURRENCY#` count equals the user's transactions in that currency (SC-001).
-- The `infra` synth test still finds no `AWS::SSM::Parameter`, and `ApiFn`'s policy allows
-  `ssm:GetParameter(s)` on `/FinanceApp/bccr/*` only.
+- The `infra` synth test still finds no `AWS::SSM::Parameter`, `ApiFn`'s policy allows
+  `ssm:GetParameters` on `/FinanceApp/bccr/endpoint` and `/FinanceApp/bccr/token` only, and
+  its environment sets `BCCR_INDICATOR=317`.
 
 ## 2. Before the first 005 deployment
 
-Check that the series parameter holds the buy rate (a plain `String`; never read the
-`token` parameter):
+The series is `ApiFn`'s `BCCR_INDICATOR`, set to `317` by the stack (research R1); the
+`/FinanceApp/bccr/indicator` parameter is not read, because it holds Part 2's `318`. The
+deploy does not create or change parameters. Check that the two parameters `ApiFn` reads
+exist (never read the `token` parameter's value):
 
 ```sh
-<aws-env> aws ssm get-parameter --name /FinanceApp/bccr/indicator --query Parameter.Value --output text
+<aws-env> aws ssm describe-parameters --parameter-filters Key=Name,Option=BeginsWith,Values=/FinanceApp/bccr --query 'Parameters[].[Name,Type]' --output text
 ```
 
-Expected: `317`. If it is anything else, stop and ask the account owner to set it; the
-deploy does not create or change parameters.
-
-`317` being the buy rate is unverified (research R1). Confirm it against the BCCR's list of
-indicators, or, once deployed, compare the "Latest rate" on the Settings page with the buy
-rate ("compra") the BCCR's website shows for the same date. If they differ, the indicator is
-wrong: record it in research R1 and ask the account owner to change the parameter.
+Expected: `/FinanceApp/bccr/endpoint` (`String`) and `/FinanceApp/bccr/token`
+(`SecureString`). `317` was verified as the buy rate ("Tipo cambio compra") against the
+real service during implementation (research R1). Once deployed, compare the "Latest rate"
+on the Settings page with the buy rate ("compra") the BCCR's website shows for the same
+date; if they differ, record it in research R1 and change `BCCR_INDICATOR` in the stack.
 
 ## 3. After the first 005 deployment
 

@@ -129,9 +129,10 @@ decrypted the token with the agent's role into its own process. It printed, logg
 stored nothing of it, and the owner had allowed a status-and-rate-only check for this run,
 but VII says the token's value is never read by a person or an agent. No other step of this
 run read it: everything after it went through `ApiFn`, which reads the token at runtime as
-VII allows. **Still needs a person**: the owner decides whether to rotate the BCCR token (a
-free registration, research R10) and whether VII needs an amendment for such checks; the
-check that confirms the series without the token is the website comparison below. Eight entries each, one per calendar day, weekend included. The
+VII allows. **The owner's decision (2026-12-03)**: the BCCR token is not rotated, because its
+value stayed inside that one process and was never printed or stored. Whether VII needs an
+amendment for such checks is still open. The check that confirms the series without the
+token is the website comparison below. Eight entries each, one per calendar day, weekend included. The
 `/FinanceApp/bccr/indicator` parameter holds `318` (Part 2's sell rate, still read by the
 Part 2 stacks), so the series moved to `ApiFn`'s `BCCR_INDICATOR=317`, and the grant was
 narrowed to `ssm:GetParameters` on the endpoint and token parameters only, in `50589c3`
@@ -174,10 +175,10 @@ Deploy: `~/tmp/p005/deploy.sh us2`. Data no changes, `FinanceAppP3Api` and
 Backfill (quickstart §3), with `--user` on each synthetic user only, before any write on the
 new deployment: `synthetic-p3-005a` "read 67 items, 67 transactions, put 2 currency counts"
 (`CURRENCY#CRC` 1, `CURRENCY#USD` 66: US1's ₡14,000, the $40.00 entry, and the 65 imported
-rows), and the same items on a second run; `synthetic-p3-005b` and `c` "read 0 items". **The
-full backfill (without `--user`) still needs the owner**, for the transactions recorded
-before this deployment: until it runs, a user whose second currency appears only in older
-transactions, with no account in it, does not see "Combined figures in".
+rows), and the same items on a second run; `synthetic-p3-005b` and `c` "read 0 items". The
+full backfill (without `--user`) is not needed: the pool's one real user has no item in any
+of the four tables (a count-only query of their partition on 2026-12-03, after this
+deployment), so no transaction was recorded before it.
 
 Verified on the deployed API (quickstart §4 steps 2, 3, and 6; `~/tmp/p005/verify-us2.mts`,
 the page's choices computed with `summarize`, `needsRate`, `combinedEstimate`,
@@ -419,16 +420,11 @@ tasks, and constitution principles I–VII.
 
 ## Still needs a person
 
-- The owner's decisions after the token read of Phase 4: whether to rotate the BCCR token,
-  and whether constitution VII needs an amendment for such checks.
+- Whether constitution VII needs an amendment for checks like the token read of Phase 4. The
+  owner decided not to rotate the BCCR token (Phase 4).
 - The comparison of the deployed rate (₡440.51 for 2026-12-03, from `GET /api/fx/rate` or the
   Settings page) with the buy rate ("compra") on the BCCR's website for the same date
   (quickstart §2), the check of series `317` that needs no token.
-- **The full currency backfill** (quickstart §3 without `--user`) on the deployed tables, for
-  the transactions recorded before this deployment, which this run did not read. Until it
-  runs, a user whose second currency appears only in older transactions, with no account in
-  it, does not see "Combined figures in"; and a delete of such a transaction leaves its
-  count below the real one until the backfill puts it.
 - Sign in to the deployed app and walk both pages: the Transactions page's summary and the
   estimate, too-old, and unavailable lines; Settings with and without "Combined figures in",
   its hint, the rate line, the "Settings saved" toast, and the estimate in dollars after

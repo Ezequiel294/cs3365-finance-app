@@ -1534,3 +1534,13 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/aws-environment.md` (services allowed, no KMS, SES, SNS, or scheduler), `docs/diagrams/architecture.md` (the `raw-ingest` bucket and its expiry), `docs/diagrams/class-diagram.md` (§1a `Connection`, `IngestMessage`, `UnparsedEntry`; §2d Connections; §3a; §3c; §5b), `docs/diagrams/sequences/06-security-and-data-control.md` and `README.md`, the code of `ConnectionService`, the connections router, `IngestionRepository`, `RawObjectStore`, the DynamoDB keys, the Connections page and its actions, `ConfirmDialog`, the stale banner, the API and Data stacks, and every outbound call and runtime dependency, and the `plan.md` and `quickstart.md` of feature 005
+
+#### tasks — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution, and followed the format of `specs/005-multi-currency-and-fx/tasks.md`. The agent also used what it had read of the code during the plan step (the connection service, router, repositories, `ReviewService.retry`, the Connections page and its actions, and the API stack) to name the files each task changes

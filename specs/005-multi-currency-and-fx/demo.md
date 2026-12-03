@@ -392,3 +392,51 @@ tasks, and constitution principles I–VII.
   it: `200`, the held rate, `ApiFn` 7 ms. The hung read itself cannot be forced on the
   deployed app; the unit tests force it.
 - **T050 and T051 (LOW)**, not built here: moved to `docs/backlog.md` as `TECH-11`.
+
+## Final state
+
+- Stacks in `us-east-2`: `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web` all
+  `UPDATE_COMPLETE` (Api and Web last updated 2026-12-03 16:41 UTC by the convergence
+  deploy). App `https://d1e1bv50ijakn8.cloudfront.net`, API
+  `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`. No Part 2 stack was touched.
+- No SSM parameter was created, changed, or deleted.
+- The global `FX#USD-CRC` / `LATEST` item holds the real BCCR buy rate the deployed code
+  obtained (`rateText` "440.51000000", `rateDate` and `checkedOn` 2026-12-03, no
+  `failedAt`). The code owns it and it holds no test value, so it was kept.
+- **Synthetic data deleted** (`~/tmp/p005/cleanup.mjs`, a query on each exact partition
+  `USER#synthetic-p3-005{a,b,c,d,perf1,perf2}`, no scan; nothing else touched):
+
+  | Store | a | b | c | d | perf1 | perf2 | Total |
+  |---|---|---|---|---|---|---|---|
+  | `Reference` items | 3 | 2 | 2 | 2 | 1 | 1 | 11 |
+  | `Transactions` items | 67 | 1 | 2 | 71 | 5,000 | 5,001 | 10,142 |
+  | `Ingestion` items | 67 | 0 | 0 | 76 | 5,002 | 5,002 | 10,147 |
+  | `Aggregates` items | 13 | 8 | 8 | 30 | 34 | 38 | 131 |
+  | Raw-ingest objects (`imports/<user>/`) | 1 | 0 | 0 | 3 | 1 | 1 | 6 |
+
+  A second, dry run found 0 items in every partition of the four tables and no object under
+  `imports/<user>/` or `raw/<user>/` for these users. No Cognito user was created or deleted.
+
+## Still needs a person
+
+- The owner's decisions after the token read of Phase 4: whether to rotate the BCCR token,
+  and whether constitution VII needs an amendment for such checks.
+- The comparison of the deployed rate (₡440.51 for 2026-12-03, from `GET /api/fx/rate` or the
+  Settings page) with the buy rate ("compra") on the BCCR's website for the same date
+  (quickstart §2), the check of series `317` that needs no token.
+- **The full currency backfill** (quickstart §3 without `--user`) on the deployed tables, for
+  the transactions recorded before this deployment, which this run did not read. Until it
+  runs, a user whose second currency appears only in older transactions, with no account in
+  it, does not see "Combined figures in"; and a delete of such a transaction leaves its
+  count below the real one until the backfill puts it.
+- Sign in to the deployed app and walk both pages: the Transactions page's summary and the
+  estimate, too-old, and unavailable lines; Settings with and without "Combined figures in",
+  its hint, the rate line, the "Settings saved" toast, and the estimate in dollars after
+  switching; both at 360 × 640 px with a browser accessibility audit (T045).
+- T045a: the Transactions page for a month of 5,000 transactions in Chrome's "Mid-tier mobile"
+  profile, signed in, and a decision on the transaction list's month read (1.7 to 2.8 s inside
+  `ApiFn`, feature 001's route).
+- T046: the BCCR's terms of use for its web service, recorded in research R10 (the links in R10
+  now answer 404).
+- S3.5 with a real BAC alert in dollars for a colones card, through Gmail.
+- 001's T171 and 004's T061, the exceptions carried from those features.

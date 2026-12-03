@@ -333,3 +333,13 @@ Use this template for each entry. Under **Features**, add a `###` heading per fe
 - `docs/aws-environment.md` — the AWS account's limits and the cdk-nextjs workaround
 - `docs/diagrams/` — the design the code follows
 - Run by an autonomous sub-agent in a separate worktree, with 001 to 003 merged in
+
+#### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution

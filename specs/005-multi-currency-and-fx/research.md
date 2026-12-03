@@ -128,6 +128,17 @@ rollup planner; 003-R9: the `PROFILE` item).
   stored); class diagram §2b (presentation decisions are pure functions in `app/lib/`, as
   004's `breakdown.ts`). Summing a month of 5,000 transactions is a single pass the page
   already makes (SC-006).
+- **Measured (2026-12-03, T045a)**: SC-006's 1 second is not met for a month of 5,000
+  transactions, and the estimate is not the cause. On the deployed app, with the rate already
+  held, `GET /api/transactions` for a month of 5,001 transactions (001's list read, which the
+  page made before this feature) took 1,684 to 1,852 ms inside `ApiFn`; the two reads the
+  estimate adds, in parallel, took 123 to 200 ms (`GET /api/settings`) and 5 to 44 ms
+  (`GET /api/fx/rate`); `summarize`, `combinedEstimate`, and `estimateLine` over the answer took
+  3 to 17 ms. So the estimate adds at most about 0.2 s, and the page's time is the list read's,
+  which grows with the month's transactions. The decision above stands for the estimate.
+  Meeting SC-006 at 5,000 transactions needs a faster month read for the transaction list
+  (feature 001's route and `ApiFn`'s size), which this feature does not change; a real month
+  is far smaller (the BAC sample has 65 rows).
 - **Alternatives considered**: An API route that returns the converted totals (rejected:
   the page already holds the per-currency figures, and a route would repeat them). Storing
   the estimate (rejected: constitution VI).

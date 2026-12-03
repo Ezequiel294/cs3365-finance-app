@@ -66,8 +66,8 @@ now".
 **Decision.** Not prevented. An ingest request that authenticated before step 1 can store
 its email after step 2 has listed the prefix (`ApiFn` stops at 15 s). That email is
 recorded, as the spec's edge case allows, and its content then shows in the held count. The
-Connections page shows the count whenever it is above zero, and "Delete them now" whenever
-there is no working connection, so such an email is visible and can be deleted.
+Connections page shows the count and "Delete them now" whenever the count is above zero, so
+such an email is visible and can be deleted.
 
 **Rationale.** Closing the window would need a second token check after every email is
 stored, on every ingest call, to cover a race that a few seconds of a page's life would also
@@ -131,8 +131,11 @@ after 30 days, transactions kept), manual entry (only what you type), and "What 
 doesn't have" (no linked bank account, no bank or email password, nothing shared with
 anyone, no transaction data sent to any third party). Past connections show their
 disconnection date. `GmailActions` receives the held count, so the Disconnect confirmation
-states it, and it shows "Delete them now" when there is no working connection and the count
-is above zero. The wording is built by pure functions in `app/lib/access-labels.ts`, which
+states it, and it shows "Delete them now" whenever the count is above zero, with or without a
+working connection. Spec FR-007a keeps the button until no held emails are left, so emails a
+failed purge left behind keep it even after the user connects again. With a working
+connection the button also deletes emails received since, which the confirmation says,
+and the connection keeps working; it is the same purge as R2's step 2. The wording is built by pure functions in `app/lib/access-labels.ts`, which
 are unit tested. The exact wording is in [contracts/api.md](contracts/api.md#connections-page).
 
 The held count is read on its own: when listing the bucket fails, the page still renders,

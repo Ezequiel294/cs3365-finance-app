@@ -131,7 +131,7 @@ app/
 ├── (app)/connections/
 │   ├── page.tsx         # reads connections and held emails in parallel; Gmail, Statement import,
 │   │                    #   Manual entry, What the app doesn't have, Past connections (with date)
-│   └── GmailActions.tsx # takes heldCount; Disconnect consequence with the count; "Delete them now"
+│   └── GmailActions.tsx # takes heldCount; Disconnect consequence with the count; "Delete them now" when heldCount > 0
 ├── actions/connections.ts   # + getHeldEmails, deleteHeldEmails; revokeConnection returns PurgeResult
 └── lib/
     └── access-labels.ts # + test: every line of the wording table, toasts for left = 0, > 0, null

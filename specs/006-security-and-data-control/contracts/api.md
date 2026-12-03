@@ -33,7 +33,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | # | Section | Shows |
 |---|---|---|
 | 1 | Header | Title "Connections"; subtitle |
-| 2 | Gmail connection | With a connection: `StatusBadge`, last contact, "Can read", the held line, the retention line, and `GmailActions` (Replace the key, Disconnect). With none: the 001 `EmptyState`, "Connect Gmail", and, when `HeldEmails.count > 0`, the held line and "Delete them now" |
+| 2 | Gmail connection | With a connection: `StatusBadge`, last contact, "Can read", the held line, the retention line, and `GmailActions` (Replace the key, Disconnect). With none: the 001 `EmptyState`, "Connect Gmail", and, when `HeldEmails.count > 0`, the held line. In both cases, "Delete them now" whenever `HeldEmails.count > 0` (spec FR-007a) |
 | 3 | Statement import | "Can read" and "Keeps" lines; a link "Import a statement" |
 | 4 | Manual entry | "Can read" and "Keeps" lines |
 | 5 | What the app doesn't have | Four lines, below |
@@ -55,7 +55,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | Disconnect dialog · title | "Disconnect Gmail?" |
 | Disconnect dialog · consequence | "New bank emails will stop arriving. {n} alert email(s) the app holds will be deleted, including any waiting under Emails not understood. Your transactions, statement import, and manual entry stay." With `n = 0`: "New bank emails will stop arriving. The app holds no alert emails, so none will be deleted. Your transactions, statement import, and manual entry stay." Count failed: "New bank emails will stop arriving. Every alert email the app holds will be deleted, including any waiting under Emails not understood. Your transactions, statement import, and manual entry stay." |
 | After Disconnect (toast) | `left = 0`: "Disconnected. {n} alert email(s) deleted." · `left > 0`: "Disconnected. {left} alert email(s) could not be deleted. Delete them from this page." · `left = null`: "Disconnected. Some alert emails may not have been deleted. Check this page." |
-| Delete them now · button | "Delete them now" (`destructive`), through `ConfirmDialog` "Delete held emails?" · "{n} alert email(s) will be deleted. Your transactions stay." |
+| Delete them now · button | "Delete them now" (`destructive`), through `ConfirmDialog` "Delete held emails?". No connection: "{n} alert email(s) will be deleted, including any waiting under Emails not understood. Your transactions stay." With a connection: "{n} alert email(s) will be deleted, including any waiting under Emails not understood. Your transactions stay, and your Gmail connection keeps working." |
 | Disconnect failed (toast) | "Couldn't disconnect. The connection is still active. Try again." |
 | Already disconnected (toast) | "This connection was already disconnected." (the page re-renders with the current state) |
 | Past connection | "•••• {prefix} · Disconnected {MMM d}" |

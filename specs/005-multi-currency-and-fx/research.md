@@ -64,10 +64,12 @@ rollup planner; 003-R9: the `PROFILE` item).
 ## R3. The 2-second limit
 
 - **Decision**: The provider's request uses `AbortSignal.timeout(1500)`. The Parameter Store
-  read happens once per Lambda container, before the first request. The page calls
-  `GET /api/fx/rate` through a server-only loader with `AbortSignal.timeout(2000)`; a
-  timeout or any error is treated as "no rate", so the page shows the stored rate if the
-  route answered, or the unavailable line. `ApiFn`'s 15-second timeout is unchanged.
+  read happens once per Lambda container, before the first request. Both pages that read the
+  rate, Transactions and Settings, call `GET /api/fx/rate` only through the server-only
+  `app/lib/fx-loader.ts`, which applies `AbortSignal.timeout(2000)`; a timeout or any error
+  is treated as "no rate". The Transactions page then shows the unavailable line, and the
+  Settings page shows "The BCCR rate couldn't be loaded." under "Combined figures in", which
+  can still be saved. `ApiFn`'s 15-second timeout is unchanged.
 - **Rationale**: Spec FR-012 and Clarification 2 (the page never waits more than 2 seconds);
   SC-006. 1.5 seconds leaves room for the `LATEST` read, the write, and the round trip from
   the Next.js server within the page's 2 seconds.

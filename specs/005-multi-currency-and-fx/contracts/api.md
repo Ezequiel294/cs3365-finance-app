@@ -48,4 +48,4 @@ R7). No route converts or stores a converted amount.
 | Page | Change | Reads |
 |---|---|---|
 | `/transactions` | Under the summary line, when the month has figures in both currencies: the combined estimate, or the "too old" or "couldn't be loaded" line (research R9) | As before; then, only with both currencies, `GET /api/settings` and `GET /api/fx/rate` in parallel, the rate with a 2-second limit |
-| `/settings` | Preferences gains "Combined figures in" (Colones, Dollars) and the rate line, shown only when `SettingsView.currencies` holds both | `GET /api/settings`; `GET /api/fx/rate` only when the field is shown |
+| `/settings` | Preferences gains "Combined figures in" (Colones, Dollars) and the rate line, shown only when `SettingsView.currencies` holds both | `GET /api/settings`; then, only when the field is shown, `GET /api/fx/rate` with the same 2-second limit; past it, the rate line reads "The BCCR rate couldn't be loaded." |

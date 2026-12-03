@@ -313,13 +313,17 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   per currency, and the dashboard and "Money in and out" show one currency at a time. Much of
   05-S01 and 05-S06 is already met; their scenarios are written so that it is tested, and
   the work of this feature is the combined estimate, the rate, and the tests.
-- The combined estimate appears only in the transaction list's summary line, the one built
-  page that already shows both currencies side by side. The dashboard and "Money in and out"
-  convert nothing (`docs/requirements-changes.md`, "Dashboard currency"); budgets have one
-  currency each (003); net worth, the figure the constitution names as needing a combined
-  value, depends on account balances (01-S06, 07-S06), which stay in the backlog. When net
-  worth is built, it follows FR-007 to FR-012. This placement is a new row in
-  `docs/requirements-changes.md` ("Combined estimate").
+- The combined estimate appears only in the transaction list's summary line. The
+  constitution (VI) allows a figure that combines both currencies "only where it is needed
+  (such as net worth)", and it is needed here: 05-S02 asks for a combined total Ezequiel can
+  trust, and the transaction list's summary is the one built place that shows a month's
+  spent and money in in both currencies, side by side, with nothing to add them. Every other
+  place already settles its currency without one: the dashboard and "Money in and out" show
+  one currency at a time (`docs/requirements-changes.md`, "Dashboard currency"), and each
+  budget has one currency (003). Net worth, the constitution's example, depends on account
+  balances (01-S06, 07-S06), which stay in the backlog; when it is built it follows FR-007 to
+  FR-012. This placement is a new row in `docs/requirements-changes.md` ("Combined
+  estimate").
 - The 1-pager's "Historical stability" (each transaction converts at the rate of its own
   date) is replaced by the latest rate, as `docs/requirements-changes.md` ("Currency")
   already states: a past month's estimate changes with the rate and is labeled an estimate.
@@ -346,9 +350,14 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   "$27.40 at 510.95" under each row, and refuse a save when no rate is available. This
   contradicts the constitution (VI), `docs/requirements-changes.md` ("Currency"), and feature
   001 (no exchange rate on a transaction), and the 1-pager's own "Rate availability". The plan
-  corrects the 05 sequences, the 05 section of the sequences README, and §9 of the class
+  corrects the 05 sequences, the 05 rows of the sequences README, and §9 of the class
   diagram: the rate is obtained and cached by date, but used only to compute the combined
   estimate when a page is shown.
+- The design also says, of the Transactions page summary in class diagram §2d, "currencies
+  are never added together", and gives the Settings page "Week starts on (Monday to Sunday)
+  only"; the user settings in §1a and in the sequences README hold the week start only. The
+  plan updates all four for the combined estimate (FR-005), "Combined figures in" (FR-006),
+  and the rate line (FR-013), keeping the per-currency summary as it is.
 - The 1-pager's "asked for once per mapping" (05-S06) becomes the currency taken from the
   statement or the account (Story 3, scenarios 1 and 2): statement layouts are known in
   advance, so there is no mapping to ask in (`docs/requirements-changes.md`, "Getting

@@ -12,7 +12,7 @@ rollup planner; 003-R9: the `PROFILE` item).
 ## R1. Which BCCR rate, and from where
 
 - **Decision**: The BCCR's reference **buy** rate (*tipo de cambio de referencia, compra*),
-  indicator `317`, read through the endpoint of class diagram §9:
+  expected to be indicator `317` (unverified, see below), read through the endpoint of class diagram §9:
   `{endpoint}/{indicator}/series?fechaInicio=yyyy/mm/dd&fechaFin=yyyy/mm/dd&idioma=ES` with
   `Authorization: Bearer <token>`. `endpoint`, `indicator`, and `token` stay in Parameter
   Store under `/FinanceApp/bccr/*` as `docs/aws-environment.md` lists them, and are read at
@@ -21,9 +21,13 @@ rollup planner; 003-R9: the `PROFILE` item).
   place it is set. The figure names its source as "BCCR buy rate".
 - **Rationale**: Spec FR-007, FR-010, and the assumption on the buy rate (the rate a bank
   pays for dollars changed into colones, the direction of the personas' own exchanges).
-  The BCCR publishes the buy rate as `317` and the sell rate as `318`; the only public client
-  example found uses `318`, which is why the parameter's value must be checked rather than
-  assumed.
+  **Unverified**: that `317` is the buy rate and `318` the sell rate is common knowledge
+  among the BCCR service's users, but planning found no source that states it: the web
+  search reached the service's pages but not its list of indicators, and the only public
+  client example found uses `318` without naming it. Two checks settle it before the first
+  deployment (quickstart §2): the BCCR's published list of indicators, and the value the
+  service returns for `317` on a recent date compared with the buy rate on the BCCR's
+  website for that date.
 - **Alternatives considered**: The sell rate `318` (rejected in the spec). The Ministerio de
   Hacienda endpoint in the 1-pager (rejected: `requirements-changes.md` names the BCCR, and
   one source keeps provenance simple). Hard-coding `317` (rejected: the design keeps the

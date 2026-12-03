@@ -47,6 +47,11 @@ Check that the series parameter holds the buy rate (a plain `String`; never read
 Expected: `317`. If it is anything else, stop and ask the account owner to set it; the
 deploy does not create or change parameters.
 
+`317` being the buy rate is unverified (research R1). Confirm it against the BCCR's list of
+indicators, or, once deployed, compare the "Latest rate" on the Settings page with the buy
+rate ("compra") the BCCR's website shows for the same date. If they differ, the indicator is
+wrong: record it in research R1 and ask the account owner to change the parameter.
+
 ## 3. After the first 005 deployment
 
 ```sh

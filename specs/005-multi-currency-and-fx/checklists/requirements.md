@@ -43,5 +43,5 @@
   detected or from the account), 3–4 (never converted), 5–6 (handled per row).
 - The BCCR is named as the source because the user sees its name (05-S02's third criterion);
   it is a business fact, not an implementation choice.
-- Rows to add to `docs/requirements-changes.md` in a `revise(specify)` commit: "Combined
-  estimate" (placement and default currency) and the reading of "Rate freshness".
+- The departures from the 1-pager are recorded in `docs/requirements-changes.md`: "Combined
+  estimate", "Exchange rate freshness", and "Mixed currencies in one account".

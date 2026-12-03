@@ -29,21 +29,29 @@ export interface SliceDelta {
   count: number;
 }
 
-export type RollupDelta = MonthDelta | SliceDelta;
+/** One `ADD` on the user's count of transactions in a currency (005 research R7). */
+export interface CurrencyDelta {
+  dimension: "CURRENCY";
+  currency: Currency;
+  count: number;
+}
+
+export type RollupDelta = MonthDelta | SliceDelta | CurrencyDelta;
 
 /** The item a delta adds to; each key appears once in a TransactWriteItems. */
 export function deltaKey(d: RollupDelta): string {
+  if (d.dimension === "CURRENCY") return `CURRENCY#${d.currency}`;
   return d.dimension === "SLICE" ? `SLICE#${d.localDate}#${d.currency}#${d.categoryId ?? "-"}#${d.tagsetKey}` : `${d.month}#${d.dimension}${d.dimensionId ? `#${d.dimensionId}` : ""}#${d.currency}`;
 }
 
 export function isMonthDelta(d: RollupDelta): d is MonthDelta {
-  return d.dimension !== "SLICE";
+  return d.dimension !== "SLICE" && d.dimension !== "CURRENCY";
 }
 
 type Side = Transaction | Transaction[] | undefined;
 const list = (side: Side): Transaction[] => (side === undefined ? [] : Array.isArray(side) ? side : [side]);
 
-const isZero = (d: RollupDelta) => (d.dimension === "SLICE" ? d.spentMinor === 0 && d.count === 0 : d.expenseMinor === 0 && d.incomeMinor === 0 && d.count === 0);
+const isZero = (d: RollupDelta) => (d.dimension === "CURRENCY" ? d.count === 0 : d.dimension === "SLICE" ? d.spentMinor === 0 && d.count === 0 : d.expenseMinor === 0 && d.incomeMinor === 0 && d.count === 0);
 
 /**
  * The rollup deltas of a write (002 research R1, 003 research R3): the old versions'
@@ -51,18 +59,19 @@ const isZero = (d: RollupDelta) => (d.dimension === "SLICE" ? d.spentMinor === 0
  * zero-net keys dropped so each item appears at most once in a TransactWriteItems. Each counted
  * transaction contributes to its category and tags of the month, to the month total, to the
  * month's untagged spending when it is spending without tags (004 research R1, R2), and to one
- * spending slice; no budget is involved.
+ * spending slice; no budget is involved. Every transaction, of every kind, also counts once in
+ * its currency's `CURRENCY` item (005 research R7), a term apart from `contribution`.
  */
 export const RollupPlanner = {
   plan(old: Side, next: Side): RollupDelta[] {
     const byKey = new Map<string, RollupDelta>();
     const add = (t: Transaction, sign: 1 | -1) => {
-      for (const d of contribution(t)) {
+      for (const d of [...contribution(t), { dimension: "CURRENCY" as const, currency: t.currency, count: 1 }]) {
         const key = deltaKey(d);
-        const sum = byKey.get(key) ?? (d.dimension === "SLICE" ? { ...d, spentMinor: 0, count: 0 } : { ...d, expenseMinor: 0, incomeMinor: 0, count: 0 });
+        const sum = byKey.get(key) ?? (d.dimension === "CURRENCY" ? { ...d, count: 0 } : d.dimension === "SLICE" ? { ...d, spentMinor: 0, count: 0 } : { ...d, expenseMinor: 0, incomeMinor: 0, count: 0 });
         if (sum.dimension === "SLICE" && d.dimension === "SLICE") {
           sum.spentMinor += sign * d.spentMinor;
-        } else if (sum.dimension !== "SLICE" && d.dimension !== "SLICE") {
+        } else if (isMonthDelta(sum) && isMonthDelta(d)) {
           sum.expenseMinor += sign * d.expenseMinor;
           sum.incomeMinor += sign * d.incomeMinor;
         }

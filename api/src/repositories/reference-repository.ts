@@ -40,7 +40,7 @@ export interface BudgetStore {
 
 /** The PROFILE item (003 research R9). */
 export interface SettingsStore {
-  getSettings(userId: string): Promise<UserSettings | undefined>;
+  getSettings(userId: string): Promise<Partial<UserSettings> | undefined>;
   putSettings(userId: string, settings: UserSettings): Promise<void>;
 }
 
@@ -173,14 +173,16 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
     await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.rule(rule.merchantKey), ...rule });
   }
 
-  async getSettings(userId: string): Promise<UserSettings | undefined> {
+  /** PROFILE's fields; one absent is filled with its default by the service (005 research R6). */
+  async getSettings(userId: string): Promise<Partial<UserSettings> | undefined> {
     const item = strip<UserSettings>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.profile() }));
-    return item?.weekStart ? { weekStart: item.weekStart } : undefined;
+    if (!item) return undefined;
+    return { ...(item.weekStart ? { weekStart: item.weekStart } : {}), ...(item.combinedCurrency ? { combinedCurrency: item.combinedCurrency } : {}) };
   }
 
-  /** Puts PROFILE with the week start only (no time zone, research R9). */
+  /** Puts PROFILE with the week start and the combined currency (no time zone, research R9). */
   async putSettings(userId: string, settings: UserSettings): Promise<void> {
-    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.profile(), weekStart: settings.weekStart });
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.profile(), weekStart: settings.weekStart, combinedCurrency: settings.combinedCurrency });
   }
 
   /** At most 20 items (003 Clarification 4), one query. */

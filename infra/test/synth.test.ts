@@ -218,3 +218,38 @@ describe('uncategorized index (T055, research R2)', () => {
     expect(gsi.Projection).toEqual({ ProjectionType: 'ALL' });
   });
 });
+
+// 005 T024: ApiFn reads the BCCR endpoint and token, and nothing else in Parameter Store
+// (constitution VII; research R1, R10).
+describe('BCCR parameters (005 research R1, R10)', () => {
+  const api = () => templates.FinanceAppP3Api;
+  const fn = (prefix: string) => resources(api()).find(([id, r]) => r.Type === 'AWS::Lambda::Function' && id.startsWith(prefix))![1];
+  const ssmStatements = (prefix: string) =>
+    resources(api())
+      .filter(([id, r]) => r.Type === 'AWS::IAM::Policy' && id.startsWith(prefix))
+      .flatMap(([, r]) => r.Properties.PolicyDocument.Statement as any[])
+      .filter((s) => JSON.stringify(s.Action).includes('ssm:'));
+
+  it("allows ApiFn only ssm:GetParameters, on /FinanceApp/bccr/endpoint and /FinanceApp/bccr/token", () => {
+    const statements = ssmStatements('ApiFn');
+    expect(statements).toHaveLength(1);
+    expect(statements[0].Effect).toBe('Allow');
+    expect(statements[0].Action).toBe('ssm:GetParameters');
+    const resourcesText = (statements[0].Resource as any[]).map((r) => JSON.stringify(r));
+    expect(resourcesText).toHaveLength(2);
+    expect(resourcesText[0]).toContain(':parameter/FinanceApp/bccr/endpoint');
+    expect(resourcesText[1]).toContain(':parameter/FinanceApp/bccr/token');
+    for (const r of resourcesText) expect(r).not.toContain('*');
+  });
+
+  it('gives no other function a Parameter Store permission', () => {
+    expect(ssmStatements('ImportWorkerFn')).toEqual([]);
+  });
+
+  it('sets BCCR_PARAMETER_PATH and BCCR_INDICATOR=317 on ApiFn, and no parameter value', () => {
+    const env = fn('ApiFn').Properties.Environment.Variables;
+    expect(env.BCCR_PARAMETER_PATH).toBe('/FinanceApp/bccr');
+    expect(env.BCCR_INDICATOR).toBe('317');
+    expect(Object.keys(env).filter((k) => /TOKEN|ENDPOINT|SECRET/i.test(k))).toEqual([]);
+  });
+});

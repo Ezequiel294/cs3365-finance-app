@@ -1,6 +1,6 @@
 import type { Currency, SpendingSlice } from "@shared/types";
 import type { RollupDelta } from "../rollups/rollup-planner";
-import { strip, type DynamoStore, type TransactItem } from "./dynamo-store";
+import { isConditionFailure, strip, type DynamoStore, type TransactItem } from "./dynamo-store";
 import { Keys } from "./keys";
 
 /** What the transaction service needs from the `Aggregates` table. */
@@ -32,6 +32,29 @@ export interface MonthStore {
   latestMonthBefore(userId: string, month: string): Promise<string | null>;
 }
 
+/** What FxService needs (005 research R2). */
+export interface FxStore {
+  getFxLatest(): Promise<StoredFxRate | undefined>;
+  /** Puts the item unless the stored rateDate is newer; false when it was newer. */
+  putFxLatest(item: StoredFxRate): Promise<boolean>;
+  markFxFailure(at: string): Promise<void>;
+}
+
+/** The `FX#USD-CRC` / `LATEST` item as stored (005 data-model.md Latest exchange rate). */
+export interface StoredFxRate {
+  rateText?: string;
+  rateDate?: string;
+  source?: "BCCR buy rate";
+  checkedOn?: string;
+  obtainedAt?: string;
+  failedAt?: string;
+}
+
+/** What SettingsService needs (005 research R6, R7). */
+export interface CurrencyCountStore {
+  getCurrencyCounts(userId: string): Promise<{ currency: Currency; count: number }[]>;
+}
+
 const CURRENCIES: Currency[] = ["CRC", "USD"];
 
 function rollup(item: Record<string, unknown>): MonthRollup {
@@ -48,12 +71,23 @@ function rollup(item: Record<string, unknown>): MonthRollup {
 }
 
 /** The month rollups (002, 004) and the spending slices (003 data-model.md SpendingSlice). */
-export class AggregateRepository implements AggregateStore, SliceStore, MonthStore {
+export class AggregateRepository implements AggregateStore, SliceStore, MonthStore, FxStore, CurrencyCountStore {
   constructor(private readonly table: string, private readonly store?: DynamoStore) {}
 
   /** One `ADD` update per key, written in the same TransactWriteItems as the transaction (research R1, R3). */
   addItems(userId: string, deltas: RollupDelta[]): TransactItem[] {
     return deltas.map((d) => {
+      if (d.dimension === "CURRENCY") {
+        return {
+          Update: {
+            TableName: this.table,
+            Key: { PK: Keys.user(userId), SK: Keys.currencyCount(d.currency) },
+            UpdateExpression: "ADD #c :c SET #cur = :cur",
+            ExpressionAttributeNames: { "#c": "count", "#cur": "currency" },
+            ExpressionAttributeValues: { ":c": d.count, ":cur": d.currency },
+          },
+        };
+      }
       if (d.dimension === "SLICE") {
         const names: Record<string, string> = { "#s": "spentMinor", "#c": "count", "#ld": "localDate", "#cur": "currency", "#tags": "tagIds", "#tk": "tagsetKey" };
         const values: Record<string, unknown> = { ":s": d.spentMinor, ":c": d.count, ":ld": d.localDate, ":cur": d.currency, ":tags": d.tagIds, ":tk": d.tagsetKey };
@@ -125,6 +159,36 @@ export class AggregateRepository implements AggregateStore, SliceStore, MonthSto
       if (hit) return String(hit.month);
     }
     return null;
+  }
+
+  /** The user's two `CURRENCY#` items that exist, in one BatchGetItem (005 research R7). */
+  async getCurrencyCounts(userId: string): Promise<{ currency: Currency; count: number }[]> {
+    const items = await this.reader().batchGet(this.table, CURRENCIES.map((c) => ({ PK: Keys.user(userId), SK: Keys.currencyCount(c) })));
+    return CURRENCIES.flatMap((c) => {
+      const item = items.find((i) => i.SK === Keys.currencyCount(c));
+      return item ? [{ currency: c, count: Number(item.count ?? 0) }] : [];
+    });
+  }
+
+  /** The global `FX#USD-CRC` / `LATEST` item (005 research R2). */
+  async getFxLatest(): Promise<StoredFxRate | undefined> {
+    return strip<StoredFxRate>(await this.reader().get(this.table, Keys.fxLatest()));
+  }
+
+  /** Puts the rate, replacing a failure mark, unless the stored rateDate is newer (research R2). */
+  async putFxLatest(item: StoredFxRate): Promise<boolean> {
+    try {
+      await this.reader().put(this.table, { ...Keys.fxLatest(), ...item }, { expression: "attribute_not_exists(#d) OR #d <= :d", names: { "#d": "rateDate" }, values: { ":d": item.rateDate } });
+      return true;
+    } catch (e) {
+      if (isConditionFailure(e)) return false;
+      throw e;
+    }
+  }
+
+  /** Sets `failedAt` on the item, keeping its rate (research R2). */
+  async markFxFailure(at: string): Promise<void> {
+    await this.reader().update(this.table, Keys.fxLatest(), "SET #f = :f", { names: { "#f": "failedAt" }, values: { ":f": at } });
   }
 
   /** The user's slices dated `from` to `to` (`SLICE#<from>` to `SLICE#<to>#~`), every page. */

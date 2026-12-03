@@ -52,8 +52,8 @@ describe("RollupPlanner slice deltas (003 research R3; FR-003, FR-004, FR-028)",
     const a = { ...base, id: "a", categoryId: "groceries", tagIds: ["uni"] };
     const b = { ...base, id: "b", categoryId: "groceries", tagIds: ["uni"], amountMinor: 600000 };
     const deltas = RollupPlanner.plan(undefined, [a, b]);
-    // 004 adds the month total to the same list.
-    expect(deltas.map((d) => d.dimension).sort()).toEqual(["CAT", "SLICE", "TAG", "TOTAL"]);
+    // 004 adds the month total to the same list, and 005 the currency count.
+    expect(deltas.map((d) => d.dimension).sort()).toEqual(["CAT", "CURRENCY", "SLICE", "TAG", "TOTAL"]);
     expect(slices(deltas)[0]).toMatchObject({ spentMinor: 2000000, count: 2 });
     for (const d of deltas) {
       for (const v of Object.values(d)) if (typeof v === "number") expect(Number.isInteger(v)).toBe(true);

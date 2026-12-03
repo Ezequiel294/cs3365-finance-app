@@ -99,8 +99,9 @@ describe("TransactionService.create with a category and tags (S2.6, research R3)
     const t = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1400000, currency: "CRC", localDate: "2026-11-10", categoryId: "groceries", tagIds: ["uni"] });
     expect(t).toMatchObject({ categoryId: "groceries", tagIds: ["uni"], categorizedBy: "user" });
     expect(t.userSetFields).toEqual(expect.arrayContaining(["categoryId", "tagIds"]));
-    // TXN#, the account counter, CAT, TAG, (003) the spending slice, and (004) the month total.
-    expect(items).toHaveLength(6);
+    // TXN#, the account counter, CAT, TAG, (003) the spending slice, (004) the month total, and
+    // (005) the currency count.
+    expect(items).toHaveLength(7);
     expect(aggs.get(USER, "2026-11", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 1400000, incomeMinor: 0, count: 1 });
     expect(aggs.get(USER, "2026-11", "TAG", "uni", "CRC").expenseMinor).toBe(1400000);
   });
@@ -187,7 +188,8 @@ describe("TransactionService.create with spending slices (003 research R3)", () 
     await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 800000, currency: "CRC", localDate: "2026-12-01", categoryId: "entertainment", tagIds: ["hobby"] });
     expect(writes).toBe(1);
     const kinds = (written as Array<{ delta?: { dimension: string } }>).map((w) => w.delta?.dimension).filter(Boolean).sort();
-    expect(kinds).toEqual(["CAT", "SLICE", "TAG", "TOTAL"]);
+    // 005 adds the currency count (research R7).
+    expect(kinds).toEqual(["CAT", "CURRENCY", "SLICE", "TAG", "TOTAL"]);
     // S1.2, FR-009: 002's tag total still grows by ₡8,000 alongside the slice.
     expect(aggs.get(USER, "2026-12", "TAG", "hobby", "CRC")).toEqual({ expenseMinor: 800000, incomeMinor: 0, count: 1 });
     expect([...aggs.slices.values()]).toEqual([expect.objectContaining({ localDate: "2026-12-01", categoryId: "entertainment", tagIds: ["hobby"], spentMinor: 800000, count: 1 })]);
@@ -218,6 +220,33 @@ describe("TransactionService.create with month totals (004 research R1)", () => 
     expect(aggs.month(USER, "2026-12", "TOTAL", "CRC")).toEqual({ expenseMinor: 800000, incomeMinor: 25000000, count: 2 });
     expect(aggs.month(USER, "2026-11", "TOTAL", "USD")).toEqual({ expenseMinor: 4000, incomeMinor: 0, count: 1 });
     const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(actual).toEqual(expected);
+  });
+});
+
+// 005 T019: every write carries its CURRENCY delta in the same transactWrite (research R7).
+import { currencyInvariant } from "../helpers/currency-invariant";
+
+describe("TransactionService.create with currency counts (005 research R7)", () => {
+  it("adds +1 to CURRENCY#<currency> in the same transactWrite, for every kind", async () => {
+    const aggs = new SliceAggregates();
+    const writes: unknown[][] = [];
+    let n = 0;
+    const svc = new TransactionService({
+      reference: ref, transactions: txns, aggregates: aggs, newId: () => `c${++n}`,
+      store: { async transactWrite(i: unknown[]) { writes.push(i); txns.apply(i); ref.apply(i); aggs.apply(i); } },
+      clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" },
+    });
+    const crc = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 1400000, currency: "CRC", localDate: "2026-12-01" });
+    expect(writes).toHaveLength(1);
+    expect((writes[0] as Array<{ delta?: { dimension: string; currency: string; count: number } }>).map((w) => w.delta).filter((d) => d?.dimension === "CURRENCY")).toEqual([{ dimension: "CURRENCY", currency: "CRC", count: 1 }]);
+    await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 4000, currency: "USD", localDate: "2026-12-01" });
+    const usd = await svc.create(USER, { accountId: "acc-1", direction: "out", amountMinor: 9900, currency: "USD", localDate: "2026-12-01" });
+    await svc.update(USER, usd.id, { kind: "transfer" }, "user");
+    expect(aggs.currencyCount(USER, "CRC")).toBe(1);
+    expect(aggs.currencyCount(USER, "USD")).toBe(2);
+    void crc;
+    const { actual, expected } = currencyInvariant([...txns.items.get(USER)!.values()], aggs, USER);
     expect(actual).toEqual(expected);
   });
 });

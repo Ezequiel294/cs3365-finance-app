@@ -110,3 +110,112 @@ computed with `summarize`), 9 of 9:
 
 Needs a person (Cognito sign-in): the same month in a browser, the rows and the detail view
 of each amount, and the review inbox's rows.
+
+## Phase 4: US2 (05-S02) Choose a currency for combined figures and see the rate
+
+What it shows: the BCCR buy rate, checked once a day the first time a page needs it, kept
+in the one global `FX#USD-CRC` / `LATEST` item; `GET /api/fx/rate`; the combined estimate
+under the Transactions page's summary with its rate, date, age, and source, or the too-old
+and unavailable lines; "Combined figures in" with its hint and the rate line in Settings for
+users with both currencies only; and a per-user `CURRENCY#<currency>` count kept by every
+write.
+
+Before the code: the series was checked against the real BCCR service (research R1,
+quickstart §2). `~/tmp/p005/bccr-check.mjs`, outside the repository, made one request each
+for `317` and `318` over 2026-11-26 to 2026-12-03 and printed only the status, the series
+name, and the latest entry (the token was read into memory with the agent's role and never
+printed or written): `317` "Tipo cambio compra", ₡440.51 on 2026-12-03; `318` "Tipo cambio
+venta", ₡445.01. Eight entries each, one per calendar day, weekend included. The
+`/FinanceApp/bccr/indicator` parameter holds `318` (Part 2's sell rate, still read by the
+Part 2 stacks), so the series moved to `ApiFn`'s `BCCR_INDICATOR=317`, and the grant was
+narrowed to `ssm:GetParameters` on the endpoint and token parameters only, in `50589c3`
+(`revise(implement)`) before any provider code. Quickstart §2: `describe-parameters` lists
+`/FinanceApp/bccr/endpoint` (`String`), `/FinanceApp/bccr/indicator` (`String`, not read),
+and `/FinanceApp/bccr/token` (`SecureString`, `alias/aws/ssm`); no parameter was created,
+changed, or deleted.
+
+Tests (T014–T024, written first and confirmed failing: 16 files, 33 tests failed, 48 passed,
+22 skipped; the new modules did not exist, the planner had no `CURRENCY` delta, the settings
+schema took `{weekStart}` only, and the synth test's Next.js build could not compile the new
+app tests): `shared/fx.test.ts`, `api/test/unit/fx/bccr-rate-provider.test.ts` (with canned
+responses, fake timers, and `aws-sdk-client-mock` for `GetParameters`),
+`fx-service.test.ts`, `fx-router.test.ts`, `rollups/rollup-planner.currency.test.ts`, the
+`CURRENCY` cases of `transaction-service.create`, `.delete`, `.merge`, and
+`ingest/process-csv-rollups` (with `api/test/helpers/currency-invariant.ts`),
+`settings-service.test.ts`, `settings-router.test.ts`, `shared/schemas/settings.test.ts`,
+`backfill-currency-counts.test.ts`, `app/lib/combined-estimate.test.ts`,
+`app/lib/fx-loader.test.ts`, and the BCCR cases of `infra/test/synth.test.ts`.
+
+Earlier tests that counted the items of one write now count the currency item too (7 items
+for a create or delete, 5 netted adds for the merge of categorized sides, ≤ 69 for 003's
+two-month merge, ≤ 75 for 004's worst-case merge, and `CURRENCY` in the planner's list of
+dimensions). Two consequences of research R7 changed three 001 import tests in
+`process-csv.test.ts`: every row of a file now adds to its `CURRENCY` item, so any two of its
+writes share an item and the writer runs them one at a time (peak 1 write in flight, was 16,
+for the BAC sample); and the excluded rows share writes (58 transfers in 2 writes of at most
+49 rows), so the file takes fewer writes and the two interruption tests fail their write at
+the 3rd write instead of the 10th and 20th. `settings-service`'s constructor now takes the
+account and count stores, so `logging.test.ts` builds it that way. One test bug found on the
+way: `fx-loader.test.ts`'s `beforeEach(() => get.mockReset())` returned the mock, which
+Vitest ran as a teardown; it now returns nothing.
+
+`npx vitest run`: 111 files, 804 tests, all pass. `npm run typecheck` clean (BigInt literals
+became `BigInt(n)` calls: the root `tsconfig.json` targets ES2017).
+
+Deploy: `~/tmp/p005/deploy.sh us2`. Data no changes, `FinanceAppP3Api` and
+`FinanceAppP3Web` `UPDATE_COMPLETE` (ended 10:13:48 CST).
+
+Backfill (quickstart §3), with `--user` on each synthetic user only, before any write on the
+new deployment: `synthetic-p3-005a` "read 67 items, 67 transactions, put 2 currency counts"
+(`CURRENCY#CRC` 1, `CURRENCY#USD` 66: US1's ₡14,000, the $40.00 entry, and the 65 imported
+rows), and the same items on a second run; `synthetic-p3-005b` and `c` "read 0 items". **The
+full backfill (without `--user`) still needs the owner**, for the transactions recorded
+before this deployment: until it runs, a user whose second currency appears only in older
+transactions, with no account in it, does not see "Combined figures in".
+
+Verified on the deployed API (quickstart §4 steps 2, 3, and 6; `~/tmp/p005/verify-us2.mts`,
+the page's choices computed with `summarize`, `needsRate`, `combinedEstimate`,
+`estimateLine`, `showsCombinedSetting`, `rateLine`, and 004's `dashboardView`), 17 of 17:
+
+| Scenario | Result |
+|---|---|
+| `GET /api/fx/rate`, first call of the day | `200`, `rateText` "440.51000000", `rateDate` 2026-12-03, "BCCR buy rate"; `ApiFn` 877 ms (cold, with the Parameter Store read) ✅ |
+| Second call | The same item; `ApiFn` 22 ms, no BCCR request ✅ |
+| S2.2 | `synthetic-p3-005a`: `currencies` CRC and USD, Colones by default; "Latest rate: ₡440.51 per dollar, BCCR buy rate of Dec 3, 2026." ✅ |
+| S2.1, FR-005, FR-007 | October: "In colones, both currencies together: Spent ≈ ₡626,384 · In ≈ ₡314,379. Estimate at ₡440.51 per dollar, BCCR buy rate of Dec 3, 2026." ✅ |
+| S2.3 | `PUT {combinedCurrency: "USD"}` keeps the week start; "In dollars, both currencies together: Spent ≈ $1,421.95 · In ≈ $713.67. …"; the per-currency summary and the dashboard's month totals unchanged, the dashboard still opens in colones; changed back to Colones ✅ |
+| Step 3, SC-007 | `synthetic-p3-005b`, colones only: `currencies` CRC, no setting, no estimate ✅ |
+| S2.10, Edge Cases | A $40.00 entry shows the setting with Colones; Dollars chosen, the entry deleted: hidden again, Dollars kept ✅ |
+| S2.8 | `synthetic-p3-005c`: dollars only in a transfer, both currencies on the summary, no estimate ✅ |
+
+The ₡ figures check by hand: $1,390.17 × 440.51 = ₡612,383.79, plus ₡14,000 is ₡626,383.79,
+rounded to ₡626,384. The rate's source text kept its eight published decimals
+("440.51000000"), which the provider's reviver keeps; the page writes it "₡440.51".
+
+Step 6 (FR-010, FR-012, SC-006): the `ApiFn` log group
+(`FinanceAppP3Api-ApiFnLogsADB874AE-t8wFVwPa7IED`) has one "bccr rate check" line for the
+day after all of the above, `status` 200, `durationMs` 480 (Parameter Store read and BCCR
+request together, within the 1.5 s limit), `rateDate` 2026-12-03; no log line contains
+"Bearer". The token was decrypted with no KMS grant (the `aws/ssm` key allows it through
+Parameter Store), as research R10 expected. The slow and failing BCCR cases are forced in the
+unit tests (no rate after 1.5 s; the page's loader gives up at 2 s).
+
+Import timing (quickstart §4 step 5, 001 SC-004), as 004's G2 measured it
+(`~/tmp/p005/perf/run.mjs`: a new synthetic user with "BAC dólares", the 5,000-row file of
+`api/scripts/generate-statement.ts`, 423,145 bytes, the presigned upload, and the
+`ImportWorkerFn` `REPORT` line):
+
+| Run | Start | Worker `Duration` | Init | Max memory | Upload to `DONE` | Result |
+|---|---|---|---|---|---|---|
+| `synthetic-p3-005perf1` | cold | 9,881 ms | 465 ms | 200 MB | 12.2 s | `DONE`, 5,000 imported, 0 row errors, totals match |
+| `synthetic-p3-005perf2` | warm | 9,586 ms | — | 228 MB | 10.6 s | same; `CURRENCY#USD` count 5,000 |
+
+SC-004 (15 s) is still met, in the range 004 measured (10.9 to 12.9 s): since 004 a month's
+writes already ran one at a time on the shared `TOTAL` item, so the `CURRENCY` item adds no
+wait. Recorded in `docs/requirements-changes.md`, "Import speed".
+
+Needs a person (Cognito sign-in): the estimate line under the summary in a browser, the
+Settings field with its hint and rate line, the "Settings saved" toast, and the change of
+currency seen on the Transactions page; and the comparison of the rate with the buy rate
+("compra") the BCCR's website shows for 2026-12-03 (quickstart §2; the service itself names
+series `317` "Tipo cambio compra", but the website could not be read from this session).

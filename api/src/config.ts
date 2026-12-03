@@ -30,6 +30,16 @@ export class Config {
     return Config.getRequired('RAW_BUCKET');
   }
 
+  /** The Parameter Store path of the BCCR endpoint and token (005 research R10); never a value. */
+  get bccrParameterPath(): string {
+    return Config.getRequired('BCCR_PARAMETER_PATH');
+  }
+
+  /** The BCCR series of the buy rate, `317` (005 research R1). */
+  get bccrIndicator(): string {
+    return Config.getRequired('BCCR_INDICATOR');
+  }
+
   get apiBaseUrl(): string {
     return Config.getOptional('API_BASE_URL') ?? '';
   }

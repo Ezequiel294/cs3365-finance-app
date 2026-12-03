@@ -85,8 +85,9 @@ describe("TransactionService.delete with rollups (research R7)", () => {
     const svc = new TransactionService({ reference: ref, transactions: txns, aggregates: aggs, store: { async transactWrite(i: unknown[]) { items = i; txns.apply(i); ref.apply(i); aggs.apply(i); } }, clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" } });
     txns.seed(USER, transaction({ id: "a", accountId: "acc-1", version: 1, categoryId: "groceries", categorizedBy: "user", tagIds: ["uni"] }));
     await svc.delete(USER, "a", 1);
-    // TXN#, the account counter, CAT and TAG, (003) the spending slice, and (004) the month total.
-    expect(items).toHaveLength(6);
+    // TXN#, the account counter, CAT and TAG, (003) the spending slice, (004) the month total,
+    // and (005) the currency count.
+    expect(items).toHaveLength(7);
     expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 0, incomeMinor: 0, count: 0 });
     expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(0);
   });
@@ -128,5 +129,30 @@ describe("TransactionService.delete with month totals (004 research R1)", () => 
     expect(aggs.month(USER, "2026-11", "TOTAL", "CRC")).toEqual({ expenseMinor: 0, incomeMinor: 7000, count: 1 });
     const { actual, expected } = monthInvariant([...txns.items.get(USER)!.values()], aggs, USER);
     expect(actual).toEqual(expected);
+  });
+});
+
+// 005 T019: a delete moves its CURRENCY count in the same write (research R7).
+import { currencyInvariant } from "../helpers/currency-invariant";
+import { FakeAggregates as CurrencyAggregates } from "../helpers/fake-aggregates";
+
+describe("TransactionService.delete with currency counts (005 research R7)", () => {
+  it("subtracts 1 from CURRENCY#<currency> in the same write, a transfer included", async () => {
+    const aggs = new CurrencyAggregates();
+    const writes: unknown[][] = [];
+    const svc = new TransactionService({
+      reference: ref, transactions: txns, aggregates: aggs,
+      store: { async transactWrite(i: unknown[]) { writes.push(i); txns.apply(i); ref.apply(i); aggs.apply(i); } },
+      clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" },
+    });
+    txns.seed(USER, transaction({ id: "usd-transfer", currency: "USD", kind: "transfer", amountMinor: 5000, version: 1 }), transaction({ id: "crc", currency: "CRC", version: 1 }));
+    aggs.currencies.set(`${USER}|CURRENCY#USD`, 1);
+    aggs.currencies.set(`${USER}|CURRENCY#CRC`, 1);
+    await svc.delete(USER, "usd-transfer", 1);
+    expect(writes).toHaveLength(1);
+    expect((writes[0] as Array<{ delta?: { dimension: string } }>).filter((w) => w.delta?.dimension === "CURRENCY")).toHaveLength(1);
+    const { actual, expected } = currencyInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(actual).toEqual(expected);
+    expect(actual).toEqual({ CRC: 1, USD: 0 });
   });
 });

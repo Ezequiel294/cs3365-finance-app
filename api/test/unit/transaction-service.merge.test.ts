@@ -130,8 +130,9 @@ describe("TransactionService.merge of categorized sides (research R7, S5.3, FR-0
     expect(aggs.get(USER, "2026-12", "CAT", "groceries", "CRC")).toEqual({ expenseMinor: 500000, incomeMinor: 0, count: 1 });
     expect(aggs.get(USER, "2026-12", "TAG", "uni", "CRC").count).toBe(1);
     const adds = (items as { kind?: string }[]).filter((i) => i.kind === "add");
-    // CAT, TAG, (003) the shared spending slice, and (004) the month total, each netted to one item.
-    expect(adds).toHaveLength(4);
+    // CAT, TAG, (003) the shared spending slice, (004) the month total, and (005) the currency
+    // count, which loses the dropped side, each netted to one item.
+    expect(adds).toHaveLength(5);
   });
 });
 
@@ -157,7 +158,7 @@ describe("TransactionService exact match of a rule-filed statement row (research
 
 // 003 T010: the merge moves the spending slices in the same write; worst case at most 68 items.
 describe("TransactionService.merge with spending slices (003 research R3)", () => {
-  it("plans at most 68 items for two sides with 20 different tags each in different months", async () => {
+  it("plans at most 69 items for two sides with 20 different tags each in different months (005 adds the currency count)", async () => {
     const { FakeAggregates } = await import("../helpers/fake-aggregates");
     const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
     const aggs = new FakeAggregates();
@@ -169,7 +170,7 @@ describe("TransactionService.merge with spending slices (003 research R3)", () =
     txns.seed(USER, k, d);
     aggs.apply(aggs.addItems(USER, [...RollupPlanner.plan(undefined, k), ...RollupPlanner.plan(undefined, d)]));
     await svc.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
-    expect(items.length).toBeLessThanOrEqual(68);
+    expect(items.length).toBeLessThanOrEqual(69);
     const dims = (items as Array<{ delta?: { dimension: string } }>).filter((i) => i.delta?.dimension === "SLICE");
     expect(dims.length).toBeGreaterThanOrEqual(2);
     expect(dims.length).toBeLessThanOrEqual(3);
@@ -203,9 +204,10 @@ describe("TransactionService.merge with month totals (004 research R3)", () => {
   });
 });
 
-// 004 T040: with the UNTAGGED keys the worst-case merge plans at most 74 items (research R3).
+// 004 T040: with the UNTAGGED keys the worst-case merge plans at most 74 items (research R3);
+// 005 T019 adds the CURRENCY item, so 75 (005 research R7).
 describe("TransactionService.merge with untagged spending (004 research R3)", () => {
-  it("plans at most 74 items and keeps every UNTAGGED item equal to its transactions", async () => {
+  it("plans at most 75 items and keeps every UNTAGGED item equal to its transactions", async () => {
     const { FakeAggregates } = await import("../helpers/fake-aggregates");
     const { RollupPlanner } = await import("../../src/rollups/rollup-planner");
     const { monthInvariant } = await import("../helpers/month-invariant");
@@ -218,7 +220,8 @@ describe("TransactionService.merge with untagged spending (004 research R3)", ()
     txns.seed(USER, k, d);
     aggs.apply(aggs.addItems(USER, [...RollupPlanner.plan(undefined, k), ...RollupPlanner.plan(undefined, d)]));
     await svc.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
-    expect(items.length).toBeLessThanOrEqual(74);
+    expect(items.length).toBeLessThanOrEqual(75);
+    expect((items as Array<{ delta?: { dimension: string } }>).filter((i) => i.delta?.dimension === "CURRENCY")).toHaveLength(1);
     // An untagged side merged into a tagged one moves its UNTAGGED item.
     const a = transaction({ id: "a", localDate: "2026-10-05", version: 1, tagIds: [] });
     const b = transaction({ id: "b", localDate: "2026-10-05", version: 1, tagIds: ["uni"], sources: ["csv"] });
@@ -230,4 +233,28 @@ describe("TransactionService.merge with untagged spending (004 research R3)", ()
       expect(actual).toEqual(expected);
     }
   });
+});
+
+// 005 T019: a merge moves the CURRENCY count of the side it removes (research R7).
+import { currencyInvariant } from "../helpers/currency-invariant";
+import { FakeAggregates as CurrencyAggregates } from "../helpers/fake-aggregates";
+
+describe("TransactionService.merge with currency counts (005 research R7)", () => {
+  it("subtracts the removed side's count in the same write, and keeps each count equal to its transactions", async () => {
+    const aggs = new CurrencyAggregates();
+    const writes: unknown[][] = [];
+    const svc = new TransactionService({
+      reference: ref, transactions: txns, aggregates: aggs,
+      store: { async transactWrite(i: unknown[]) { writes.push(i); txns.apply(i); ref.apply(i); aggs.apply(i); } },
+      clock: { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" },
+    });
+    txns.seed(USER, transaction({ id: "keep", currency: "USD", amountMinor: 1200, version: 1 }), transaction({ id: "drop", currency: "USD", amountMinor: 1200, sources: ["csv"], sourceRefs: { csv: "fp" }, version: 1 }));
+    aggs.currencies.set(`${USER}|CURRENCY#USD`, 2);
+    await svc.merge(USER, "keep", "drop", { keep: 1, drop: 1 });
+    const deltas = (writes[0] as Array<{ delta?: { dimension: string; count: number } }>).map((w) => w.delta).filter((d) => d?.dimension === "CURRENCY");
+    expect(deltas).toEqual([{ dimension: "CURRENCY", currency: "USD", count: -1 }]);
+    const { actual, expected } = currencyInvariant([...txns.items.get(USER)!.values()], aggs, USER);
+    expect(actual).toEqual(expected);
+  });
+
 });

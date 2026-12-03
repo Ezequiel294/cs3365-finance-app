@@ -38,4 +38,8 @@ export const Keys = {
   budgetPrefix: 'BUDGET#',
   /** The user's settings (003 data-model.md UserSettings). */
   profile: () => 'PROFILE',
+  /** The one global item of the latest BCCR buy rate (005 research R2); it holds no user data. */
+  fxLatest: () => ({ PK: 'FX#USD-CRC', SK: 'LATEST' }),
+  /** The user's count of transactions in one currency, of every kind (005 research R7). */
+  currencyCount: (currency: string) => `CURRENCY#${currency}`,
 };

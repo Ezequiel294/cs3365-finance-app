@@ -275,7 +275,7 @@ describe("Feature 003 logs carry no amounts, limits, budget names, or merchants 
       transactionService,
       budgetService: new BudgetService({ budgets, catalog: ref, clock, newId: () => `01B${++n}` }),
       budgetAnalyticsService: new BudgetAnalyticsService({ budgets, slices: aggs, settings: budgets }),
-      settingsService: new SettingsService(budgets),
+      settingsService: new SettingsService({ settings: budgets, accounts: budgets, counts: aggs }),
     });
     return createApp(factory, new AppLogger(new Logger() as never));
   }

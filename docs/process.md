@@ -111,6 +111,8 @@ A feature is done when:
 - every task in its `tasks.md` is checked, and every automated test passes;
 - `/speckit-analyze` reports no CRITICAL findings;
 - any diagram affected by a structural decision is updated;
+- every changed Mermaid block renders, checked as each feature's T006 does: `mermaid.parse`
+  from `mermaid@11`, with `jsdom`, runs on every block without an error;
 - it is deployed to AWS and its stories' scenarios were checked on the deployed app;
 - its pull request is reviewed and merged with a merge commit.
 

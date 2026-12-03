@@ -1,6 +1,7 @@
 import type { Currency, SpendingSlice } from "@shared/types";
 import type { MonthRollup } from "../../src/repositories/aggregate-repository";
 import type { RollupDelta } from "../../src/rollups/rollup-planner";
+import type { StoredFxRate } from "../../src/repositories/aggregate-repository";
 
 const monthKey = (userId: string, month: string, dimension: string, id: string | undefined, currency: string) => `${userId}|MONTH#${month}#${dimension}${id ? `#${id}` : ""}#${currency}`;
 
@@ -12,6 +13,13 @@ export class FakeAggregates {
   /** The date ranges querySlices was asked for. */
   readonly queries: { userId: string; from: string; to: string }[] = [];
 
+  /** Per-user transaction counts by `${userId}|CURRENCY#<currency>` (005 research R7). */
+  readonly currencies = new Map<string, number>();
+  /** The global `FX#USD-CRC` / `LATEST` item (005 research R2); undefined when absent. */
+  fx: StoredFxRate | undefined;
+  /** Every write of the FX item, to check it is the global one only (005 FR-018). */
+  readonly fxWrites: { key: string; op: string }[] = [];
+
   addItems(userId: string, deltas: RollupDelta[]) {
     return deltas.map((delta) => ({ kind: "add" as const, userId, delta }));
   }
@@ -20,6 +28,11 @@ export class FakeAggregates {
     for (const item of items as Array<{ kind?: string; userId: string; delta: RollupDelta }>) {
       if (item?.kind !== "add") continue;
       const d = item.delta;
+      if (d.dimension === "CURRENCY") {
+        const key = `${item.userId}|CURRENCY#${d.currency}`;
+        this.currencies.set(key, (this.currencies.get(key) ?? 0) + d.count);
+        continue;
+      }
       if (d.dimension === "SLICE") {
         const key = `${item.userId}|SLICE#${d.localDate}#${d.currency}#${d.categoryId ?? "-"}#${d.tagsetKey}`;
         const s = this.slices.get(key) ?? { userId: item.userId, localDate: d.localDate, currency: d.currency, ...(d.categoryId ? { categoryId: d.categoryId } : {}), tagIds: [...d.tagIds], tagsetKey: d.tagsetKey, spentMinor: 0, count: 0 };
@@ -104,6 +117,36 @@ export class FakeAggregates {
     return [...this.slices.values()]
       .filter((s) => s.userId === userId && s.localDate >= from && s.localDate <= to)
       .map(({ userId: _u, ...s }) => structuredClone(s));
+  }
+
+  /** A user's `CURRENCY#` count, or 0 (005 research R7). */
+  currencyCount(userId: string, currency: Currency): number {
+    return this.currencies.get(`${userId}|CURRENCY#${currency}`) ?? 0;
+  }
+
+  /** Like AggregateRepository.getCurrencyCounts: the user's two CURRENCY# items that exist. */
+  async getCurrencyCounts(userId: string): Promise<{ currency: Currency; count: number }[]> {
+    this.reads.push({ userId, op: "getCurrencyCounts" });
+    return (["CRC", "USD"] as Currency[]).filter((c) => this.currencies.has(`${userId}|CURRENCY#${c}`)).map((c) => ({ currency: c, count: this.currencyCount(userId, c) }));
+  }
+
+  /** Like AggregateRepository.getFxLatest. */
+  async getFxLatest(): Promise<StoredFxRate | undefined> {
+    return this.fx ? structuredClone(this.fx) : undefined;
+  }
+
+  /** Like AggregateRepository.putFxLatest: refused (false) when the stored rateDate is newer. */
+  async putFxLatest(item: StoredFxRate): Promise<boolean> {
+    this.fxWrites.push({ key: "FX#USD-CRC|LATEST", op: "put" });
+    if (this.fx?.rateDate && item.rateDate && this.fx.rateDate > item.rateDate) return false;
+    this.fx = structuredClone(item);
+    return true;
+  }
+
+  /** Like AggregateRepository.markFxFailure: sets failedAt, keeping the rest. */
+  async markFxFailure(at: string): Promise<void> {
+    this.fxWrites.push({ key: "FX#USD-CRC|LATEST", op: "failedAt" });
+    this.fx = { ...(this.fx ?? {}), failedAt: at };
   }
 
   seedSlice(userId: string, slice: SpendingSlice) {

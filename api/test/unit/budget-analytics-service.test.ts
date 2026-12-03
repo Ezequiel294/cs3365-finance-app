@@ -261,7 +261,7 @@ describe("BudgetAnalyticsService.progress across periods (03-S10; research R5, R
 
   it("a new week start changes every weekly budget's period and no other's (S3.5)", async () => {
     const before = await spent();
-    await ref.putSettings(USER, { weekStart: "SUNDAY" });
+    await ref.putSettings(USER, { weekStart: "SUNDAY", combinedCurrency: "CRC" });
     const after = await spent();
     expect(after.groc).toBe(700000);
     expect({ ...after, groc: 0 }).toEqual({ ...before, groc: 0 });

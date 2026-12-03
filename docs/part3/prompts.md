@@ -1351,3 +1351,146 @@ You are measuring whether feature 004 slowed down feature 001's statement import
 **Context**
 
 - None. The command read the active feature's artifacts, the code, and the constitution
+
+### 005-multi-currency-and-fx
+
+#### specify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/005-multi-currency-and-fx Multi-currency and FX (1-pager 05) @docs/one-pagers/05-multi-currency-and-fx.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/05-multi-currency-and-roles.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md @specs/002-categorization-and-rules/spec.md @specs/003-budgets-and-limits/spec.md @specs/004-dashboard-and-insights/spec.md
+
+**Context**
+
+- `docs/one-pagers/05-multi-currency-and-fx.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (nothing converted when received or spent, combined figures are estimates at the latest BCCR rate, the dashboard converts nothing, 05-S03 to 05-S05 removed)
+- `docs/backlog.md` — 05-S03 (pair the two sides of a transfer) ranked 11th, and 01-S11 (colones statements) awaiting samples
+- `docs/diagrams/sequences/05-multi-currency-and-roles.md` — the flows for 05-S01, 05-S02, and 05-S06
+- `docs/personas.md` — the people the stories name
+- `specs/001-accounts-and-transaction-ingestion/spec.md` — how each route records an amount in its own currency
+- `specs/002-categorization-and-rules/spec.md` — the per-currency totals
+- `specs/003-budgets-and-limits/spec.md` — the per-currency budgets
+- `specs/004-dashboard-and-insights/spec.md` — the one-currency dashboard and its currency switch
+- Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (§1a, §9, and the Transactions page of §2d), `docs/diagrams/bank-formats.md` (the currency rules of each template), and `docs/samples/README.md`
+
+#### clarify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution
+
+#### plan — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-plan
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/aws-environment.md` (Parameter Store and the services allowed), `docs/diagrams/architecture.md`, `docs/diagrams/context.md`, `docs/diagrams/class-diagram.md` (§1a, §2d Transactions and Settings, §9), `docs/diagrams/sequences/README.md`, the code of the Transactions page, the settings route and service, the API stack, and the DynamoDB keys, and the `plan.md`, `research.md`, `data-model.md`, `contracts/api.md`, and `quickstart.md` of feature 004. It also searched the web for the BCCR web service's registration and terms of use
+
+#### clarify — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution. This second session ran after the plan and its revisions
+
+#### tasks — 2026-12-02 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution, and followed the format of `specs/004-dashboard-and-insights/tasks.md`. The agent also listed the existing test files and read the review and import pages to name the files each task changes
+
+#### implement — 2026-12-03 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement every phase of specs/005-multi-currency-and-fx/tasks.md in order, tests first, committing each phase as speckit(implement) and each artifact fix as revise(implement), and deploying with the FinanceAppP3 prefix as the tasks require; then run speckit.converge, implement its CRITICAL, HIGH, and MEDIUM tasks, move its LOW tasks to the backlog, and run a final speckit.analyze
+
+**Context**
+
+- `specs/005-multi-currency-and-fx/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `specs/001-accounts-and-transaction-ingestion/` to `specs/004-dashboard-and-insights/` — the features 005 builds on, and their `demo.md` files
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit, test-first, and Definition of Done rules
+- `docs/aws-environment.md` — the AWS account's limits, and the BCCR parameters in Parameter Store
+- `docs/diagrams/` — the design the code follows
+- Run by an autonomous sub-agent in a separate worktree, on the tip of 004 (merged into `main`)
+
+**Full sub-agent prompt** (logged after the run, from its session log; the command above is what the sub-agent ran with it). A first run with the same prompt, without its note about that run, died on a network error after 16 s, before any step.
+
+````text
+Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app, end to end, autonomously: all task phases, then converge, then the final analyze. The user approved the commit formats and the AWS deploys in advance. Do not stop between phases unless something below says to.
+
+(A first attempt at this task died on a network error before doing anything; the worktree is untouched. Start from scratch.)
+
+## Where
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-005`, branch `feature/005-multi-currency-and-fx` (tracks origin, HEAD `ab1e00c`). Work ONLY in this worktree. Other worktrees (`cs3365-finance-app`, `review-002`, `review-003`, `review-004`, `review-docs`) belong to other work: read them if useful, never edit them. Another agent is working in `review-docs` on `docs/part3/prompts.md` entries for features 001–004; you add your own 005 entries in `review-005` only.
+- Feature artifacts: `specs/005-multi-currency-and-fx/` (spec, plan, research, data-model, contracts, quickstart, checklists, tasks.md: 6 phases, 48 open tasks; 3 stories 05-S01, 05-S02, 05-S06). The branch is based on the tip of feature 004, which is already merged into `main` and deployed; 001–004's code, tests and `demo.md` files show how earlier features were built and checked.
+- Run `npm install` (or `npm ci`) first if `node_modules` is missing. Baseline before you start: `npx vitest run` should give 101 files / 696 tests passing, and `npm run typecheck` clean. Confirm it.
+
+## How to run each step
+- Implement with the prompt in `.kiro/prompts/speckit.implement.md`, converge with `.kiro/prompts/speckit.converge.md`, analyze with `.kiro/prompts/speckit.analyze.md`. Read them and follow them.
+- Read `docs/process.md` and follow its commit rules exactly:
+  - One `speckit(implement): generated phase N (<name>) for 005-multi-currency-and-fx` commit per phase with the raw output of that phase. Look at `git log origin/main` for 004's commits (e.g. `497f6dc`, `e0adfac`, `8f29e50`, `52895af`, `f76fff1`, `0d4d6d0`, `f2ad613`) and copy their exact form.
+  - Any change to a spec-kit artifact (spec, plan, research, data-model, contracts, quickstart, tasks) that the code shows is wrong goes FIRST, in its own `revise(implement): <what>` commit whose body gives the reason, before the code that depends on it.
+  - Log the implement prompt and the converge prompt in `docs/part3/prompts.md`, in the same form as 004's entries, inside the first commit of that step. Put them in a 005 section after 004's entries.
+  - Author `Keisy Nunez <keisy.nf@gmail.com>` (check `git config user.email`). No AI, Kiro, or Co-authored-by trailers. Never `git push`, never amend or rebase anything that is on origin, never force anything.
+- Tests first in every story phase: write the phase's tests, run them, record that they fail, then write the code. Note the failing counts in that phase's `demo.md` section.
+- Keep `specs/005-multi-currency-and-fx/demo.md` the way 004's is: per phase, the demo steps, what you checked on the deployed app, and what still needs a person.
+- After every phase that touches `docs/diagrams/`, run the Mermaid check: `node ~/tmp/p002-mmcheck/check.mjs docs/diagrams/*.md docs/diagrams/sequences/*.md` (currently 63 blocks, 0 failures). It must end with 0 failures.
+
+## AWS
+- Prefix: `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2`, plus `HOME=/Users/keisynf/.finance-aws` for the `aws` CLI. 004's helpers are in `~/tmp/p004/` (`aws.sh`, `deploy.sh`, `invoke.mjs`, verify scripts). Copy them to `~/tmp/p005/` and point them at `review-005`; put all your scratch files and logs in `~/tmp/p005/`.
+- Deploy from `review-005/infra` with `npx cdk deploy --all --require-approval never`, after `cdk synth` and a check that no template has an `AWS::SSM::Parameter` (as `deploy.sh` does). Stacks: `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`. Only touch `FinanceAppP3*` resources. Never touch any Part 2 stack (`FinanceAppA*`, `FinanceAppB*`); `FinanceAppB2Web` is in `ROLLBACK_FAILED` and must be left alone.
+- Deploys take minutes: run them in the background and read their log; do not run two at once.
+- App https://d1e1bv50ijakn8.cloudfront.net · API https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com · user pool `us-east-2_Kvdey1Rqy`.
+- **BCCR token:** Parameter Store already has `/FinanceApp/bccr/token` (SecureString), `/FinanceApp/bccr/endpoint` and `/FinanceApp/bccr/indicator` (String), created in Part 2 on 2026-11-01. Use these; do not create, overwrite or delete any parameter. If the plan names a different path, point the code and the IAM grant at `/FinanceApp/bccr/*` and record that in a `revise(implement)` commit. NEVER print, log, echo, or commit the token's value; read it only inside the Lambda (or, if you must check it works, with a script that prints only the HTTP status and the parsed rate). Grant the Lambda least privilege: `ssm:GetParameters` on those parameter ARNs and `kms:Decrypt` only if needed for the default key. The plan marks the BCCR indicator codes as unverified: verify the series against the real service and record the result. Respect the plan's rate limits (one BCCR request per check, cached as the plan says); do not hammer the service.
+
+## Data safety
+- There is ONE real user in the pool (created 2026-12-02 20:29 CST). Never read, change or delete their data, and never run a backfill or migration over all users. If the feature needs a backfill or migration of existing data, build it with a `--user` option (as 003's and 004's are), run it only on your synthetic users, and list the full run under "Still needs a person" in `demo.md`.
+- Verify with synthetic users named `synthetic-p3-005<x>`, created the way 004's verify scripts do (synthetic `sub` through `ApiFn` invokes; no Cognito users). At the end, delete every item in each exact `USER#synthetic-p3-005*` partition you created in every P3 table, plus any S3 objects under their prefixes. Query by exact partition key; NEVER scan a table. Do a dry-run query afterwards and report 0 left. Do not delete the global `FX#...` rate item unless the plan says the code owns it and a stale test value would mislead the app; if you change it, say so.
+- Calls from this Mac to AWS were slow last night (an `aws lambda invoke` took 21 s while the Lambda ran 310 ms). Time things by the Lambda's own `REPORT` `Duration` in its log group (find the log group name from the function's `LoggingConfig`; the import worker logs to `FinanceAppP3Api-ImportWorkerFnLogs4A6361AE-9AHu6qWspSUw`, not `/aws/lambda/...`).
+- The plan re-times imports with the currency count (SC-004 for 001: a 5,000-row statement `DONE` within 15 s after the upload; last measured 10.9–12.9 s, `specs/004-dashboard-and-insights/demo.md`, "G2"). Re-time it the same way if the task list asks, and report it.
+
+## When you finish the task phases
+1. Run converge. Implement every CRITICAL, HIGH and MEDIUM converge task, tests first, as its own phase (`speckit(implement): generated phase N (convergence) ...`). Move every LOW converge task to `docs/backlog.md` as backlog item `TECH-11` ("Multi-currency follow-ups from convergence"), the way `TECH-10` was added in `f2ad613` (ranked row, "Where the items come from" row, item section), in a `revise(converge): move the LOW convergence tasks to the backlog` commit, and check those tasks off with a pointer to TECH-11 as 004 did.
+2. Run the final analyze and save its report to `.part3-notes/analyze/005-multi-currency-and-fx-final-<YYYY-MM-DD>.md` in this worktree (create the folder; `.part3-notes/` is git-excluded, so it is not committed). If it reports any CRITICAL finding, fix it (artifact fixes as `revise(...)`, code tests first), and re-run the analyze to a `-final2-` report. Do not fix HIGH/MEDIUM/LOW analyze findings; list them.
+3. Leave the tree clean (`git status --short` empty) apart from git-excluded files. Do not commit unrelated changes such as a lockfile churned by `npm install`; restore it if nothing in the feature needs it.
+
+## Stop and report instead of working around it
+- A permission is denied, a stack is not in the state described, a deploy fails twice for the same reason, the BCCR service refuses the token, or a task needs a person (a real browser, a phone, a real email). Mark person-only tasks unchecked with the reason in `demo.md` and carry on with the rest; stop entirely only for the first four.
+
+## Report back
+1. Phases done; any unchecked tasks and why.
+2. Every commit, in order (hash and subject).
+3. Each `revise(implement)` change and its reason.
+4. Tests: files/tests passing vs the 696 baseline, typecheck, the failing-first counts per phase.
+5. Deploys and stack status; BCCR verification result (indicator, a rate and its date; never the token).
+6. What you verified on the deployed API, and what still needs a person.
+7. Synthetic-data cleanup counts per table and the dry-run result.
+8. Converge findings by severity, which were built, which went to TECH-11.
+9. Final analyze counts by severity, each HIGH in one line, the report path.
+10. Errors you could not resolve, and `git status --short`.
+````
+
+#### converge — 2026-12-03 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution; it ran as a read-only sub-agent in a fresh context, and its proposed Phase 7 was appended to `tasks.md` as it returned it

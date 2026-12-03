@@ -31,4 +31,9 @@ describe("BudgetMatcher.matches (003 research R2; FR-002, FR-010)", () => {
     expect(BudgetMatcher.matches(slice({ currency: "USD", tagIds: ["uni"] }), b)).toBe(false);
     expect(BudgetMatcher.matches(slice({ currency: "USD", tagIds: ["uni"] }), budget({ currency: "USD", tagIds: ["uni"] }))).toBe(true);
   });
+
+  it("counts a colones purchase in no dollar budget, even one with no category or tag condition (005 S1.5)", () => {
+    expect(BudgetMatcher.matches(slice({ currency: "CRC" }), budget({ currency: "USD", categoryIds: [], tagIds: [] }))).toBe(false);
+    expect(BudgetMatcher.matches(slice({ currency: "USD" }), budget({ currency: "CRC", categoryIds: [], tagIds: [] }))).toBe(false);
+  });
 });

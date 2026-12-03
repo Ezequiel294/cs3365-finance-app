@@ -160,9 +160,28 @@ export type BudgetState = 'running' | 'upcoming' | 'ended';
 export type WeekStart = 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
 export const WEEK_STARTS: readonly WeekStart[] = ['MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY', 'SUNDAY'];
 
-/** The PROFILE item (003 data-model.md UserSettings); MONDAY when never saved. */
+/** The PROFILE item (003 data-model.md UserSettings); MONDAY and CRC when never saved. */
 export interface UserSettings {
   weekStart: WeekStart;
+  /** The currency of combined estimates (005 data-model.md UserSettings.combinedCurrency). */
+  combinedCurrency: Currency;
+}
+
+/** `GET /api/settings` (005 data-model.md "Derived records" SettingsView). */
+export interface SettingsView extends UserSettings {
+  /** The account currencies and every currency with a transaction, CRC then USD. */
+  currencies: Currency[];
+}
+
+/**
+ * The latest BCCR buy rate (005 data-model.md Latest exchange rate): colones per dollar as the
+ * decimal text the BCCR published, the date it applies to, its source, and when it was obtained.
+ */
+export interface FxRate {
+  rateText: string;
+  rateDate: string;
+  source: "BCCR buy rate";
+  obtainedAt: string;
 }
 
 /** A limit in one currency over categories and/or tags (003 data-model.md Budget). */

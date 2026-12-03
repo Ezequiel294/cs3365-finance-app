@@ -77,7 +77,7 @@ function setup() {
     await ingestion.putImport(USER, { id, accountId: "bac-usd", fileHash: id, fileName: `${id}.csv`, status: "PROCESSING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
     return pipeline.processCsv(USER, id);
   };
-  return { ref, txns, aggs, stats, run };
+  return { ref, txns, aggs, stats, run, store };
 }
 
 describe("IngestPipeline.processCsv writes rule-filed rows without rollup conflicts (research R8, T093)", () => {
@@ -114,5 +114,60 @@ describe("IngestPipeline.processCsv writes rule-filed rows without rollup confli
     expect(again).toMatchObject({ status: "DONE", imported: 0, skipped: 600 });
     expect(ctx.stats.conflicts).toBe(0);
     expect(ctx.aggs.get(USER, "2026-10", "TAG", "perf", "USD").count).toBe(450);
+  });
+});
+
+// 005 T019: every new row touches its file's CURRENCY item (research R7).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { currencyInvariant } from "../../helpers/currency-invariant";
+import { transaction } from "../../helpers/fake-transactions";
+
+describe("IngestPipeline.processCsv with currency counts (005 research R7)", () => {
+  const sample = new Uint8Array(readFileSync(join(__dirname, "../../../../docs/samples/bac-statement-usd.csv")));
+
+  it("groups the excluded rows by the shared CURRENCY key, at most 49 rows per write, and counts every row", async () => {
+    const ctx = setup();
+    // The holder's own account behind "TEF A : 123456781", so 58 of the 65 rows are transfers.
+    ctx.ref.seed(USER, account({ id: "bac-usd", name: "BAC dólares", bank: "BAC", currency: "USD", iban: "CR05010200009123456781", cardLast4s: [] }));
+    const writes: { rows: number; keys: string[] }[] = [];
+    const inner = ctx.store.transactWrite.bind(ctx.store);
+    ctx.store.transactWrite = async (items: Item[]) => {
+      writes.push({ rows: items.filter((i) => i.kind === "put").length, keys: items.filter((i) => i.kind === "add").map((i) => deltaKey(i.delta as unknown as RollupDelta)) });
+      return inner(items);
+    };
+    const job = await ctx.run("imp-usd", sample);
+    expect(job).toMatchObject({ status: "DONE", imported: 65, transfers: 58 });
+    const all = [...ctx.txns.items.get(USER)!.values()];
+    expect(all.filter((t) => t.kind === "transfer")).toHaveLength(58);
+    // Excluded rows touch only CURRENCY#USD, so they share writes of at most 49 rows.
+    const excludedOnly = writes.filter((w) => w.keys.length === 1 && w.keys[0] === "CURRENCY#USD");
+    expect(excludedOnly.reduce((n, w) => n + w.rows, 0)).toBe(58);
+    expect(excludedOnly.length).toBe(2);
+    expect(Math.max(...excludedOnly.map((w) => w.rows))).toBeLessThanOrEqual(49);
+    for (const w of writes.filter((x) => x.rows > 0)) expect(w.keys).toContain("CURRENCY#USD");
+    const { actual, expected } = currencyInvariant(all, ctx.aggs, USER);
+    expect(actual).toEqual(expected);
+    expect(actual).toEqual({ CRC: 0, USD: 65 });
+  });
+
+  it("writes an exact match alone and moves no count for it", async () => {
+    const ctx = setup();
+    // The statement's first row (01/10/2026, TEF 15.49) was recorded before from an alert.
+    ctx.txns.seed(USER, transaction({ id: "alert", accountId: "bac-usd", localDate: "2026-10-01", currency: "USD", amountMinor: 1549, kind: "payment_sent", sources: ["gmail"], sourceRefs: { gmail: "m-1" }, version: 1 }));
+    ctx.aggs.currencies.set(`${USER}|CURRENCY#USD`, 1);
+    const writes: { puts: number; updates: number }[] = [];
+    const inner = ctx.store.transactWrite.bind(ctx.store);
+    ctx.store.transactWrite = async (items: Item[]) => {
+      writes.push({ puts: items.filter((i) => i.kind === "put").length, updates: items.filter((i) => i.kind === "update").length });
+      return inner(items);
+    };
+    const job = await ctx.run("imp-usd", sample);
+    expect(job).toMatchObject({ status: "DONE", imported: 65, merged: 1 });
+    const merge = writes.filter((w) => w.updates === 1);
+    expect(merge).toEqual([{ puts: 0, updates: 1 }]);
+    const { actual, expected } = currencyInvariant([...ctx.txns.items.get(USER)!.values()], ctx.aggs, USER);
+    expect(actual).toEqual(expected);
+    expect(actual.USD).toBe(65);
   });
 });

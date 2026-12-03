@@ -4,6 +4,7 @@ import { HttpUserPoolAuthorizer } from 'aws-cdk-lib/aws-apigatewayv2-authorizers
 import { HttpLambdaIntegration } from 'aws-cdk-lib/aws-apigatewayv2-integrations';
 import { AccountRecovery, UserPool, type UserPoolClient } from 'aws-cdk-lib/aws-cognito';
 import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
 import { Bucket, BlockPublicAccess, EventType } from 'aws-cdk-lib/aws-s3';
@@ -56,7 +57,18 @@ export class ApiStack extends Stack {
       INGESTION_TABLE: props.ingestionTable.tableName,
       AGGREGATES_TABLE: props.aggregatesTable.tableName,
       API_BASE_URL: '',
+      // 005 research R1, R10: the path of the BCCR parameters (never a value), and the buy-rate
+      // series, set here because the /FinanceApp/bccr/indicator parameter holds Part 2's 318.
+      BCCR_PARAMETER_PATH: '/FinanceApp/bccr',
+      BCCR_INDICATOR: '317',
     });
+    // Least privilege (research R10): the one GetParameters call of BccrRateProvider, on exactly
+    // the two parameters it reads. No parameter and no KMS key are created; the token's
+    // AWS-managed aws/ssm key allows decryption through Parameter Store.
+    this.apiFn.addToRolePolicy(new PolicyStatement({
+      actions: ['ssm:GetParameters'],
+      resources: ['endpoint', 'token'].map((name) => this.formatArn({ service: 'ssm', resource: 'parameter', resourceName: `FinanceApp/bccr/${name}` })),
+    }));
     props.aggregatesTable.grantReadWriteData(this.apiFn);
     props.referenceTable.grantReadWriteData(this.apiFn);
     props.transactionsTable.grantReadWriteData(this.apiFn);

@@ -22,8 +22,9 @@ export class ApiClient {
     this.baseUrl = baseUrl.replace(/\/+$/, '');
   }
 
-  get<T>(path: string, token: string) {
-    return this.request<T>('GET', path, token);
+  /** `init.signal` lets a loader stop waiting (005 research R3). */
+  get<T>(path: string, token: string, init: { signal?: AbortSignal } = {}) {
+    return this.request<T>('GET', path, token, undefined, init.signal);
   }
 
   post<T>(path: string, body: unknown, token: string) {
@@ -42,7 +43,7 @@ export class ApiClient {
     return this.request<T>('DELETE', path, token);
   }
 
-  private async request<T>(method: string, path: string, token: string, body?: unknown): Promise<ApiResult<T>> {
+  private async request<T>(method: string, path: string, token: string, body?: unknown, signal?: AbortSignal): Promise<ApiResult<T>> {
     const headers: Record<string, string> = { authorization: `Bearer ${token}`, accept: 'application/json' };
     if (body !== undefined) headers['content-type'] = 'application/json';
     let response: Response;
@@ -52,6 +53,7 @@ export class ApiClient {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         cache: 'no-store',
+        ...(signal ? { signal } : {}),
       });
     } catch {
       return { ok: false, status: 0, code: 'NETWORK', message: NETWORK_MESSAGE };

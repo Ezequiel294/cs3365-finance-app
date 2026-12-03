@@ -23,6 +23,8 @@ import { BudgetService } from './services/budget-service';
 import { BudgetAnalyticsService } from './services/budget-analytics-service';
 import { SettingsService } from './services/settings-service';
 import { SpendingAnalyticsService } from './services/spending-analytics-service';
+import { FxService } from './services/fx-service';
+import { BccrRateProvider, ssmParameterReader } from './fx/bccr-rate-provider';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -82,7 +84,16 @@ export class ServiceFactory {
   }
 
   settingsService(): SettingsService {
-    return this.once('settingsService', () => new SettingsService(this.referenceRepository()));
+    return this.once('settingsService', () => new SettingsService({ settings: this.referenceRepository(), accounts: this.referenceRepository(), counts: this.aggregateRepository() }));
+  }
+
+  /** The latest BCCR buy rate (005 research R2); the provider reads Parameter Store once per container. */
+  fxService(): FxService {
+    return this.once('fxService', () => new FxService({
+      store: this.aggregateRepository(),
+      provider: new BccrRateProvider({ parameters: ssmParameterReader(), path: this.config.bccrParameterPath, indicator: this.config.bccrIndicator }),
+      clock: this.clock,
+    }));
   }
 
   transactionRepository(): TransactionRepository {

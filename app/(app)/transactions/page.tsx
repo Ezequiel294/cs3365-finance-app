@@ -8,6 +8,9 @@ import { PageHeader } from "@/app/ui/PageHeader";
 import { Section } from "@/app/ui/Section";
 import { TransactionTable } from "./TransactionTable";
 import { summarize } from "@/app/lib/transaction-summary";
+import { getSettings } from "@/app/actions/settings";
+import { combinedEstimate, costaRicaToday, estimateLine, needsRate } from "@/app/lib/combined-estimate";
+import { latestRate } from "@/app/lib/fx-loader";
 
 function monthRange(month: string): { from: string; to: string } {
   const [y, m] = month.split("-").map(Number);
@@ -38,6 +41,14 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
   }
 
   const summary = summarize(transactions);
+  // 005 FR-005: only a month with figures in both currencies reads the setting and the rate, in
+  // parallel; the rate waits at most 2 s (research R3), and none means the unavailable line.
+  let estimate: string | null = null;
+  if (needsRate(summary)) {
+    const [settings, rate] = await Promise.all([getSettings(), latestRate()]);
+    const e = combinedEstimate(summary, rate, settings.combinedCurrency, costaRicaToday());
+    estimate = e ? estimateLine(e) : null;
+  }
 
   return (
     <>
@@ -59,7 +70,7 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
         )
       ) : (
         <>
-          <p className="mb-4 text-sm text-text-secondary">
+          <p className={`${estimate ? "mb-1" : "mb-4"} text-sm text-text-secondary`}>
             {transactions.length} {transactions.length === 1 ? "transaction" : "transactions"}
             {summary.map((s) => (
               <span key={s.currency}>
@@ -68,6 +79,8 @@ export default async function TransactionsPage({ searchParams }: PageProps<"/tra
               </span>
             ))}
           </p>
+          {/* The combined estimate follows the per-currency figures it combines (FR-004, S1.6). */}
+          {estimate ? <p className="mb-4 text-sm text-text-secondary">{estimate}</p> : null}
           <Section>
             <TransactionTable transactions={transactions} accounts={accounts} catalog={catalog} />
           </Section>

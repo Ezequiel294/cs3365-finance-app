@@ -25,6 +25,12 @@ describe("tiles (S1.5, S1.6)", () => {
     expect(tiles(monthRow(months, "2026-10", "CRC"), 0).spent).toBe("₡180,000");
     expect(tiles(monthRow(months, "2026-10", "USD"), 0).spent).toBe("$40.00");
   });
+
+  it("keeps a colones purchase out of every dollar figure (005 S1.5)", () => {
+    const months: MonthTotal[] = [row(25000000, 1400000, "CRC"), row(0, 0, "USD")];
+    expect(tiles(monthRow(months, "2026-10", "USD"), 0)).toMatchObject({ spent: "$0.00", moneyIn: "$0.00" });
+    expect(tiles(monthRow(months, "2026-10", "CRC"), 0)).toMatchObject({ spent: "₡14,000", moneyIn: "₡250,000" });
+  });
 });
 
 describe("footnote, notice, and months (S1.11, S1.14, FR-027a)", () => {

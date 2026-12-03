@@ -108,3 +108,48 @@ describe("BN statement (bank-formats.md §5)", () => {
     expect(byRef.get("10602201")).toMatchObject({ localDate: "2026-10-12", merchantRaw: "INVERSIONES HAPI VT", direction: "in", amountMinor: 30500, kind: "income" });
   });
 });
+
+// 005 T039: every recorded row has the amount printed on its line and the statement's or the
+// account's currency, with no currency asked (S3.1–S3.4, FR-014, FR-015, SC-002).
+/** The amounts printed on each detail line, read straight from the file (an oracle apart from the parser). */
+function printedAmounts(file: string): { cents: number; direction: "out" | "in" }[] {
+  const text = CsvReader.decode(new Uint8Array(readFileSync(join(SAMPLES, file))));
+  const cents = (s: string) => {
+    const t = s.trim().replace(/,/g, "");
+    const [whole, frac = ""] = t.split(".");
+    return Number(whole) * 100 + Number((frac + "00").slice(0, 2));
+  };
+  if (file.startsWith("bac")) {
+    return text.filter((l) => /^\d{2}\/\d{2}\/\d{4},/.test(l.trim())).map((l) => {
+      const f = l.split(",");
+      const debit = cents(f[4]);
+      return debit > 0 ? { cents: debit, direction: "out" as const } : { cents: cents(f[5]), direction: "in" as const };
+    });
+  }
+  return text.filter((l) => /^\d*;\d{2}\/\d{2}\/\d{4};/.test(l.trim())).map((l) => {
+    const f = l.split(";");
+    return f[3].trim() ? { cents: cents(f[3]), direction: "out" as const } : { cents: cents(f[4]), direction: "in" as const };
+  });
+}
+
+describe("05-S06 amounts and currencies equal the files (S3.1–S3.4, SC-002)", () => {
+  it.each([["bac-statement-usd.csv", ACCOUNTS[0], 65], ["bn-statement-usd.csv", ACCOUNTS[2], 5]] as const)("%s: every row has its printed amount, to the minor unit, in USD", (file, account, n) => {
+    const { rows } = parseSample(file, account);
+    const printed = printedAmounts(file);
+    expect(printed).toHaveLength(n);
+    expect(rows.map((r) => ({ cents: r.amountMinor, direction: r.direction }))).toEqual(printed);
+    for (const r of rows) expect(r.currency).toBe("USD");
+    for (const r of rows) expect(Object.keys(r).filter((k) => /usd|fx|rate/i.test(k))).toEqual([]);
+  });
+
+  it("takes a BAC statement's currency from its Moneda, whatever the account says (S3.1, FR-014)", () => {
+    const { data, rows } = parseSample("bac-statement-usd.csv", { ...ACCOUNTS[0], currency: "CRC" });
+    expect(data.meta.currency).toBe("USD");
+    for (const r of rows) expect(r.currency).toBe("USD");
+  });
+
+  it("takes a Banco Nacional statement's currency from the account it is imported into (S3.2, FR-014)", () => {
+    expect(parseSample("bn-statement-usd.csv", ACCOUNTS[2]).rows.every((r) => r.currency === "USD")).toBe(true);
+    expect(parseSample("bn-statement-usd.csv", { ...ACCOUNTS[2], currency: "CRC" }).rows.every((r) => r.currency === "CRC")).toBe(true);
+  });
+});

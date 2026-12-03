@@ -8,7 +8,7 @@ export interface BudgetAnalyticsDeps {
   budgets: { listBudgets(userId: string): Promise<Budget[]> };
   slices: SliceStore;
   /** The user's week start; MONDAY without it (research R9). */
-  settings?: { getSettings(userId: string): Promise<{ weekStart: WeekStart } | undefined> };
+  settings?: { getSettings(userId: string): Promise<{ weekStart?: WeekStart } | undefined> };
 }
 
 interface Window {

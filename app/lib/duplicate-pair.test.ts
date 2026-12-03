@@ -23,3 +23,13 @@ describe("mergeArgs (T175, FR-029, plan: R3: the user chooses which transaction 
     expect(mergeArgs({ a, b }, "b")).toEqual({ keepId: "b", dropId: "a", keepVersion: 5, dropVersion: 2 });
   });
 });
+
+describe("pairSide shows each side in its own currency (005 S1.1, FR-001)", () => {
+  it("reads ₡14,000 for a colones side and $40.00 for a dollar side, and no other amount", () => {
+    const crc = { ...t, amountMinor: 1400000, currency: "CRC" } as Transaction;
+    const usd = { ...t, id: "b", amountMinor: 4000, currency: "USD", accountId: "bac-crc" } as Transaction;
+    expect(pairSide(crc, accounts).amount).toBe("₡14,000");
+    expect(pairSide(usd, accounts)).toMatchObject({ amount: "$40.00", account: "BAC colones" });
+    expect(Object.keys(pairSide(usd, accounts)).sort()).toEqual(["account", "amount", "date", "merchant", "source"]);
+  });
+});

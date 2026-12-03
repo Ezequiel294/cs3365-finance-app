@@ -45,7 +45,7 @@ flowchart LR
             m02["02 Categorization<br/>and Rules<br/>category and tag catalog ·<br/>merchant rules · review inbox"]
             m03["03 Budgets and Limits<br/>budgets · warnings · safe-to-spend ·<br/>runway · commitments · sharing ·<br/>year-end saving"]
             m04["04 Dashboard and Insights<br/>breakdowns · period comparison ·<br/>drill-through · income vs spending"]
-            m05["05 Multi-Currency<br/>and Account Roles<br/>BCCR rates · exchanges between currencies ·<br/>estimates for combined figures · transfers · roles"]
+            m05["05 Multi-Currency<br/>and Account Roles<br/>BCCR buy rate ·<br/>estimates for combined figures"]
             m06["06 Security and<br/>Data Control<br/>access screen · revoke · lock ·<br/>export · delete · recovery"]
             m07["07 Investments<br/>and Net Worth<br/>holdings · broker fee schedules ·<br/>contributions · liquidation value ·<br/>net worth"]
         end
@@ -83,7 +83,7 @@ flowchart LR
     agg -->|"totals per period"| m04
     m03 -->|"threshold crossed"| ntf
     m02 -->|"needs a decision"| ntf
-    m05 -->|"rate and rate date<br/>for converted figures"| m04
+    m05 -->|"rate and rate date<br/>for converted figures"| m01
     m05 -->|"conversion for net worth"| m07
     m07 -->|"net worth figures"| m04
     m06 -.->|"revoke, export, delete<br/>reach every module"| modules
@@ -135,7 +135,7 @@ solid arrows are data flows; dashed arrows are optional, future, or cross-cuttin
 | Gmail + Apps Script | In | Raw BAC and Banco Nacional card alert emails, sent with a revocable ingest token. |
 | Bank statement file | In | CSV rows the holder downloaded from BAC Credomatic or Banco Nacional. |
 | Bank connection API | In (future) | Transactions through an institution-issued token. Shown dashed because 01-S08 is unverified and not part of the MVP. |
-| BCCR exchange-rate API | In | The official CRC/USD rate, fetched daily and cached per date. |
+| BCCR exchange-rate API | In | The official CRC/USD buy rate, checked once a day when first needed; the latest is kept. |
 | Market price feed | In | Current prices for stocks, ETFs, mutual funds, and crypto, plus exchange rates for quotes not in USD. The Yahoo Finance chart API is the primary source (no key); Twelve Data is an optional fallback. |
 | Browser push service | Out (future) | Filing prompts and budget warnings. Shown dashed because Web Push is not part of the MVP. |
 | Device lock | In | The browser's biometric or passcode check (06-S03). |

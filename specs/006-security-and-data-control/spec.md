@@ -100,6 +100,10 @@ entry still work.
 8. **Given** a disconnection, **When** the user goes on using the product, **Then** every
    transaction, total, and budget already recorded is unchanged, and statement import and
    manual entry work exactly as before.
+9. **Given** a working Gmail connection and alert emails the product holds, **When** the
+   user chooses "Delete them now" and confirms, **Then** every held email is deleted,
+   including any under "Emails not understood", the confirmation having said so and that
+   the connection keeps working; the key still works and the next alert is recorded.
 
 ---
 

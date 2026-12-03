@@ -64,7 +64,7 @@ alert whose card is on no account, so that something waits under "Emails not und
 | 7 | Choose "Connect Gmail" | A new key is shown; the old key is still refused | Scenario 7, FR-009 |
 | 8 | In a second tab still showing the old page, choose Disconnect on the old connection | "This connection was already disconnected."; the page shows the current state | Edge case, R4 |
 | 9 | Disconnect a connection whose banner says it stopped | The stopped banner disappears from every page | Edge case |
-| 9a | Connect Gmail again, have the script forward one alert, then choose "Delete them now" and confirm | The dialog says the connection keeps working; the count becomes "Holds no alert emails"; the next alert is still recorded | FR-007a |
+| 9a | Connect Gmail again, have the script forward one alert, then choose "Delete them now" and confirm | The dialog says the connection keeps working; the count becomes "Holds no alert emails"; the next alert is still recorded | Scenario 9, FR-007a |
 | 10 | Open Connections with no connection ever made (new test user) | "Bank emails can file themselves" and "Connect Gmail", with no held line and nothing suggesting the app is incomplete; the other three sections as usual | Edge case |
 
 Record the results, with the time between confirming and the `401`, in the feature's

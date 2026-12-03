@@ -948,6 +948,50 @@ Re-run spec-kit's **analyze** step, read-only, on feature 003 (Budgets and Limit
 - `docs/diagrams/` — the design the code follows
 - Run by an autonomous sub-agent in a separate worktree, with 001 to 003 merged in
 
+#### implement, re-time of the 5,000-row import (analyze finding G2) — 2026-12-02 21:15 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+You are measuring whether feature 004 slowed down feature 001's statement import. This is a measurement task only: do NOT change application code, tests, or infrastructure, and do NOT deploy. Stop and report after measuring.
+
+## Context
+- Repo worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-004`, branch `feature/004-dashboard-and-insights` (HEAD `b16d87f`, a merge of origin/main). The working tree is clean. Everything in this branch is already deployed to the `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web` stacks in us-east-2.
+- Analyze finding G2 (HIGH), in `.part3-notes/analyze/004-dashboard-and-insights-final-2026-12-02.md`: the import never runs two writes that touch the same aggregate total at once, and since 004 every row of a month also adds to that month's shared `TOTAL` item. So a month's writes may now run one after another, which could push 001's SC-004 target (a 5,000-row statement is DONE within 15 s after the upload completes) over. Before 004, the worker took 9.8–11.9 s (`specs/001-accounts-and-transaction-ingestion/demo.md`, sections "T142: SC-004, a 5,000-row statement" and "T151: SC-004 with more memory"). Read both sections first and measure the same way.
+- Tools that already exist: `api/scripts/generate-statement.ts` (`node api/scripts/generate-statement.ts <out.csv> 5000` writes a BAC export with 5,000 rows). Helper scripts from earlier runs may be in `~/tmp/p004/` (e.g. `aws.sh`, `invoke.mjs`) and other `~/tmp/p00*` folders; reuse them if they fit, otherwise write your own under `~/tmp/p004-perf/`.
+- AWS: prefix every command with `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2`, and also `HOME=/Users/keisynf/.finance-aws` for the `aws` CLI. User pool `us-east-2_Kvdey1Rqy`. API `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+- Calls from this Mac to AWS are slow tonight (one `aws lambda invoke` took 21 s end to end while the Lambda ran 310 ms). So the measurement that counts is the `ImportWorkerFn` `Duration` from its CloudWatch `REPORT` log line, plus "upload to DONE" from the job's `updatedAt` at `DONE` minus the S3 object's `LastModified`, exactly as T151 did.
+
+## Steps
+1. Read the import worker code (the CSV processing path and how it groups and orders writes, e.g. `process-csv` and the ingestion/transaction repositories) and work out concretely whether 004's `TOTAL` item makes writes for the same month run one after another. Name the file, function and mechanism.
+2. Run the 5,000-row import at least twice (one cold, one warm if possible) with new synthetic users named `synthetic-p3-004perf1`, `synthetic-p3-004perf2`, ... Create them the same way 001's runs did. Record per run: worker `Duration`, `Init Duration` if any, `Max Memory Used`, upload to DONE, final job status, rows imported. If a run hits the 60 s timeout, record that and say how far it got.
+3. Optional if cheap: a 1,000-row run, to see how time scales with rows.
+4. Clean up every synthetic user you created: delete their Cognito users and every item in their exact partitions (`USER#<id>`) in every P3 table (Reference, Transactions, Aggregates, Ingestion) plus their S3 upload objects. Query by exact partition key; NEVER scan, and NEVER touch any other user. There is one real user in the pool (created 2026-12-02 20:29 CST); do not read or modify their data. Do a dry-run query afterwards to confirm 0 items remain, and report counts per table.
+5. Record the results in `specs/004-dashboard-and-insights/demo.md` under a new heading "G2: 5,000-row import after 004" (method, a table of runs, the mechanism from step 1, and the verdict against SC-004's 15 s). Commit it as `revise(implement): record the 5,000-row import time after 004` with a body that gives the reason (analyze finding G2). Commit author must be Keisy Nunez <keisy.nf@gmail.com>; no AI or co-author trailers. Do not push.
+
+## Rules
+- Do not change code, tests, infrastructure, or tasks.md. Do not deploy. Do not fix anything even if it is over 15 s; just measure and explain.
+- Only touch `FinanceAppP3*` resources. Never touch Part 2 stacks.
+- Never delete real user data.
+- If something blocks you (permission denied, stack not as described), stop and report rather than working around it.
+
+## Report back
+1. Verdict: is SC-004 (15 s after upload) still met? Numbers per run.
+2. The mechanism from step 1 (file, function, what serializes), and if over 15 s, the smallest fix you'd propose (e.g. sum each month's totals in memory and write each `TOTAL` once per batch) with the files it would touch. Do not implement it.
+3. Cleanup counts per table and the dry-run result.
+4. The commit hash and `git status --short`.
+5. Any errors you could not resolve.
+````
+
+**Context**
+
+- `.part3-notes/analyze/004-dashboard-and-insights-final-2026-12-02.md` finding G2 — the risk that 004's shared month `TOTAL` item makes a month's writes run one after another
+- 001's `demo.md` sections "T142" and "T151" — the method and the 9.8 to 11.9 s baseline before 004
+- `api/scripts/generate-statement.ts` and the helpers in `~/tmp/p004/` — the tools to reuse
+- The state: `review-004` at HEAD `b16d87f`, deployed; slow calls from the Mac, so the worker's CloudWatch `Duration` and upload-to-DONE are the measurements that count; one real user in the pool, so clean-up by exact partition only
+- Measurement only, no code change or deploy; the result is `ba018d6` (`revise(implement): record the 5,000-row import time after 004`)
+- Logged after the run, from its session log
+
 #### converge — 2026-12-02 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
 
 **Prompt**

@@ -12,7 +12,7 @@ signed-in user (constitution VII). Errors use 001's shape `{code, message}`.
 | `GET /api/connections` | — | Unchanged: `200 ConnectionView[] {connection, stale}`, newest first. `connection.revokedAt` is shown for past connections | |
 | `GET /api/connections/gmail/emails` | — | `200 HeldEmails {count, oldestReceivedAt?}` ([data-model](../data-model.md#heldemails)) | `503` when the bucket cannot be listed |
 | `DELETE /api/connections/{id}` | — | **Changed:** `200 PurgeResult {deleted, left}` instead of `204`. The key is refused before any deletion; a failed deletion still answers `200`, with `left > 0` or `left: null` (research R2) | `404` unknown id; **`409` already disconnected** (R4), nothing changes |
-| `DELETE /api/connections/gmail/emails` | — | `200 PurgeResult {deleted, left}`. Deletes every held email and `UNPARSED#` entry; works with or without a connection | `503` when the bucket cannot be listed |
+| `DELETE /api/connections/gmail/emails` | — | `200 PurgeResult {deleted, left}`. Deletes every held email and `UNPARSED#` entry; works with or without a connection. A listing failure is `503`, never `200` with `left: null` (research R2) | `503` when the bucket cannot be listed |
 | `POST /ingest/gmail`, `POST /ingest/gmail/heartbeat`, `GET /ingest/gmail/config` | as 001 | Unchanged. With a revoked key: `401`, read with `ConsistentRead` (R5) | `401` |
 
 `createGmail` and `rotate` are unchanged; neither deletes held emails.

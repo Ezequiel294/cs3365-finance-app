@@ -42,7 +42,12 @@ email, and it drifts when lifecycle expiry removes objects without telling it.
 `revoke` returns `200 {deleted, left}`. `left` is the number of objects and entries that
 could not be deleted, or `null` when the listing itself failed, so the count is unknown. A
 failure in step 2 never fails the call, because the key is already refused (FR-007a).
-`DELETE /api/connections/gmail/emails` runs step 2 alone ("Delete them now").
+`DELETE /api/connections/gmail/emails` runs step 2 alone ("Delete them now"). It answers
+`503` when the listing fails (`left: null`), since it has nothing else to report; `revoke`
+answers `200` in that case, because its key is already refused. `deleted` counts only the
+objects from the last 30 days, the ones the held count showed (R1); older objects that
+lifecycle has not yet removed are deleted too but not counted, so the result never reports
+more deletions than the confirmation announced.
 
 **Rationale.** The clarification fixed the order: refusing the key first means a failed
 cleanup can never keep access open. The two stores cannot share a transaction, so the plan

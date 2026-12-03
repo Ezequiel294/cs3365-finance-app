@@ -173,14 +173,18 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
    that reads "Monto: USD 12.00", **When** it arrives, **Then** a $12.00 purchase is recorded
    on "BAC colones" in dollars, not converted and not refused, and it counts only in dollar
    totals and budgets.
-6. **Given** a statement row whose currency cannot be read, **When** the file is imported,
-   **Then** that row is listed as unreadable with its line number and the reason "unknown
-   currency", and every other row is imported. *(An import is handled row by row rather than
-   refused.)*
+6. **Given** "BAC dólares" already holds a ₡2,000 entry recorded by hand, **When**
+   `bac-statement-usd.csv` is imported into it, **Then** its 65 rows are recorded in dollars,
+   the import is neither refused nor converted because the account holds colones, and the
+   account lists both currencies, each transaction in its own. *(Replaces "an import mixing
+   currencies in one file is handled per row": neither supported statement layout carries a
+   currency per row, so the mix arises across the transactions of one account, per
+   `docs/requirements-changes.md`, "Mixed currencies in one account".)*
 7. **Given** a statement that states one currency for the whole file, different from the
-   account's, **When** it is imported, **Then** the whole file is refused with the reason (for
-   example "This statement is in USD, but the account BAC colones is in CRC."), as in feature
-   001, because it belongs to another account rather than mixing currencies.
+   account's, including a currency other than colones or dollars, **When** it is imported,
+   **Then** the whole file is refused with the reason (for example "This statement is in USD,
+   but the account BAC colones is in CRC."), as in feature 001, because it belongs to another
+   account rather than mixing currencies.
 
 ---
 
@@ -263,8 +267,9 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - **FR-016**: Each transaction MUST carry its own currency, so an alert or entry in a currency
   other than its account's MUST be recorded in its own currency on that account, not refused
   and not converted.
-- **FR-017**: A statement row whose currency cannot be read MUST be reported as unreadable,
-  with its line number and reason, while every other row is imported.
+- **FR-017**: An account that already holds transactions in the other currency MUST NOT
+  cause an import, alert, or entry on it to be refused or converted; each transaction keeps
+  its own currency, and the account's lists and totals show each currency separately.
 
 **Across the feature**
 
@@ -372,7 +377,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   advance, so there is no mapping to ask in (`docs/requirements-changes.md`, "Getting
   transactions in"). Neither supported statement layout carries a currency per row, so a
   file mixing currencies cannot occur among them; alerts and manual entries carry their own
-  currency, which is where a currency differing from its account's arises.
+  currency, which is where a currency differing from its account's arises (Story 3,
+  scenarios 5 and 6). The design's row error "unknown currency" (`bank-formats.md` §5, 05-S06
+  sequence) cannot be reached by either layout: a statement currency other than colones or
+  dollars already differs from every account's and refuses the file (scenario 7).
 - Only USD statement samples exist; importing colones statement exports is 01-S11 in the
   backlog, awaiting samples. Colones amounts are covered by the sample alerts and manual
   entry.

@@ -136,7 +136,8 @@ entry still work.
   for recognition, and that the script reads only BAC and Banco Nacional alert emails. It
   MUST NOT show the key itself or anything from which the key can be recovered.
 - **FR-004**: The page MUST state that no bank account is linked, that the product never
-  holds a bank or email password, and that nothing is shared with another person.
+  holds a bank or email password, that nothing is shared with another person, and that no
+  transaction data is sent to any third party.
 - **FR-005**: Disconnected connections MUST be listed under past connections, each with the
   start of its key and when it was disconnected.
 
@@ -164,6 +165,15 @@ entry still work.
   user chooses, keeps each uploaded file 30 days and then deletes it, and keeps the
   transactions recorded from it. Statement files are not deleted from this page: they have
   no standing access, and they expire on that schedule.
+
+**Data protection (1-pager 06 non-functional requirements)**
+
+- **FR-013**: Every piece of the user's financial data the product holds (transactions,
+  accounts, stored alert emails, statement files, and everything derived from them) MUST be
+  encrypted at rest with AES-256 or equivalent.
+- **FR-014**: The product MUST NOT send transaction data to any third party for advertising,
+  analytics, or resale, under any circumstance. A way in collects only what its capability
+  needs: the Gmail script forwards only BAC and Banco Nacional alert emails.
 
 ### Key Entities
 
@@ -208,10 +218,15 @@ entry still work.
   grants the product, so it is not listed as a way in.
 - Shared budgets do not exist (removed in `docs/requirements-changes.md`), so the criterion's
   "shared budget" is met by stating that nothing is shared with another person.
-- The 1-pager's revocation latency ("within 5 seconds and irreversible without the user
-  re-granting access") is kept as SC-001 and FR-009. Its other non-functional requirements
-  that remain in scope (no password stored, logs without amounts or merchants, TLS) are
-  already product-wide rules from feature 001 and the constitution.
+- The 1-pager's non-functional requirements map as follows. Revocation latency ("within
+  5 seconds and irreversible without the user re-granting access") is SC-001 and FR-009.
+  Encryption at rest is FR-013, and data minimisation is FR-014 and FR-004. Token custody is
+  SC-005, with feature 001's FR-020. Credential storage, logging, and encryption in transit
+  are already product-wide rules (feature 001 FR-019, FR-042, and constitution VII).
+  Authentication and the deletion service level belong to 06-S03 and 06-S05, which are
+  removed. Breach notification is removed, as recorded in `docs/requirements-changes.md`:
+  the product has no way to send a notification, and notifying is a duty of whoever runs it,
+  not behavior of the app.
 - Received alert emails and uploaded statement files are already deleted 30 days after they
   arrive (feature 001, FR-025a, and the statement upload's retention); the page states those
   periods. Disconnecting shortens the emails' period to now (FR-007); statement files keep

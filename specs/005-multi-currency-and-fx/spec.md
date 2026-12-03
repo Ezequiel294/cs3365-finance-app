@@ -274,11 +274,12 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 **Across the feature**
 
 - **FR-018**: The chosen currency for combined figures MUST be visible only to the user who
-  set it. The BCCR rate is public data and the same for every user.
+  set it. The BCCR rate is public data and the same for every user. *(Constitution VII.)*
 - **FR-019**: A user with one account and one currency MUST NOT need to set anything for
   any page to work.
 - **FR-020**: All text added by this feature MUST be the wording this spec gives, with
-  `{braces}` marking values; a date is written as "Dec 2, 2026".
+  `{braces}` marking values; a date is written as "Dec 2, 2026". *(Per
+  `docs/requirements-changes.md`, "Presentation".)*
 
 ### Key Entities
 
@@ -384,6 +385,13 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
 - Only USD statement samples exist; importing colones statement exports is 01-S11 in the
   backlog, awaiting samples. Colones amounts are covered by the sample alerts and manual
   entry.
+- No sample alert is in dollars. The dollar alert of Story 3, scenario 5 is
+  `bac-card-alert.eml` with only its amount line changed to "Monto: USD 12.00"; it is a test
+  alongside the golden tests on the unchanged samples, not one of them.
+- The 1-pager leaves unverified whether the BCCR rate stays available without a commercial
+  agreement as usage grows. The plan's research reads the terms of use of the BCCR service
+  and records what they permit; the product obtains each date's rate once and shares it
+  with every user, so its use does not grow with the number of users.
 - One item comes from neither the 1-pager nor the design: the rate shown on the Settings page
   (FR-013), which lets the user see the rate before any page shows an estimate, in the same
   place they choose the currency.

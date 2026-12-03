@@ -332,3 +332,39 @@ timing is a person's step, not a code gap.
   `~/tmp/p004/deploy.sh conv`: `FinanceAppP3Web` `UPDATE_COMPLETE` (87 s), Data and Api
   unchanged.
 - **T065 and T066 (LOW)**, not built here: moved to `docs/backlog.md` as `TECH-10`.
+
+## Final state
+
+- Stacks in `us-east-2`: `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web` all
+  `UPDATE_COMPLETE`. App `https://d1e1bv50ijakn8.cloudfront.net`, API
+  `https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com`.
+- **Synthetic data deleted** (`~/tmp/p004/cleanup.mjs`, a query on each exact partition
+  `USER#synthetic-p3-004{a,b,c,d,e,f,g,h,load}`, no scan; nothing else touched): Reference 41
+  items, Transactions 3,490, Aggregates 633, Ingestion 0. A second, dry run found 0 items. This
+  run uploaded no statement and sent no email, so the raw-ingest bucket holds no object of
+  these users (0 deleted). No table, bucket, `GLOBAL` item, or other user's item was changed.
+- The final `speckit.analyze` found no CRITICAL issue (0 CRITICAL, 3 HIGH, 6 MEDIUM, 7 LOW);
+  its report is kept outside the repository (`.part3-notes/`).
+
+## Still needs a person
+
+- Sign in to the deployed app and walk both pages: the dashboard's tiles, month picker
+  (stopping at the first month), "Colones | Dollars" and the notice, "Where the money went"
+  with Category and Tag, "Show as table", the Budgets section, "Last 6 months", the tabs to
+  "Money in and out" and its chart and table, and the loading, empty, and error states.
+- S1.7 and SC-002: the four tiles and the headline sentence on the first screen at
+  360 × 640 px with the stale banner, both currencies, and nothing to review. The code check of
+  T062 puts the headline sentence at the fold; if it is below it, research R9 and the layout
+  need revising (for example the currency switch on the tabs row).
+- SC-001 (T061, left unchecked): load 5,000 purchases with `generate-budget-load.ts --month`
+  on a faster connection and time both pages in a browser on a mid-range phone or Chrome's
+  "Mid-tier mobile" profile (the API part is about 461 ms for the dashboard and 315 ms for
+  "Money in and out", Phase 7).
+- 001's SC-004 (import within 15 s): re-time a 5,000-row statement import. Every counted row of
+  a month now adds to that month's `TOTAL` item, and the import never runs two writes that
+  share a rollup item at the same time (002 research R8), so a month's writes may now run one
+  after another. If it is over 15 s, revise research R3 and 002 R8 before changing the code.
+- The full backfills (quickstart.md §2 without `--user`, and 003's `backfill-slices.ts`) for
+  the transactions 001 to 003 recorded before these deployments, which this run did not read.
+  Until they run, an existing user's dashboard misses those months.
+- 001's T171 (phone timings of quick-add), the exception carried from 001.

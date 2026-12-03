@@ -217,8 +217,9 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   nor income, so they are in no per-currency figure and in no estimate.
 - A weekend or holiday with no rate published for that day: the latest earlier rate is used
   and its own date is stated, with its age.
-- The rate changes during the day: an estimate shown after the newer rate is obtained uses
-  it; one already on screen is not updated while open.
+- The BCCR publishes one rate per date: once the day's rate is obtained, every later view
+  that day uses it without asking the BCCR again, and an estimate already on screen is not
+  updated while open.
 - The rate source is slow when the first page of the day needs the new rate: after 2
   seconds the page is shown with the previous rate and its age, or, with none of the last 7
   days, with "No combined estimate: the BCCR rate couldn't be loaded."; a later view uses the
@@ -266,8 +267,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   once, to the cent for dollars and to the whole colón for colones. Amounts MUST be exact
   decimal values throughout, never binary floating point; the rate MUST be kept to at least 6
   decimal places and used exactly as published, with no rounding of its own.
-- **FR-010**: The product MUST obtain the BCCR rate at least once per business day. For a day
-  with no published rate, it MUST use the latest earlier rate and state that rate's own date.
+- **FR-010**: On each day a page needs the rate, the product MUST check the BCCR for that
+  day's rate before showing an estimate, and MUST NOT ask again that day once it has it. For
+  a day with no published rate, it MUST use the latest earlier rate and state that rate's own
+  date.
 - **FR-011**: When the latest rate's date is before today's Costa Rica date, the estimate MUST
   state the rate's age in days. When the rate is more than 7 days old, the product MUST NOT
   show a combined estimate and MUST say why, showing per-currency figures only.
@@ -367,6 +370,10 @@ dollars equal, to the cent, to the amount printed in the file; deliver a BAC ale
   interactions rather than one); rate freshness to FR-010 and FR-011; rate availability to
   FR-012 and SC-005; arithmetic precision to FR-009 and SC-004; conversion performance to
   SC-006. Transfer detection safety is removed with 05-S03.
+- The 1-pager's "retrieved at least once per business day" becomes a check on each day a
+  page needs the rate (FR-010): nothing in the product can run on a schedule, and on a day no
+  page needs the rate there is no estimate to keep fresh. Recorded in
+  `docs/requirements-changes.md` ("Exchange rate freshness").
 - "More than 24 hours old" (rate freshness) is read as a rate whose date is before today's
   Costa Rica date, because the BCCR publishes one rate per date; the 7-day cutoff is counted
   in days from that date.

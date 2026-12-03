@@ -46,8 +46,9 @@ rollup planner; 003-R9: the `PROFILE` item).
   where it is shown (R5), from the date.
 - **Rationale**: Spec FR-008, FR-010 to FR-012. `docs/aws-environment.md` forbids
   EventBridge, so nothing can fetch on a schedule; the first page that needs the rate each
-  day checks it, which meets "at least once per business day" whenever an estimate can be
-  shown. One request for eight days covers a weekend or holiday without the design's second
+  day checks it (spec FR-010, revised during planning from "at least once per business day",
+  and `requirements-changes.md`, "Exchange rate freshness"). The BCCR publishes one rate per
+  date, so a day's rate, once obtained, is not asked for again. One request for eight days covers a weekend or holiday without the design's second
   request ("Request the 7 days before"). The design's per-date cache
   (`FX#USD-CRC#<date>`) served the per-transaction conversion the spec rejects; an estimate
   uses only the latest rate, so nothing reads a past date's rate (constitution V). The

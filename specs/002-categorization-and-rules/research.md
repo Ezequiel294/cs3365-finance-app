@@ -83,8 +83,9 @@ considered. Research numbers of feature 001 are written `001-R<n>`.
 
 ## R4. What counts as the same merchant (and a spec revision)
 
-- **Decision**: `normalize` lower-cases the text, removes every character that is not a
-  letter, a digit, or white space, removes every run of **1 to 5 digits**, collapses white
+- **Decision**: `normalize` lower-cases the text, turns every character that is not a
+  letter, a digit, or white space into a space (so `AUTOMERCADO-ESCAZU` and
+  `AUTOMERCADO ESCAZU` match), removes every run of **1 to 5 digits**, collapses white
   space, and trims. A run of 6 or more digits is kept. An empty result means the transaction
   has no merchant: no rule can cover it and "Always" is not offered (spec, Edge Cases).
   Examples: `AUTOMERCADO ESCAZU 042` and `Automercado  Escazu 17` → `automercado escazu`;

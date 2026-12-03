@@ -428,3 +428,11 @@ existed; the 16 `GLOBAL` catalog items were kept.
 | `Ingestion` items | 10,325 | 0 |
 | `Aggregates` items | 32 | 0 |
 | raw-ingest objects (`imports/synthetic-…`) | 6 | 0 |
+
+## Diagram check after the merge of `main`
+
+The final analyze (finding M3) noted that the Mermaid blocks changed after T006 were never
+parsed again: the R8 revision (`10009b5`), the merge of `main` with feature 001 (`da2a8a7`),
+and the merchant-key wording fix (`83a45a8`). On 2026-12-02 every block in `docs/diagrams/`
+and `docs/diagrams/sequences/` was parsed with the T006 validator (`mermaid@11` and `jsdom`,
+`mermaid.parse` on each block): **62 blocks, 0 failures**.

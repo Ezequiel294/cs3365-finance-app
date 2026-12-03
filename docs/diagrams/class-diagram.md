@@ -999,7 +999,7 @@ as a chart series; series colours are never used for a state.
 | 2 | **Forms open in a `Dialog`.** A create or edit form is never permanently open on a page and never sits under the data it adds to. It opens from the header's primary button or from a row's "Edit". The one exception is a single-field add (a new category or tag on `/settings`), which may sit inline in its own section |
 | 3 | **One primary action per page**, in the `PageHeader`. Everything else, including the shell's "Add transaction", is `secondary` or `link`. Destructive actions are `destructive` and always confirmed |
 | 4 | **Three states per route.** `loading.tsx` renders the `Skeleton`, `error.tsx` renders `ErrorState`, and a page with no data renders one `EmptyState` |
-| 5 | **Months.** Month pages use `MonthPicker` and its default. A month is written "Oct 2026" everywhere, including chart axes; a day is "Oct 14" (with the year only when it is not the current year); a time is "3:00 PM" in the profile's time zone |
+| 5 | **Months.** Month pages use `MonthPicker` and its default. A month is written "Oct 2026" everywhere, including chart axes; a day is "Oct 14" (with the year only when it is not the current year); a time is "3:00 PM" in Costa Rica time |
 | 6 | **Money.** Every amount goes through `Money`, in its own currency (`amountMinor` in minor units of `currency`), with no amount in another currency beside it; totals are kept per currency and a page shows one currency at a time (`requirements-changes.md`, "Dashboard currency"). A gain or loss goes through `Delta`, signed with + or − |
 | 7 | **Layout.** Content is centred with a maximum width of 1200 px. Sections sit on a 2-column grid from 1024 px and in one column below it, in the order of the page's wireframe read left to right, top to bottom. At 360 px nothing scrolls sideways and no figure is cut off |
 | 8 | **Accessibility.** Text contrast is at least 4.5:1. Nothing is told by colour alone: states have an icon and a label, chart series have a label. Every input has a visible label, focus is always visible, and every action is reachable by keyboard |
@@ -1593,7 +1593,8 @@ block-beta
 | 4 | Dialog | `BudgetDialog` | Name, currency (`CRC` or `USD`; preselected when all the user's accounts share one, read-only when editing), limit, period (week, month, quarter, year, custom range with two dates), categories (`ChipSelect`), tags (`ChipSelect`); when editing, "Delete budget", which opens a confirmation naming the budget |
 
 `BudgetCard.paceText()` compares `spentMinor` with `expectedMinor`. Every amount on the page is
-formatted in the budget's own currency, in whole units (colones or dollars). The week-start
+formatted in the budget's own currency, with its cents (or céntimos) only when the amount
+has them: "$300", "$286.50" (research R10). The week-start
 setting is not on this page; it is in Settings.
 
 | Where | Text |
@@ -2695,8 +2696,8 @@ classDiagram
     RuleService ..> RuleSaved : returns
 ```
 
-`Normalizer` lower-cases the merchant text, removes every character that is not a letter, a
-digit, or white space, removes every run of 1 to 5 digits (store numbers), collapses white
+`Normalizer` lower-cases the merchant text, turns every character that is not a letter, a
+digit, or white space into a space, removes every run of 1 to 5 digits (store numbers), collapses white
 space, and trims, so `AUTOMERCADO ESCAZU 042` and `Automercado  Escazu 17` both give
 `automercado escazu`. A run of 6 or more digits is kept, so `TEF A : 987654321` gives
 `tef a 987654321` and transfers to different accounts stay different merchants. Accents are
@@ -3311,7 +3312,7 @@ liquidation below.
 
 **One price time.** A price has two times: when the market last traded it (`Quote.time`,
 stored on the `PRICE#` item as `marketTime`) and when the product fetched it (`retrievedAt`). The user is
-shown the **market time**, always with its date, in the profile's time zone: "Nov 11, 3:00
+shown the **market time**, always with its date, in Costa Rica time: "Nov 11, 3:00
 PM". `HoldingValue.priceTime` is that time for one holding. `Valuation.priceTime` and
 `Liquidation.priceTime` are both the oldest market time among the prices used, so the
 holdings table and the selling estimate can never show two different times for the same

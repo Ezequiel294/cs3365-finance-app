@@ -62,8 +62,11 @@ already held (constitution VI).
 ## R3 — Writing a trade: replay the holding every time
 
 **Decision.** Every write that touches a buy or a sell (record, correct, remove) rebuilds the
-holding from its trades in date order, with `HoldingCalculator.replay`, and writes the
-result in one `TransactWriteItems`:
+holding from its trades in date order, with `HoldingCalculator.replay(trades)`, which returns
+`{holding, steps}` (the steps are R10's) or throws `SaleTooLargeError`, and writes the result in
+one `TransactWriteItems`. `HoldingCalculator.cashDelta(tx)` and `monthDelta(tx)` give the cash
+and month deltas of one transaction; the design's `applyBuy` and `applySell` become private
+steps of the replay:
 
 1. Read the holding's trades with the consistent query of R1, and apply the change (add,
    replace, or drop the trade).

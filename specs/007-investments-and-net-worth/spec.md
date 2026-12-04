@@ -88,7 +88,8 @@ the units go down. No connection to any broker is asked for at any step.
    in the list of investment transactions with its date, type, broker, units, amount, and
    fee. *(criterion 1: instrument, units, and broker)*
 3. **Given** the buy form, **When** the user leaves the ticker field with a ticker the price
-   source knows, **Then** the form shows the instrument's name, type, and current price,
+   source knows, **Then** the form shows the instrument's name, type, and current price with
+   its market time (and its age when it is over 15 minutes old, FR-017),
    pre-selects its asset class (crypto for a cryptocurrency, stocks and ETFs otherwise), and
    pre-fills the gross value as units × price, all of which the user can change. When the
    user already holds that ticker at that broker, the asset class is the holding's and
@@ -415,7 +416,8 @@ with a message naming that sale.
   fee), buys subtract gross + fee, sells add gross − fee, and withdrawals subtract the amount.
   Cash MAY go below zero; the portfolio then shows the negative cash warning.
 - **FR-008**: When the user leaves the ticker field of the buy form, the system MUST look the
-  ticker up and show the instrument's name, type, and current price, pre-select its asset
+  ticker up and show the instrument's name, type, and current price with its market time
+  (FR-015, FR-017), pre-select its asset
   class, and pre-fill the gross value, all editable. An unknown ticker MUST be flagged and
   MUST NOT block saving.
 - **FR-009**: Users MUST be able to correct the date, units, gross value or amount, and fee of

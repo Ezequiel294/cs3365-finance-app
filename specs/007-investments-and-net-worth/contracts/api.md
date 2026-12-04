@@ -35,7 +35,7 @@ the service (research R13, R14).
 | `GET /api/investments/flows?months=n` | `months` 1–24, default 12 | `200 InvestmentMonthRollup[]`, one per month ending with the current one, oldest first, a month without activity as zeros | `400` |
 | `GET /api/portfolio/valuation` | — | `200 Valuation`; refreshes stale prices first (research R7) | |
 | `GET /api/portfolio/liquidation` | — | `200 Liquidation`, from the stored prices only; it never refreshes one (research R7) | |
-| `GET /api/portfolio/quote?ticker=` | `ticker` | `200 Quote` | `400` no ticker; `404` "No instrument {ticker} on Yahoo Finance"; `503` price source unavailable. Neither blocks saving |
+| `GET /api/portfolio/quote?ticker=` | `ticker` | `200 Quote`, with `marketTime`, and `stale` and `staleAgeMinutes` when the price returned is over 15 minutes old (research R7) | `400` no ticker; `404` "No instrument {ticker} on Yahoo Finance"; `503` price source unavailable. Neither blocks saving |
 
 `SALE_TOO_LARGE`'s message names the sale: "This would leave the sale of {units} on {date}
 larger than what you held on that date."
@@ -82,6 +82,7 @@ additions and changes:
 
 | Where | Text |
 |---|---|
+| Ticker found (buy form) | "{name} · {type} · {price} at {market time}", and " · from {age} ago" when the price is stale (FR-015, FR-017) |
 | Breakdown title | "How this is worked out" |
 | Breakdown rows | "Bought {units} for {gross} + {fee} fee: cost + {added}" · "Sold {units} for {gross} − {fee} fee: cost − {removed}, gain {gain}" |
 | Breakdown total | "Value {value} − paid {cost} = {gain}" |

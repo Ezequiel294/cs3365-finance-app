@@ -1727,7 +1727,8 @@ the line under it explains it, for example "Hapi deposit fee: 1.55% of $300.00 =
 the user edits the fee, `feeEdited` is set and the suggestion stops overwriting it; the
 request then sends `commissionCents`, and otherwise omits it so the API derives it. On the
 Buy tab, leaving the ticker field calls `quote(ticker)`: the form shows the instrument's
-name, type, and live price, pre-selects the asset class (`CRYPTOCURRENCY` → crypto, anything
+name, type, and price with its market time ("$154.94 at Dec 1, 3:00 PM", and "from 3 h ago"
+when `Quote.stale`), pre-selects the asset class (`CRYPTOCURRENCY` → crypto, anything
 else → stocks and ETFs), and pre-fills the gross value with units × price, all editable.
 Units accept up to 8 decimals. Once broker and ticker match a holding, the asset class is
 shown and disabled ("{ticker} at {broker} is held as {class}."). The date defaults to today
@@ -3438,6 +3439,8 @@ classDiagram
         +string currency
         +string price
         +string time
+        +boolean stale
+        +int staleAgeMinutes
     }
     class MarketPriceProvider {
         <<interface>>
@@ -3526,7 +3529,10 @@ The interface stays, so another provider could be added without touching `PriceC
   it (FR-018).
 - `quote(ticker)` is the Buy form's lookup (`GET /api/portfolio/quote`). It returns the
   `Quote` with the USD price and `assetClass` (`CRYPTO` when `instrumentType` is
-  `CRYPTOCURRENCY`, otherwise `SECURITY`). `NOT_FOUND` becomes `NotFoundError` (404, "No
+  `CRYPTOCURRENCY`, otherwise `SECURITY`), its `time` (the market time), and `stale` and
+  `staleAgeMinutes` when the price it returns is over 15 minutes old: a lookup that lost the
+  claim or fell within the 2-minute pause uses the stored price (T092, T094). The provider's
+  quote leaves those two out. `NOT_FOUND` becomes `NotFoundError` (404, "No
   instrument VTX on Yahoo Finance") and `UNAVAILABLE` becomes `PriceUnavailableError` (503).
   Neither blocks saving the transaction.
 - Logs name the ticker, the provider, the HTTP status, and the error code, never amounts.

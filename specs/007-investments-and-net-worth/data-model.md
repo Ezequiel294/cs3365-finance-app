@@ -110,7 +110,9 @@ Holds no user data.
 Defined in `shared/types.ts` and returned by the API ([contracts/api.md](contracts/api.md)).
 
 - **Quote**: `symbol`, `name`, `instrumentType`, `assetClass`, `currency`, `priceMicros`
-  (USD), `marketTime`.
+  (USD), `marketTime`, `stale` (its `retrievedAt` is over 15 minutes old: a lookup that lost
+  the refresh claim or fell within the 2-minute pause after an outage, research R7), and
+  `staleAgeMinutes` (the age of a stale price, otherwise `null`), as on `HoldingValue`.
 - **HoldingStep** (research R10): `transactionId`, `localDate`, `type` (`BUY` \| `SELL`),
   `quantityE8`, `grossCents`, `commissionCents`, `commissionSource`, `feeExplained`,
   `costChangeCents` (+ for a buy, − for a sale), `realizedGainCents` (sales only),

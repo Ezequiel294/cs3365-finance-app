@@ -214,6 +214,12 @@ market times the valuation has just written and adds no wait of its own: with th
 source down, the page spends at most the valuation's 7-second budget on prices, however many
 tickers the budget did not reach.
 
+The buy form's lookup, `PriceClient.quote(ticker)`, follows the same rules (task T092), so it
+too can return a stored price over 15 minutes old: when it loses the claim or falls within the
+2-minute pause. Its `Quote` therefore carries `marketTime`, `stale`, and `staleAgeMinutes` as a
+`HoldingValue` does, and the form shows the market time and, for a stale price, its age
+(FR-015, FR-017; task T094).
+
 **Rationale.** FR-016, FR-017, FR-020, FR-021, SC-004, SC-005. The design's 07-S02a reads the
 valuation and the selling estimate in parallel; both would then refresh the same stale
 prices, which the claim alone would turn into a stale label on one of them.

@@ -73,7 +73,7 @@ sequenceDiagram
         PC-->>UI: 404 "No instrument VTX on Yahoo Finance"
         UI-->>U: Ticker flagged, saving is still allowed
     else Found
-        PC-->>UI: Vanguard Total World Stock ETF, ETF, $154.94 at 15:00
+        PC-->>UI: Vanguard Total World Stock ETF, ETF, $154.94 at Dec 1, 3:00 PM<br/>(a stored price over 15 min old adds its age, from 3 h ago)
         UI->>UI: Asset class stocks and ETFs, gross = units x price,<br/>commission = Hapi buy fee for stocks and ETFs ($0.15 flat)
     end
     U->>UI: 0.6533 units, gross $101.22, commission left at $0.15, Save

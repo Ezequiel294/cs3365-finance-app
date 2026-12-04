@@ -32,6 +32,13 @@ Where 1-pager 07 and `docs/requirements-changes.md` disagree, the latter wins:
   only as the age of a stale price.
 - **Prices are kept 30 days** ("Market prices (07)"). The last known price of an instrument
   is kept for 30 days so it can still be shown, labelled stale with its age.
+- **Prices refresh when a page needs them** ("Price freshness (07-S02)"). There is no
+  scheduled refresh; a price older than 15 minutes is refreshed when a page that shows it
+  is opened.
+- **The deposit fee is not part of a holding's cost** ("Cost of a holding (07-S04)"). It
+  lowers the cash that reaches the broker and is counted among the fees paid.
+- **Fees and values are rounded to the cent once** ("Rounding (07)"), and totals add those
+  figures, so itemised lines add up to the totals shown.
 
 Stories of 1-pager 07 not in this feature: 07-S06 (accounts and holdings in one total),
 removed with account balances (01-S06) in `docs/requirements-changes.md`. It stays in
@@ -41,7 +48,8 @@ holdings only.
 
 This feature also includes **07-S07, remove an investment transaction**, the backlog
 feature change on 07-S01 (`docs/backlog.md`, rank 2), because the 1-pager's criterion
-"Holdings can be corrected and removed" is not met without it.
+"Holdings can be corrected and removed" is not met without it ("Removing an investment
+transaction (07-S07)").
 
 ## Clarifications
 

@@ -286,7 +286,12 @@ components:
   `LiquidationSection`, `InvestmentTable`, `BrokerFeesTable`, and the chart
   `SegmentedBar` in `app/ui/charts/`;
 - client: `InvestmentForm` (in a `Dialog`, tabs Deposit, Buy, Sell, Withdrawal),
-  `BrokerFeesForm`, and `InvestmentRowActions` (Edit, and Remove through `ConfirmDialog`).
+  `BrokerFeesForm`, and the small components that open them from the server-rendered page,
+  as `AccountButton` does on the Accounts page: `RecordInvestmentButton` ("Record a
+  transaction" in the header on every tab, and in the "No investments recorded yet" empty
+  state), `BrokerButton` ("Add a broker" on the Brokers and fees tab and in the "Start with
+  your broker" empty state, and "Edit fees" on each broker), and `InvestmentRowActions` (Edit,
+  and Remove through `ConfirmDialog`).
 
 Wording comes from pure functions in `app/lib/portfolio-labels.ts`, each tested.
 

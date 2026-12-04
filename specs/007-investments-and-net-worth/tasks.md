@@ -228,13 +228,13 @@ and check "How this is calculated" by hand to the cent (quickstart.md §3 rows 1
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T075 [P] [US5] Write `api/test/unit/valuation-service.liquidation.test.ts`: per broker, each priced holding's value less its sell fee for its asset class, plus cash, less the withdrawal fee once when the proceeds are above zero; `grossCents = netToBankCents + sellFeesCents + withdrawalFeeCents`; every deduction carries its explanation; `negativeCash`; unpriced holdings left out and listed; `priceTime` the oldest market time; `totalCents` the sum (S5.1–S5.7, FR-033–FR-036, SC-007; research R8; `data-model.md` BrokerExit, HoldingExit, Liquidation)
+- [ ] T075 [P] [US5] Write `api/test/unit/valuation-service.liquidation.test.ts`: per broker, each priced holding's value less its sell fee for its asset class, plus cash, less the withdrawal fee once when the proceeds are above zero; `grossCents = netToBankCents + sellFeesCents + withdrawalFeeCents`; every deduction carries its explanation; `negativeCash`; unpriced holdings left out and listed; `priceTime` the oldest market time; `totalCents` the sum; it reads prices with `PriceClient.cached` and never calls the price provider, even for a stale price (S5.1–S5.7, FR-033–FR-036, SC-005, SC-007; research R7, R8; `data-model.md` BrokerExit, HoldingExit, Liquidation)
 - [ ] T076 [P] [US5] Extend `api/test/unit/portfolio-router.test.ts` with `GET /api/portfolio/liquidation`
 - [ ] T077 [P] [US5] Write `app/lib/portfolio-loader.test.ts`: the loader requests the valuation before the selling estimate, and the brokers and flows in parallel with both (research R7); extend `app/lib/portfolio-labels.test.ts` for the "If sold today" tile, "You would receive {amount}", "Prices as of {time}. Before taxes. An estimate, not a recommendation.", the legend, and the lines of "How this is calculated" (S5.2–S5.4)
 
 ### Implementation for User Story 5
 
-- [ ] T078 [US5] Add `liquidation(userId)` to `api/src/services/valuation-service.ts` and `GET /api/portfolio/liquidation` to `api/src/routers/portfolio.ts` (research R8)
+- [ ] T078 [US5] Add `cached(tickers)` (stored prices only, no refresh) to `api/src/prices/price-client.ts`, `liquidation(userId)` using it to `api/src/services/valuation-service.ts`, and `GET /api/portfolio/liquidation` to `api/src/routers/portfolio.ts` (research R7, R8)
 - [ ] T079 [US5] Add `getLiquidation` to `app/actions/investments.ts` and `app/lib/portfolio-loader.ts`, and make `app/(app)/portfolio/page.tsx` read through the loader (research R7)
 - [ ] T080 [US5] Add `LiquidationSection.tsx` (headline, statement, a `SegmentedBar` per broker or its lines without a bar when cash is negative, and the `Disclosure` "How this is calculated") and the "If sold today" tile in `PortfolioOverview.tsx`; add the US5 functions to `app/lib/portfolio-labels.ts` (S5.1–S5.7)
 - [ ] T081 [US5] Confirm every test of T075–T077 was seen to fail first; build, run all tests, deploy, run quickstart.md §3 rows 11 and 29, and record the demo steps in `specs/007-investments-and-net-worth/demo.md`

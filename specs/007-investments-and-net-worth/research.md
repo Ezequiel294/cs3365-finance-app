@@ -204,9 +204,12 @@ attribute, so nothing else expires.
 
 There is no scheduled refresh ("Price freshness (07-S02)": the account allows no scheduler).
 On the Portfolio page, the Next.js server reads the valuation first and then the selling
-estimate, while the brokers and the monthly flows are read in parallel with both. The
-valuation refreshes the prices, so the selling estimate finds them fresh and uses the same
-market times.
+estimate, while the brokers and the monthly flows are read in parallel with both. Only the
+valuation refreshes prices. The selling estimate reads the stored `PRICE#` items with
+`PriceClient.cached(tickers)`, which never calls the provider, so it uses the prices and
+market times the valuation has just written and adds no wait of its own: with the price
+source down, the page spends at most the valuation's 7-second budget on prices, however many
+tickers the budget did not reach.
 
 **Rationale.** FR-016, FR-017, FR-020, FR-021, SC-004, SC-005. The design's 07-S02a reads the
 valuation and the selling estimate in parallel; both would then refresh the same stale
@@ -225,7 +228,9 @@ the timeout, is what bounds the page.
 holdings (no price, or a price older than 30 days) are listed in `unpriced` with their
 reason and left out of every total. `liquidation` charges the withdrawal fee once per broker
 on the proceeds when they are above zero, and `grossCents = netToBankCents + sellFeesCents +
-withdrawalFeeCents` for every broker, which a test asserts.
+withdrawalFeeCents` for every broker, which a test asserts. `liquidation` values the holdings
+with the cached prices of R7 rather than calling `value`, so it never refreshes a price; the
+design's 07-S05 step "value(userId), as in 07-S02" changes accordingly.
 
 Rounding ("Rounding (07)"): each fee and each holding's value is rounded half to even to the
 cent once; totals add those figures, so every itemised line adds up to its total.

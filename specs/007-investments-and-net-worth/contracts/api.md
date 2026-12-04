@@ -34,7 +34,7 @@ the service (research R13, R14).
 | `DELETE /api/investments/transactions/{id}?version=n` | — | `204`; the holding replayed or deleted, cash and month reversed | `400` no version; `404`; `409` version changed; `409 SALE_TOO_LARGE` |
 | `GET /api/investments/flows?months=n` | `months` 1–24, default 12 | `200 InvestmentMonthRollup[]`, one per month ending with the current one, oldest first, a month without activity as zeros | `400` |
 | `GET /api/portfolio/valuation` | — | `200 Valuation`; refreshes stale prices first (research R7) | |
-| `GET /api/portfolio/liquidation` | — | `200 Liquidation` | |
+| `GET /api/portfolio/liquidation` | — | `200 Liquidation`, from the stored prices only; it never refreshes one (research R7) | |
 | `GET /api/portfolio/quote?ticker=` | `ticker` | `200 Quote` | `400` no ticker; `404` "No instrument {ticker} on Yahoo Finance"; `503` price source unavailable. Neither blocks saving |
 
 `SALE_TOO_LARGE`'s message names the sale: "This would leave the sale of {units} on {date}

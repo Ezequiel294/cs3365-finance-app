@@ -233,3 +233,43 @@ failed count), with a browser accessibility audit.
 Every other row of §3 was recorded in phase 3; row 2 (the dialog's text) needs a person to see,
 and its wording is unit-tested. **Still needs a person**: row 10 in a browser, to see that
 nothing on the page suggests the app is incomplete without a connection.
+
+## Phase 5: Convergence
+
+`speckit.converge` (run read-only in a fresh context) found 0 CRITICAL, 0 HIGH, 1 MEDIUM, and
+2 LOW: T032 (MEDIUM, FR-007a: an `UNPARSED#` entry that outlived its deleted email left the
+page saying "Holds no alert emails." with no "Delete them now"), T033 (LOW: a repeated
+Disconnect or a racing "Replace the key" under a stale read), and T034 (LOW: the
+`staleNotice` guard no task names). T033 and T034 moved to the backlog as `TECH-12`.
+
+### T032: the entries left keep "Delete them now"
+
+The contract, data model, and class diagram were revised first
+(`revise(implement): count the entries left under Emails not understood in the held
+emails`): `HeldEmails` gains `entries`, the user's `UNPARSED#` entries. The Mermaid check
+after that revision: 63 blocks, 0 failures.
+
+Tests first (`~/tmp/p006/conv-red.log`): `ingestion-repository` 1 of 14 failed (no
+`countUnparsed`), `connection-service` 5 of 29 failed (no `entries`; an entry left after the
+objects were deleted gave `{count: 0}`; a failing entries query did not make the count
+unknown), `access-labels` 4 of 11 failed (the held line, the "Delete them now" consequence,
+and `showsDeleteNow` with only entries left); 10 failed, 60 passed in all.
+
+Code: `IngestionRepository.countUnparsed` (the same query as `deleteUnparsedAll`);
+`ConnectionService.heldEmails` reads the listing and the count in parallel and throws if
+either fails (so the route answers `503` and the page shows the failed-count line with every
+button); `heldLine` adds "{e} entry/entries are still listed under Emails not understood."
+when no email is held; `deleteNowConsequence` names the entries alone; `showsDeleteNow` takes
+`HeldEmails` and is true while either count is above 0 or the count failed; `GmailActions`
+takes `held` instead of `heldCount`. `npx vitest run`: 115 files, 891 tests, all pass;
+`npm run typecheck` clean.
+
+Deploy: `~/tmp/p006/deploy.sh conv`: Data no changes, Api and Web `UPDATE_COMPLETE`, 113 s.
+
+Verified on the deployed app (`~/tmp/p006/verify-conv.mts`, user `synthetic-p3-006c`), 8 of
+8: an alert under "Emails not understood" gives `{count: 1, entries: 1}`; after the user's
+own stored email is deleted by its exact key (what a failed purge leaves),
+`{count: 0, entries: 1}`, so "Delete them now" stays; that entry's retry answers `410` (the
+email is no longer stored, research R2) and the entry goes; with another such entry, "Delete
+them now" answers `200 {deleted: 0, left: 0}` and then `{count: 0, entries: 0}`, and the
+review inbox is empty (`ApiFn` 27 ms for the count).

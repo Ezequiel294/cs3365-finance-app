@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import type { HeldEmails } from "@shared/types";
 import { connectGmail, deleteHeldEmails, revokeConnection, rotateGmail, type GmailSetup } from "@/app/actions/connections";
 import {
   ALREADY_DISCONNECTED,
@@ -21,10 +22,10 @@ import { useToast } from "@/app/ui/Toast";
 /**
  * The client part of the Connections page: Connect, Replace the key, Disconnect, "Delete them
  * now", their confirmations, and the one-time setup panel. The connection's status, the held
- * count, and the past connections are rendered on the server (Constitution III). `heldCount`
- * is `undefined` when the count could not be checked (006 research R7).
+ * count, and the past connections are rendered on the server (Constitution III). `held` is
+ * `undefined` when the count could not be checked (006 research R7).
  */
-export function GmailActions({ activeId, reconnect, heldCount }: { activeId?: string; reconnect: boolean; heldCount: number | undefined }) {
+export function GmailActions({ activeId, reconnect, held }: { activeId?: string; reconnect: boolean; held: HeldEmails | undefined }) {
   const toast = useToast();
   const [pending, start] = useTransition();
   const [setup, setSetup] = useState<GmailSetup | undefined>();
@@ -72,12 +73,12 @@ export function GmailActions({ activeId, reconnect, heldCount }: { activeId?: st
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setConfirm("replace")}>Replace the key</Button>
           <Button variant="destructive" onClick={() => setConfirm("disconnect")}>Disconnect</Button>
-          {showsDeleteNow(heldCount) ? <Button variant="destructive" onClick={() => setConfirm("delete")}>Delete them now</Button> : null}
+          {showsDeleteNow(held) ? <Button variant="destructive" onClick={() => setConfirm("delete")}>Delete them now</Button> : null}
         </div>
       ) : (
         <div className="flex flex-wrap justify-center gap-2">
           <Button variant="primary" onClick={doConnect} pending={pending} pendingLabel="Connecting…">Connect Gmail</Button>
-          {showsDeleteNow(heldCount) ? <Button variant="destructive" onClick={() => setConfirm("delete")}>Delete them now</Button> : null}
+          {showsDeleteNow(held) ? <Button variant="destructive" onClick={() => setConfirm("delete")}>Delete them now</Button> : null}
         </div>
       )}
 
@@ -100,7 +101,7 @@ export function GmailActions({ activeId, reconnect, heldCount }: { activeId?: st
         onConfirm={doRevoke}
         pending={pending}
         title="Disconnect Gmail?"
-        consequence={disconnectConsequence(heldCount)}
+        consequence={disconnectConsequence(held?.count)}
         confirmLabel="Disconnect"
       />
       <ConfirmDialog
@@ -109,7 +110,7 @@ export function GmailActions({ activeId, reconnect, heldCount }: { activeId?: st
         onConfirm={doDeleteNow}
         pending={pending}
         title="Delete held emails?"
-        consequence={deleteNowConsequence(heldCount, Boolean(activeId))}
+        consequence={deleteNowConsequence(held, Boolean(activeId))}
         confirmLabel="Delete them now"
       />
       <ConfirmDialog

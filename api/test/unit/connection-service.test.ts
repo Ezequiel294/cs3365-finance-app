@@ -42,10 +42,16 @@ class FakeConn {
   /** UNPARSED# entries of the user (006); `stuck` ones are never deleted. */
   unparsed = new Map<string, { stuck?: boolean }>();
   failWrite = false;
+  failUnparsedQuery = false;
   async deleteUnparsedAll(_userId: string) {
     events.push("deleteUnparsedAll");
+    if (this.failUnparsedQuery) throw new Error("ProvisionedThroughputExceededException");
     for (const [k, v] of this.unparsed) if (!v.stuck) this.unparsed.delete(k);
     return [...this.unparsed.values()].length;
+  }
+  async countUnparsed(_userId: string) {
+    if (this.failUnparsedQuery) throw new Error("ProvisionedThroughputExceededException");
+    return this.unparsed.size;
   }
   // helper for tests
   tokenHashFor(connId: string) {
@@ -298,7 +304,7 @@ describe("ConnectionService.revoke deletes the held emails after the key (006 re
     raw.afterList = () => { raw.objects.set(`raw/${USER}/late.eml`, now.toISOString()); raw.afterList = undefined; };
     await service.revoke(USER, "conn-1");
     expect(raw.objects.has(`raw/${USER}/late.eml`)).toBe(true);
-    expect(await service.heldEmails(USER)).toEqual({ count: 1, oldestReceivedAt: now.toISOString() });
+    expect(await service.heldEmails(USER)).toEqual({ count: 1, oldestReceivedAt: now.toISOString(), entries: 0 });
   });
 
   it("logs one line each for revoke and the purge, with counts and the connection id only (research R11)", async () => {
@@ -323,12 +329,12 @@ describe("ConnectionService.heldEmails and purgeHeldEmails (006 research R1, R2)
     raw.objects.set(`raw/${USER}/b.eml`, ago(1));
     raw.objects.set(`raw/${USER}/old.eml`, ago(31));
     raw.objects.set("raw/user-2/x.eml", ago(29));
-    expect(await service.heldEmails(USER)).toEqual({ count: 2, oldestReceivedAt: ago(27) });
+    expect(await service.heldEmails(USER)).toEqual({ count: 2, oldestReceivedAt: ago(27), entries: 0 });
   });
 
   it("gives count 0 and no oldest date when nothing is held", async () => {
     raw.objects.set(`raw/${USER}/old.eml`, ago(40));
-    expect(await service.heldEmails(USER)).toEqual({ count: 0 });
+    expect(await service.heldEmails(USER)).toEqual({ count: 0, entries: 0 });
   });
 
   it("lets a failed listing throw from heldEmails", async () => {
@@ -354,5 +360,26 @@ describe("ConnectionService.heldEmails and purgeHeldEmails (006 research R1, R2)
     await service.rotate(USER, "conn-2");
     expect(raw.calls).toBe(0);
     expect(raw.objects.size).toBe(1);
+  });
+});
+
+describe("ConnectionService.heldEmails counts the entries left (006 T032, FR-007a)", () => {
+  beforeEach(async () => {
+    await service.createGmail(USER);
+    raw.objects.set(`raw/${USER}/a.eml`, ago(2));
+    store.unparsed.set("UNPARSED#1", {});
+    store.unparsed.set("UNPARSED#2", { stuck: true });
+  });
+
+  it("reports an entry that outlived its deleted email, so Delete them now stays", async () => {
+    expect(await service.heldEmails(USER)).toEqual({ count: 1, oldestReceivedAt: ago(2), entries: 2 });
+    expect(await service.revoke(USER, "conn-1")).toEqual({ deleted: 1, left: 1 });
+    expect(await service.heldEmails(USER)).toEqual({ count: 0, entries: 1 });
+  });
+
+  it("gives an unknown count (throws) when the entries cannot be counted, as after a purge whose entries query failed", async () => {
+    store.failUnparsedQuery = true;
+    expect(await service.revoke(USER, "conn-1")).toEqual({ deleted: 1, left: null });
+    await expect(service.heldEmails(USER)).rejects.toThrow();
   });
 });

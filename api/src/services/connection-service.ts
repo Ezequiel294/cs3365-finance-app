@@ -26,6 +26,8 @@ export interface ConnectionStore {
   touchConnection(userId: string, connectionId: string, at: string): Promise<void>;
   /** Deletes every UNPARSED# entry of the user; returns how many are left (006 research R2). */
   deleteUnparsedAll(userId: string): Promise<number>;
+  /** How many UNPARSED# entries the user has (006 T032). */
+  countUnparsed(userId: string): Promise<number>;
 }
 
 /** The user's held alert emails in the raw-ingest bucket (006 research R1, R2). */
@@ -161,11 +163,15 @@ export class ConnectionService {
     return this.purgeHeldEmails(userId, connectionId);
   }
 
-  /** The alert emails held now: the last 30 days of raw/<userId>/ (006 research R1). */
+  /**
+   * The alert emails held now: the last 30 days of raw/<userId>/ (006 research R1), and the
+   * UNPARSED# entries, which can outlive their deleted emails (T032). Either failing throws.
+   */
   async heldEmails(userId: string): Promise<HeldEmails> {
     const cutoff = this.deps.clock.now().getTime() - HELD_MS;
-    const recent = (await this.deps.raw.listRawEmails(userId)).map((o) => o.lastModified).filter((at) => new Date(at).getTime() >= cutoff).sort();
-    return recent.length ? { count: recent.length, oldestReceivedAt: recent[0] } : { count: 0 };
+    const [objects, entries] = await Promise.all([this.deps.raw.listRawEmails(userId), this.deps.ingestion.countUnparsed(userId)]);
+    const recent = objects.map((o) => o.lastModified).filter((at) => new Date(at).getTime() >= cutoff).sort();
+    return recent.length ? { count: recent.length, oldestReceivedAt: recent[0], entries } : { count: 0, entries };
   }
 
   /**

@@ -151,16 +151,25 @@ export class IngestionRepository {
    * are left (006 research R2). Never touches `MSG#`, the record that an email was processed.
    */
   async deleteUnparsedAll(userId: string): Promise<number> {
+    const keys = await this.unparsedKeys(userId);
+    if (!keys.length) return 0;
+    return (await this.store.batchDelete(this.table, keys)).length;
+  }
+
+  /** How many UNPARSED# entries the user has, the ones deleteUnparsedAll deletes (006 T032). */
+  async countUnparsed(userId: string): Promise<number> {
+    return (await this.unparsedKeys(userId)).length;
+  }
+
+  private async unparsedKeys(userId: string): Promise<{ PK: string; SK: string }[]> {
     const pk = this.pk(userId);
     const items = await this.store.query(this.table, "PK = :pk AND begins_with(SK, :sk)", {
       values: { ":pk": pk, ":sk": Keys.unparsedPrefix },
       all: true,
     });
-    const keys = items
+    return items
       .map((i) => ({ PK: i.PK as string, SK: i.SK as string }))
       .filter((k) => k.PK === pk && typeof k.SK === "string" && k.SK.startsWith(Keys.unparsedPrefix));
-    if (!keys.length) return 0;
-    return (await this.store.batchDelete(this.table, keys)).length;
   }
 
   async listConnections(userId: string): Promise<Connection[]> {

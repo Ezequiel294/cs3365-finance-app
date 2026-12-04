@@ -470,6 +470,7 @@ describe("Feature 006 logs carry no Message-ID, object key, unparsed reason, amo
         writeConnection: async (c: any) => { connections.set(c.id, c); },
         writeConnections: async () => {},
         touchConnection: async () => {},
+        countUnparsed: async () => unparsed.size,
         deleteUnparsedAll: async () => { if (raw.fail === "delete") throw new Error(`BatchWriteItem failed for UNPARSED#2026-11-30#${MESSAGE_ID} UNKNOWN_CARD:1111`); unparsed.clear(); return 0; },
       },
       raw: {

@@ -39,10 +39,18 @@ export function keyLine(prefix: string): string {
   return `Key •••• ${prefix}`;
 }
 
+/** "1 entry", "3 entries". */
+function entries(n: number): string {
+  return `${n} entr${n === 1 ? "y" : "ies"}`;
+}
+
 /** The held line; `undefined` is a count that could not be checked. */
 export function heldLine(held: HeldEmails | undefined): string {
   if (!held) return "The number of alert emails held couldn't be checked. Disconnecting still deletes all of them.";
-  if (held.count === 0) return "Holds no alert emails.";
+  if (held.count === 0) {
+    const e = held.entries ?? 0;
+    return e > 0 ? `Holds no alert emails. ${entries(e)} ${e === 1 ? "is" : "are"} still listed under Emails not understood.` : "Holds no alert emails.";
+  }
   return `Holds ${emails(held.count)}${held.oldestReceivedAt ? `, the oldest from ${day(held.oldestReceivedAt)}` : ""}.`;
 }
 
@@ -57,10 +65,12 @@ export function disconnectConsequence(count: number | undefined): string {
   return `${STOPS} ${emails(count)} the app holds will be deleted, ${INCLUDING} ${STAYS}`;
 }
 
-/** The "Delete held emails?" confirmation (S1.9). */
-export function deleteNowConsequence(count: number | undefined, connected: boolean): string {
-  const what = count === undefined ? "Every alert email the app holds" : emails(count);
-  return `${what} will be deleted, ${INCLUDING} Your transactions stay${connected ? ", and your Gmail connection keeps working" : ""}.`;
+/** The "Delete held emails?" confirmation (S1.9); entries left alone are named as such (T032). */
+export function deleteNowConsequence(held: HeldEmails | undefined, connected: boolean): string {
+  const stays = `Your transactions stay${connected ? ", and your Gmail connection keeps working" : ""}.`;
+  if (held && held.count === 0 && (held.entries ?? 0) > 0) return `The ${entries(held.entries!)} left under Emails not understood will be deleted. ${stays}`;
+  const what = held === undefined ? "Every alert email the app holds" : emails(held.count);
+  return `${what} will be deleted, ${INCLUDING} ${stays}`;
 }
 
 export function disconnectToast(result: PurgeResult): string {
@@ -75,7 +85,7 @@ export function deleteNowToast(result: PurgeResult): string {
   return `${emails(result.deleted)} deleted.`;
 }
 
-/** "Delete them now" shows while any email is held or the count failed (FR-007a). */
-export function showsDeleteNow(count: number | undefined): boolean {
-  return count === undefined || count > 0;
+/** "Delete them now" shows while any email or entry is held, or the count failed (FR-007a, T032). */
+export function showsDeleteNow(held: HeldEmails | undefined): boolean {
+  return held === undefined || held.count > 0 || (held.entries ?? 0) > 0;
 }

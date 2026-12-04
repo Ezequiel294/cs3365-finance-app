@@ -49,6 +49,10 @@ describe("Connections page wording (S1.1–S1.3, FR-001–FR-005, FR-012)", () =
     // 01:00 UTC on Nov 5 is still Nov 4 in Costa Rica (UTC−6).
     expect(heldLine({ count: 2, oldestReceivedAt: "2026-11-05T01:00:00.000Z" })).toBe("Holds 2 alert emails, the oldest from Nov 4.");
     expect(heldLine({ count: 0 })).toBe("Holds no alert emails.");
+    expect(heldLine({ count: 0, entries: 0 })).toBe("Holds no alert emails.");
+    expect(heldLine({ count: 0, entries: 1 })).toBe("Holds no alert emails. 1 entry is still listed under Emails not understood.");
+    expect(heldLine({ count: 0, entries: 3 })).toBe("Holds no alert emails. 3 entries are still listed under Emails not understood.");
+    expect(heldLine({ count: 2, oldestReceivedAt: "2026-11-04T15:00:00.000Z", entries: 2 })).toBe("Holds 2 alert emails, the oldest from Nov 4.");
     expect(heldLine(undefined)).toBe("The number of alert emails held couldn't be checked. Disconnecting still deletes all of them.");
   });
 
@@ -67,8 +71,10 @@ describe("Disconnect and Delete them now (S1.4, S1.5, S1.9, FR-006, FR-007a)", (
   });
 
   it("gives the Delete them now consequence with and without a connection, and for a failed count", () => {
-    expect(deleteNowConsequence(14, false)).toBe("14 alert emails will be deleted, including any waiting under Emails not understood. Your transactions stay.");
-    expect(deleteNowConsequence(1, true)).toBe("1 alert email will be deleted, including any waiting under Emails not understood. Your transactions stay, and your Gmail connection keeps working.");
+    expect(deleteNowConsequence({ count: 0, entries: 1 }, false)).toBe("The 1 entry left under Emails not understood will be deleted. Your transactions stay.");
+    expect(deleteNowConsequence({ count: 0, entries: 2 }, true)).toBe("The 2 entries left under Emails not understood will be deleted. Your transactions stay, and your Gmail connection keeps working.");
+    expect(deleteNowConsequence({ count: 14, entries: 3 }, false)).toBe("14 alert emails will be deleted, including any waiting under Emails not understood. Your transactions stay.");
+    expect(deleteNowConsequence({ count: 1 }, true)).toBe("1 alert email will be deleted, including any waiting under Emails not understood. Your transactions stay, and your Gmail connection keeps working.");
     expect(deleteNowConsequence(undefined, false)).toBe("Every alert email the app holds will be deleted, including any waiting under Emails not understood. Your transactions stay.");
     expect(deleteNowConsequence(undefined, true)).toBe("Every alert email the app holds will be deleted, including any waiting under Emails not understood. Your transactions stay, and your Gmail connection keeps working.");
   });
@@ -94,9 +100,14 @@ describe("Disconnect and Delete them now (S1.4, S1.5, S1.9, FR-006, FR-007a)", (
   });
 
   it("shows Delete them now exactly when emails are held or the count failed (FR-007a, EC: count unavailable)", () => {
-    expect(showsDeleteNow(1)).toBe(true);
-    expect(showsDeleteNow(14)).toBe(true);
-    expect(showsDeleteNow(0)).toBe(false);
+    expect(showsDeleteNow({ count: 1 })).toBe(true);
+    expect(showsDeleteNow({ count: 14, entries: 0 })).toBe(true);
+    expect(showsDeleteNow({ count: 0 })).toBe(false);
+    expect(showsDeleteNow({ count: 0, entries: 0 })).toBe(false);
     expect(showsDeleteNow(undefined)).toBe(true);
+  });
+
+  it("keeps Delete them now while only entries are left (006 T032)", () => {
+    expect(showsDeleteNow({ count: 0, entries: 1 })).toBe(true);
   });
 });

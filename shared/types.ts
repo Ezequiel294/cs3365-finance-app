@@ -323,6 +323,11 @@ export interface HeldEmails {
   count: number;
   /** The earliest of those LastModified times; absent when count is 0. */
   oldestReceivedAt?: string;
+  /**
+   * The user's UNPARSED# entries, the ones the purge deletes (006 T032). Always sent by the
+   * API; read as 0 when absent.
+   */
+  entries?: number;
 }
 
 /** The outcome of deleting the held emails (006 data-model.md PurgeResult). */

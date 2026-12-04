@@ -163,3 +163,18 @@ describe("IngestionRepository.deleteUnparsedAll (006 research R2, S1.5, FR-007)"
     expect(store.calls.some((c) => c.op === "batchDelete")).toBe(false);
   });
 });
+
+describe("IngestionRepository.countUnparsed (006 T032, FR-007a)", () => {
+  it("counts every UNPARSED# entry of the user, with or without a reason, and only the user's", async () => {
+    const { store, repo: r } = repo();
+    store.queryItems = [
+      { PK: "USER#u1", SK: "UNPARSED#x#a", reason: "NO_TEMPLATE" },
+      { PK: "USER#u1", SK: "UNPARSED#x#b" },
+      { PK: "USER#u1", SK: "MSG#a" },
+      { PK: "USER#u2", SK: "UNPARSED#x#c" },
+    ];
+    await expect(r.countUnparsed("u1")).resolves.toBe(2);
+    const query = store.calls.find((c) => c.op === "query")!;
+    expect(query.args[2]).toMatchObject({ values: { ":pk": "USER#u1", ":sk": "UNPARSED#" }, all: true });
+  });
+});

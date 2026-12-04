@@ -11,6 +11,7 @@ import {
   heldLine,
   keyLine,
   pastConnectionLine,
+  showsDeleteNow,
 } from "@/app/lib/access-labels";
 import { ButtonLink } from "@/app/ui/Button";
 import { Disclosure } from "@/app/ui/Disclosure";
@@ -56,7 +57,6 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
   const active = connections.find((c) => c.connection.status !== "revoked");
   const past = connections.filter((c) => c.connection.status === "revoked");
   const s = active ? statusLabel(active.connection.status, active.stale) : undefined;
-  const heldCount = held?.count;
 
   return (
     <>
@@ -77,7 +77,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
             body={
               <>
                 A small script in your own Google account forwards your bank&apos;s alert emails here. Statements and manual entry work without it.
-                {heldCount === undefined || heldCount > 0 ? (
+                {showsDeleteNow(held) ? (
                   <span className="mt-2 block text-text">{heldLine(held)}</span>
                 ) : null}
               </>
@@ -86,7 +86,7 @@ export default async function ConnectionsPage({ searchParams }: PageProps<"/conn
         )}
         {/* Always at this place in the tree, so the one-time key it shows survives the page
             re-rendering after Connect (the status above changes from empty to waiting). */}
-        <GmailActions activeId={active?.connection.id} reconnect={reconnect === "1"} heldCount={heldCount} />
+        <GmailActions activeId={active?.connection.id} reconnect={reconnect === "1"} held={held} />
 
         <Section title="Statement import">
           <WayIn canRead={STATEMENT_CAN_READ} keeps={STATEMENT_KEEPS} />

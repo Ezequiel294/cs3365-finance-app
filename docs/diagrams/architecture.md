@@ -30,7 +30,7 @@ flowchart LR
             subgraph api["FinanceAppP3Api stack"]
                 apigw["API Gateway (HTTP API)<br/>Cognito JWT authorizer<br/>/api/* · /ingest/gmail"]
                 apifn["Lambda: ApiFn<br/>router → services → repositories<br/>+ IngestPipeline (email)"]
-                s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, expire after 30 days<br/>CORS: POST from app origin")]
+                s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, SSE-S3 (AES-256)<br/>expire after 30 days<br/>CORS: POST from app origin")]
                 worker["Lambda: ImportWorkerFn<br/>CSV statements, 3,008 MB, 60 s<br/>(same code bundle)"]
                 ssm["SSM Parameter Store<br/>BCCR token, optional<br/>Twelve Data key (SecureString)"]
                 cognito["Cognito<br/>user pool + app client"]
@@ -68,7 +68,7 @@ flowchart LR
     %% API internals
     apigw --> apifn
     apigw -.->|verifies JWT| cognito
-    apifn -->|"raw email,<br/>presigned POST"| s3raw
+    apifn -->|"raw email, presigned POST,<br/>list and delete raw/ on Disconnect"| s3raw
     apifn -->|"read / write<br/>TransactWriteItems"| data
     seed -.->|"global categories<br/>(on deploy)"| tRef
     worker -->|"write imported<br/>transactions"| data
@@ -144,6 +144,14 @@ components from the same specification instead of each choosing its own.
   answers `503` and releases the email's claim, so the Gmail script sends it again on its next
   run instead of the alert being rejected. The `Ingestion` table has DynamoDB TTL on `ttl`,
   which removes "Emails not understood" entries after 30 days.
+- **Encryption at rest (feature 06).** Every table in the Data stack uses DynamoDB's default
+  encryption at rest (AES-256 under an AWS owned key); no KMS key is created, since the
+  account allows none. The `raw-ingest` bucket states SSE-S3 (AES-256) as its default
+  encryption, and the synth test fails a change that turns it off or a table that disables
+  SSE.
+- **Disconnect (feature 06).** `ApiFn` lists `raw/<userId>/` for the Connections page's held
+  count and deletes it on Disconnect and "Delete them now" (`grantReadWrite` already gives it
+  `s3:List*` and `s3:DeleteObject*` on the bucket).
 - **Supported banks.** The ingestion paths read BAC Credomatic and Banco Nacional statements
   and alert emails only; their formats are in [Bank Formats](bank-formats.md).
 - **Global catalog seed.** The Data stack contains a CloudFormation custom resource

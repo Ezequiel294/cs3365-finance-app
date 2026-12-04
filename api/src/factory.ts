@@ -162,6 +162,7 @@ export class ServiceFactory {
   connectionService(): ConnectionService {
     return this.once('connectionService', () => new ConnectionService({
       ingestion: this.ingestionRepository(),
+      raw: this.rawObjectStore(),
       senders: () => TemplateRegistry.senderAllowlist(),
       clock: this.clock,
       apiBase: this.config.apiBaseUrl,

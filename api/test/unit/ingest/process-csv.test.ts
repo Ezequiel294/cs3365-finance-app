@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { IngestPipeline } from "../../../src/ingest/ingest-pipeline";
+import { MissingObjectError } from "../../../src/errors";
 import { TransactionService } from "../../../src/services/transaction-service";
 import { account, FakeReference } from "../../helpers/fake-reference";
 import { FakeIngestion } from "../../helpers/fake-ingestion";
@@ -200,6 +201,17 @@ describe("IngestPipeline.processCsv — status and interruptions (T150, FR-017)"
     expect(job.failureReason).toBe("The import stopped before it finished. Import the file again; rows already saved are skipped.");
     expect((await ctx.ingestion.getImport(USER, "imp-1"))!.status).toBe("FAILED");
     expect(ctx.ingestion.fileStatus.get(ctx.ingestion.key(USER, "bac-statement-usd.csv"))).toBe("FAILED");
+  });
+
+  it("marks the import FAILED with 001's message when its CSV is missing (006 research R3: getObject throws MissingObjectError)", async () => {
+    const ctx = setup();
+    ctx.raw.getObject = async (key: string) => { throw new MissingObjectError(key); };
+    await ctx.ingestion.putImport(USER, { id: "imp-9", accountId: BAC_USD, fileHash: "gone", fileName: "gone.csv", status: "PROCESSING", imported: 0, transfers: 0, merged: 0, skipped: 0, rowErrors: [] } as never);
+    const job = await ctx.pipeline.processCsv(USER, "imp-9");
+    expect(job.status).toBe("FAILED");
+    expect(job.failureReason).toBe("The import stopped before it finished. Import the file again; rows already saved are skipped.");
+    expect(ctx.ingestion.fileStatus.get(ctx.ingestion.key(USER, "gone"))).toBe("FAILED");
+    expect(ctx.txns.items.get(USER)?.size ?? 0).toBe(0);
   });
 });
 

@@ -1,7 +1,18 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { connectGmail, revokeConnection, rotateGmail, type GmailSetup } from "@/app/actions/connections";
+import type { HeldEmails } from "@shared/types";
+import { connectGmail, deleteHeldEmails, revokeConnection, rotateGmail, type GmailSetup } from "@/app/actions/connections";
+import {
+  ALREADY_DISCONNECTED,
+  DELETE_NOW_FAILED,
+  DISCONNECT_FAILED,
+  deleteNowConsequence,
+  deleteNowToast,
+  disconnectConsequence,
+  disconnectToast,
+  showsDeleteNow,
+} from "@/app/lib/access-labels";
 import { Button } from "@/app/ui/Button";
 import { ConfirmDialog } from "@/app/ui/ConfirmDialog";
 import { CopyField } from "@/app/ui/CopyField";
@@ -9,15 +20,16 @@ import { Section } from "@/app/ui/Section";
 import { useToast } from "@/app/ui/Toast";
 
 /**
- * The client part of the Connections page: Connect, Replace the key, Disconnect, their
- * confirmations, and the one-time setup panel. The connection's status and the past
- * connections are rendered on the server (Constitution III).
+ * The client part of the Connections page: Connect, Replace the key, Disconnect, "Delete them
+ * now", their confirmations, and the one-time setup panel. The connection's status, the held
+ * count, and the past connections are rendered on the server (Constitution III). `held` is
+ * `undefined` when the count could not be checked (006 research R7).
  */
-export function GmailActions({ activeId, reconnect }: { activeId?: string; reconnect: boolean }) {
+export function GmailActions({ activeId, reconnect, held }: { activeId?: string; reconnect: boolean; held: HeldEmails | undefined }) {
   const toast = useToast();
   const [pending, start] = useTransition();
   const [setup, setSetup] = useState<GmailSetup | undefined>();
-  const [confirm, setConfirm] = useState<"disconnect" | "replace" | undefined>(reconnect ? "replace" : undefined);
+  const [confirm, setConfirm] = useState<"disconnect" | "replace" | "delete" | undefined>(reconnect ? "replace" : undefined);
 
   function doConnect() {
     start(async () => {
@@ -41,21 +53,32 @@ export function GmailActions({ activeId, reconnect }: { activeId?: string; recon
     start(async () => {
       const r = await revokeConnection(activeId);
       setConfirm(undefined);
-      if (r.ok) toast("Disconnected", "positive");
-      else toast(r.message, "negative");
+      if (r.ok) toast(disconnectToast(r.data), r.data.left === 0 ? "positive" : "negative");
+      else if (r.code === "CONFLICT") toast(ALREADY_DISCONNECTED, "negative");
+      else toast(DISCONNECT_FAILED, "negative");
+    });
+  }
+  function doDeleteNow() {
+    start(async () => {
+      const r = await deleteHeldEmails();
+      setConfirm(undefined);
+      if (r.ok) toast(deleteNowToast(r.data), r.data.left === 0 ? "positive" : "negative");
+      else toast(DELETE_NOW_FAILED, "negative");
     });
   }
 
   return (
     <>
       {activeId ? (
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setConfirm("replace")}>Replace the key</Button>
           <Button variant="destructive" onClick={() => setConfirm("disconnect")}>Disconnect</Button>
+          {showsDeleteNow(held) ? <Button variant="destructive" onClick={() => setConfirm("delete")}>Delete them now</Button> : null}
         </div>
       ) : (
-        <div className="flex justify-center">
+        <div className="flex flex-wrap justify-center gap-2">
           <Button variant="primary" onClick={doConnect} pending={pending} pendingLabel="Connecting…">Connect Gmail</Button>
+          {showsDeleteNow(held) ? <Button variant="destructive" onClick={() => setConfirm("delete")}>Delete them now</Button> : null}
         </div>
       )}
 
@@ -78,8 +101,17 @@ export function GmailActions({ activeId, reconnect }: { activeId?: string; recon
         onConfirm={doRevoke}
         pending={pending}
         title="Disconnect Gmail?"
-        consequence="New bank emails will stop arriving. Imported transactions stay."
+        consequence={disconnectConsequence(held?.count)}
         confirmLabel="Disconnect"
+      />
+      <ConfirmDialog
+        open={confirm === "delete"}
+        onClose={() => setConfirm(undefined)}
+        onConfirm={doDeleteNow}
+        pending={pending}
+        title="Delete held emails?"
+        consequence={deleteNowConsequence(held, Boolean(activeId))}
+        confirmLabel="Delete them now"
       />
       <ConfirmDialog
         open={confirm === "replace"}

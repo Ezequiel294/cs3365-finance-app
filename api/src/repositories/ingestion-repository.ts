@@ -138,8 +138,38 @@ export class IngestionRepository {
       .filter((e): e is { messageId: string; reason: string; receivedAt: string } => Boolean(e.reason) && new Date(e.receivedAt).getTime() >= cutoff);
   }
 
+  /**
+   * Read with `ConsistentRead`, so a key deleted by revoke is refused on the very next request
+   * (006 research R5, FR-008).
+   */
   async getToken(hash: string): Promise<{ userId: string; connectionId: string } | undefined> {
-    return strip<{ userId: string; connectionId: string }>(await this.store.get(this.table, { PK: Keys.token(hash), SK: "TOKEN" }));
+    return strip<{ userId: string; connectionId: string }>(await this.store.get(this.table, { PK: Keys.token(hash), SK: "TOKEN" }, { consistent: true }));
+  }
+
+  /**
+   * Deletes every `UNPARSED#` entry of the user, with or without a reason, and returns how many
+   * are left (006 research R2). Never touches `MSG#`, the record that an email was processed.
+   */
+  async deleteUnparsedAll(userId: string): Promise<number> {
+    const keys = await this.unparsedKeys(userId);
+    if (!keys.length) return 0;
+    return (await this.store.batchDelete(this.table, keys)).length;
+  }
+
+  /** How many UNPARSED# entries the user has, the ones deleteUnparsedAll deletes (006 T032). */
+  async countUnparsed(userId: string): Promise<number> {
+    return (await this.unparsedKeys(userId)).length;
+  }
+
+  private async unparsedKeys(userId: string): Promise<{ PK: string; SK: string }[]> {
+    const pk = this.pk(userId);
+    const items = await this.store.query(this.table, "PK = :pk AND begins_with(SK, :sk)", {
+      values: { ":pk": pk, ":sk": Keys.unparsedPrefix },
+      all: true,
+    });
+    return items
+      .map((i) => ({ PK: i.PK as string, SK: i.SK as string }))
+      .filter((k) => k.PK === pk && typeof k.SK === "string" && k.SK.startsWith(Keys.unparsedPrefix));
   }
 
   async listConnections(userId: string): Promise<Connection[]> {

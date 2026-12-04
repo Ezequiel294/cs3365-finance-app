@@ -21,4 +21,12 @@ describe("staleNotice (01-S09)", () => {
     ]);
     expect(notice).toBe("Bank emails stopped arriving on Nov 2.");
   });
+
+  it("gives no notice once a stopped connection is disconnected (006 EC: the stopped notice disappears)", () => {
+    const stopped = { connection: { ...base, lastSeenAt: "2026-10-29T15:00:00Z" }, stale: true };
+    expect(staleNotice([stopped])).not.toBeNull();
+    // A list read while the disconnection completed can still carry the stale flag.
+    expect(staleNotice([{ ...stopped, connection: { ...stopped.connection, status: "revoked", revokedAt: "2026-12-03T20:00:00Z" } }])).toBeNull();
+    expect(staleNotice([{ connection: { ...stopped.connection, status: "revoked" }, stale: false }])).toBeNull();
+  });
 });

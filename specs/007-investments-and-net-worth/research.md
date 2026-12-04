@@ -71,7 +71,9 @@ result in one `TransactWriteItems`:
    so a sale is checked against everything bought that day. Each buy adds its units and
    `grossCents + commissionCents` of cost. Each sell removes
    `roundHalfEven(costBasis × sold ÷ quantity)` of cost and realizes
-   `gross − commission − costRemoved`. A sale larger than the units held at that point stops
+   `gross − commission − costRemoved`. The product `costBasis × sold` is computed with
+   `BigInt`, as the value is (R2): a cost of $100,000 (10⁷ cents) times 1,000 units (10¹¹ in
+   `quantityE8`) is already past 2⁵³. A sale larger than the units held at that point stops
    the replay with `SaleTooLargeError` (409), naming the sale's id, date, and units.
 3. Write the transaction item (put, update with its `version`, or delete with its
    `version`), the `HOLDING#<brokerId>#<ticker>` item as a whole `Put` with a `version`

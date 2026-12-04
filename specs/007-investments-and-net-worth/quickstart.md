@@ -25,7 +25,8 @@ Expected (every external call mocked; constitution IV):
 - `shared/units.ts`: "0.00271234" → 271234 exactly, a 9th decimal refused, `formatUnits`
   drops trailing zeros (SC-008).
 - `InvestmentTxRepository.listTrades` and `get` send `ConsistentRead: true` (R1).
-- `HoldingCalculator.replay`: average cost on a sale; buys before sells on one date; a
+- `HoldingCalculator.replay`: average cost on a sale, exact at the schema's largest quantity
+  (`BigInt`); buys before sells on one date; a
   back-dated sale larger than the units held on its date refused with that sale named; the
   steps add up to the cost and realized gain (research R3, R10).
 - `InvestmentService`: each type's cash, holding, and month deltas; a derived fee stored as

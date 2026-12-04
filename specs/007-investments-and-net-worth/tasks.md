@@ -228,7 +228,7 @@ and check "How this is calculated" by hand to the cent (quickstart.md §3 rows 1
 
 ### Tests for User Story 5 ⚠️
 
-- [ ] T075 [P] [US5] Write `api/test/unit/valuation-service.liquidation.test.ts`: per broker, each priced holding's value less its sell fee for its asset class, plus cash, less the withdrawal fee once when the proceeds are above zero; `grossCents = netToBankCents + sellFeesCents + withdrawalFeeCents`; every deduction carries its explanation; `negativeCash`; unpriced holdings left out and listed; `priceTime` the oldest market time; `totalCents` the sum; it reads prices with `PriceClient.cached` and never calls the price provider, even for a stale price (S5.1–S5.7, FR-033–FR-036, SC-005, SC-007; research R7, R8; `data-model.md` BrokerExit, HoldingExit, Liquidation)
+- [ ] T075 [P] [US5] Write `api/test/unit/valuation-service.liquidation.test.ts`: per broker, each priced holding's value less its sell fee for its asset class, plus cash, less the withdrawal fee once when the proceeds are above zero; `grossCents = netToBankCents + sellFeesCents + withdrawalFeeCents`; every deduction carries its explanation; `negativeCash`; unpriced holdings left out and listed; `priceTime` the oldest market time; `totalCents` the sum; it reads prices with `PriceClient.cached` and never calls the price provider, even for a stale price; the selling estimate of 100 holdings at three brokers is computed well under 1 second (S5.1–S5.7, FR-033–FR-036, SC-005, SC-006, SC-007; research R7, R8; `data-model.md` BrokerExit, HoldingExit, Liquidation)
 - [ ] T076 [P] [US5] Extend `api/test/unit/portfolio-router.test.ts` with `GET /api/portfolio/liquidation`
 - [ ] T077 [P] [US5] Write `app/lib/portfolio-loader.test.ts`: the loader requests the valuation before the selling estimate, and the brokers and flows in parallel with both (research R7); extend `app/lib/portfolio-labels.test.ts` for the "If sold today" tile, "You would receive {amount}", "Prices as of {time}. Before taxes. An estimate, not a recommendation.", the legend, and the lines of "How this is calculated" (S5.2–S5.4)
 
@@ -274,7 +274,7 @@ rows 17, 18, 30).
 
 - [ ] T088 [P] Extend `api/test/unit/logging.test.ts`: price refreshes log only the ticker, provider, HTTP status, and error code, and investment writes only the transaction id and type; no log carries units, prices, amounts, fees, or broker names (constitution VII; research R18)
 - [ ] T089 Check `/portfolio` (`app/(app)/portfolio/page.tsx`) at 360 × 640 px on each tab, with no brokers, with brokers and no transactions, with holdings, with a stale price, and with an unpriced holding: no horizontal scrolling, nothing cut off, contrast 4.5:1, the loading and error states shown (class diagram 2b rules 7 and 8), and no text that recommends or projects (FR-041, SC-010); fix what fails in the page's own files
-- [ ] T090 On the deployed app, run every row of quickstart.md §3 with a new test user, including those no story phase recorded; time a save of each type and confirm each is under 1 second (SC-001); and record the results in `specs/007-investments-and-net-worth/demo.md`
+- [ ] T090 On the deployed app, run every row of quickstart.md §3 with a new test user, including those no story phase recorded; time a save of each type and confirm each is under 1 second, and time one buy of a known ticker from opening the form to the toast and confirm it takes under one minute (SC-001); and record the results in `specs/007-investments-and-net-worth/demo.md`
 
 ---
 

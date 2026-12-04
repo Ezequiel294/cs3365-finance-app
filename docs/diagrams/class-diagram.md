@@ -2171,6 +2171,7 @@ classDiagram
         +putItem(tx) TransactItem
         +updateItem(tx, expectedVersion) TransactItem
         +deleteItem(tx, expectedVersion) TransactItem
+        +moveItems(before, after, expectedVersion) TransactItem[]
     }
     class AggregateRepository {
         +getMonth(userId, month, dimension) SpendingRollup[]
@@ -2179,6 +2180,7 @@ classDiagram
         +getInvestmentMonths(userId, months) InvestmentMonthRollup[]
         +querySlices(userId, from, to) SpendingSlice[]
         +addItems(deltas) TransactItem[]
+        +getHolding(userId, brokerId, ticker) Holding
         +getHoldings(userId) Holding[]
         +getCash(userId) BrokerCash[]
         +holdingItem(userId, holding, expectedVersion) TransactItem
@@ -2189,6 +2191,7 @@ classDiagram
         +putFxLatest(rate) void
         +markFxFailure(at) void
         +getCurrencyCounts(userId) CurrencyCount[]
+        +getPrice(ticker) Price
         +getPrices(tickers) Price[]
         +putPrice(price) void
         +markPriceFailure(ticker, error, at) void
@@ -2299,8 +2302,10 @@ queries the user's `INV#` items with `DynamoStore.query(..., {consistent: true})
 always sees every committed trade; `get` is the same consistent query filtered on `id`, and
 `listAll(userId)` is the unfiltered query. `putItem`, `updateItem`, and `deleteItem` return
 `TransactItem`s, so a correction that moves the date deletes the old item and puts the new one
-in the same `TransactWriteItems`. `AggregateRepository.holdingItem` is a whole `Put` of the
-`HOLDING#` item conditioned on its `version`, `deleteHoldingItem` removes it when no trade is
+in the same `TransactWriteItems` (`moveItems`). `AggregateRepository.getHolding` reads the one
+`HOLDING#` item with `ConsistentRead` before the trades, so the replay writes against the version
+it read; `holdingItem` is a whole `Put` of the
+`HOLDING#` item conditioned on that `version` (or on no item for a first buy), `deleteHoldingItem` removes it when no trade is
 left, and `cashDelta` and `investMonthDelta` are `ADD` updates of `CASH#<brokerId>` and
 `MONTH#<yyyy-mm>#INV`. `PRICE#<ticker>` / `LATEST` items are read by `getPrices` (a
 `BatchGet`), written whole by `putPrice` (with `ttl` 30 days ahead), `markPriceFailure` sets

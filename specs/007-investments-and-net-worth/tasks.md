@@ -67,7 +67,10 @@ confirms the baseline (constitution V).
 **Goal**: Add a broker by name, record buys and sells by hand with units to 8 decimals, look up
 a ticker's name and price, see each holding's units and cost and each broker's cash, and
 correct a trade, with every buy or sell write replaying the holding and refusing a sale larger
-than what was held on its date.
+than what was held on its date. The write also adds each transaction's monthly sums
+(`MONTH#<yyyy-mm>#INV`), although only US4's chart reads them: they belong to the
+transaction's one `TransactWriteItems`, and adding them later would leave earlier
+transactions out of the monthly figures (research R4).
 
 **Independent Test**: With no brokers, open Portfolio, add a broker, record a buy of 0.6533
 units of VT, see the holding with its units, broker, and cost; correct the units to 0.6534;

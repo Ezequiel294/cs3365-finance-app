@@ -586,5 +586,15 @@ with a message naming that sale.
 - **Rounding.** Each fee and each holding's value is rounded half to even to the cent once,
   from exact inputs; totals are sums of those figures, so the parts shown always add up to
   the total shown.
+- **Diagrams to update.** The design differs from this spec in four places, and the plan
+  updates, in the same pull request: units to 8 decimal places rather than 6 (FR-004) in the
+  investment transaction and holding of section 1b of the class diagram, the value formula of
+  section 10b, and the 07 sequence diagrams (their introduction, the quantities in 07-S01 and
+  07-S04, and the valuation step of 07-S02); removing an investment transaction (07-S07), with
+  a new 07-S07 sequence diagram that shows the refused removal, the removal and the refused
+  correction in section 10a, and 07-S07 in the story table of the sequences README; and, on
+  the Portfolio page in section 2d, the Remove action and its confirmation on the
+  Transactions tab, the disclosure of a holding's cost and gain (FR-039), and the page's
+  error state (FR-022a).
 - **Depends on.** Sign-in and per-user data from feature 001. No other feature's data is
   read: investments do not touch transactions, budgets, or the dashboard.

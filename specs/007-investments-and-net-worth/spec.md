@@ -159,6 +159,13 @@ holding's last known price labelled with its age instead of presented as current
    holding it says "{ticker} is your only holding." instead.
 9. **Given** brokers but no investment transactions, **When** the user opens Portfolio,
    **Then** the page says "No investments recorded yet" and offers "Record a transaction".
+10. **Given** the user opens Portfolio, **When** its figures are still loading, **Then** a
+    placeholder in the shape of the page is shown, with no figure that could be mistaken for
+    a real value.
+11. **Given** the portfolio's figures cannot be loaded (for example, the service fails),
+    **When** the user opens Portfolio, **Then** the page shows its own error message with a
+    way to try again, the navigation and the rest of the app stay usable, and the whole
+    screen is never replaced by an error.
 
 ---
 
@@ -429,6 +436,10 @@ with a message naming that sale.
   the gain or loss of all priced holdings; how the value splits across holdings; and each
   holding in a table with its broker, units, cost, price, value, and gain, with a cash row
   per broker.
+
+- **FR-022a**: The Portfolio page MUST show a placeholder in its own shape while it loads,
+  and, when its figures cannot be loaded, its own error message with a way to try again,
+  without replacing the whole screen (07-S02 scenarios 10 and 11).
 
 **Fees (07-S03)**
 

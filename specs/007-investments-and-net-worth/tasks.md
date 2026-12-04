@@ -56,7 +56,7 @@ confirms the baseline (constitution V).
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T006 Confirm feature 006's baseline: its tasks are checked, `npm test` and `npm run typecheck` pass on this branch, the 006 stacks are deployed, and `api/test/unit/outbound-calls.test.ts` exists (006 research R9); record the baseline commit in `specs/007-investments-and-net-worth/demo.md`
+- [X] T006 Confirm feature 006's baseline: its tasks are checked, `npm test` and `npm run typecheck` pass on this branch, the 006 stacks are deployed, and `api/test/unit/outbound-calls.test.ts` exists (006 research R9); record the baseline commit in `specs/007-investments-and-net-worth/demo.md`
 
 **Checkpoint**: Foundation ready; user story work can begin
 

@@ -7,8 +7,8 @@ those of [001's quickstart](../001-accounts-and-transaction-ingestion/quickstart
 (sections 1 to 3); `<aws-env>` means the AWS variables of `docs/aws-environment.md`.
 
 Feature 007 is implemented after feature 006's tasks are done (constitution V, dependency
-order). It needs no backfill: no investment data exists before it. The Twelve Data parameter
-is optional; without it only Yahoo is used (research R6).
+order). It needs no backfill: no investment data exists before it, and no parameter: the
+price source needs no key (research R6).
 
 ## 1. Automated tests
 
@@ -41,8 +41,8 @@ Expected (every external call mocked; constitution IV):
   claim uses the stored price; the 7-second budget leaves the rest stale; a CAD quote
   converted with `USDCAD=X`; a `GBp` quote divided by 100; a price over 30 days old treated as
   missing (R6, R7).
-- `YahooChartPriceProvider` and `TwelveDataPriceProvider` on mocked responses: 200, 404, 429,
-  timeout, and Twelve Data's `"status":"error"` body; no key parameter means no Twelve Data.
+- `YahooChartPriceProvider` on mocked responses: 200, 404, 429, 5xx, a timeout, and a body
+  without `regularMarketPrice`.
 - `ValuationService`: values with `BigInt` for half a bitcoin; `priceTime` is the oldest
   market time; unpriced holdings out of the totals; the selling estimate's per-broker
   invariant; no withdrawal fee at zero or less; 100 holdings valued well under 1 second
@@ -51,18 +51,16 @@ Expected (every external call mocked; constitution IV):
   `DELETE` without a version.
 - `portfolio-labels.ts`: every line of the wording table.
 - The `infra` synth test finds the `InvestmentTransactions` table with no secondary index,
-  `Aggregates` with TTL on `ttl`, `ApiFn` allowed to read and write the new table and to call
-  `ssm:GetParameter` on `/FinanceApp/prices/twelvedata-api-key` only, and still no
-  `AWS::SSM::Parameter`.
-- Feature 006's outbound-calls test passes with the two price providers on its allowed list
+  `Aggregates` with TTL on `ttl`, `ApiFn` allowed to read and write the new table, no new
+  SSM permission, and still no `AWS::SSM::Parameter`.
+- Feature 006's outbound-calls test passes with the Yahoo provider on its allowed list
   (R17).
 
 ## 2. Deploy
 
 The Data stack adds the `InvestmentTransactions` table and turns on TTL for `Aggregates`
-(updated in place). The Api stack adds the table's name to `ApiFn`'s environment, its grant,
-and the one `ssm:GetParameter` permission. The Web stack deploys the new page. Deploy the
-three stacks in order, as in 001's quickstart, one at a time.
+(updated in place). The Api stack adds the table's name to `ApiFn`'s environment and its grant.
+The Web stack deploys the new page. Deploy the three stacks in order, as in 001's quickstart, one at a time.
 
 ## 3. Scenarios on the deployed app
 

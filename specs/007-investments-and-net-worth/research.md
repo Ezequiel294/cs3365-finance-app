@@ -139,23 +139,32 @@ parsing of the user's text.
 
 ## R6 — The price source
 
-**Decision.** As designed (class diagram §10b): `YahooChartPriceProvider` first, with
-`User-Agent: Mozilla/5.0` and a 4-second timeout; `TwelveDataPriceProvider` only when the
-parameter `/FinanceApp/prices/twelvedata-api-key` exists; `FallbackPriceProvider` tries them
-in order. The key is read once per container with `GetParameter` and decryption; a
-`ParameterNotFound` means no fallback, and no other error is fatal either. `ApiFn` gets
-`ssm:GetParameter` on that one parameter. Quotes in another currency are converted with the
-provider's `USD{CUR}=X` pair, itself cached as a `PRICE#` item; `GBp`, `ZAc`, and `ILA` are
-divided by 100 first. A currency with no pair gives `UNSUPPORTED_CURRENCY`.
+**Decision.** `YahooChartPriceProvider` is the only provider, behind the design's
+`MarketPriceProvider` interface (class diagram §10b), with `User-Agent: Mozilla/5.0` and a
+4-second timeout. The design's `TwelveDataPriceProvider` and `FallbackPriceProvider` are not
+built, and `ApiFn` reads no price parameter. Quotes in another currency are converted with
+Yahoo's `USD{CUR}=X` pair, itself cached as a `PRICE#` item; `GBp`, `ZAc`, and `ILA` are
+divided by 100 first. A currency with no pair gives `UNSUPPORTED_CURRENCY`. When Yahoo cannot
+be reached, the last known price is shown with its age (R7, FR-021).
 
 Prices arrive as JSON numbers, so `priceMicros = Math.round(price × 10⁶)` is the one place a
 floating-point number becomes an integer; from there every computation is in integers.
 
-**Rationale.** It is the design and the "Market prices (07)" row. The parameter does not have
-to exist: without it, only Yahoo is used.
+**Rationale.** The fallback could never run here. It needs the parameter
+`/FinanceApp/prices/twelvedata-api-key`, which is not among the account's parameters
+(`aws-environment.md`, "Configuration in Parameter Store"), and the account cannot create
+parameters; so it could not be checked on the deployment either (constitution V). And its
+endpoint returns no trade time, so the design stored the fetch time as `marketTime`: its
+prices would have shown a time labelled as the market's that is not, which "Price time
+(07-S02, 07-S05)" and FR-015 rule out. The resilience the 1-pager asks for ("Loss of the price
+feed degrades the product to last-known prices") comes from the 30-day last known price, not
+from a second provider. The interface stays, so a provider can be added later without
+touching `PriceClient`; the change is recorded in `requirements-changes.md`, "Market prices
+(07)".
 
-**Alternatives considered.** Leaving Twelve Data out until a key exists (constitution V): it
-is already in the design, and its absence costs one `ParameterNotFound` per container.
+**Alternatives considered.** Building the fallback as designed and leaving it inactive: code
+and tests for a path that cannot run on this account, and that would break the price-time
+rule if it ever did.
 
 ## R7 — When prices are refreshed
 
@@ -172,7 +181,7 @@ more than 15 minutes old, at most 4 at a time, except:
   instrument" true when two users open the portfolio at the same moment (SC-004);
 - the refreshes of one request share a budget of 7 seconds. A ticker not refreshed within it
   keeps its stored price, shown with its age, so the page answers within SC-005's 10 seconds
-  even when every provider times out.
+  even when the price source times out on every ticker.
 
 A success puts the whole item (`priceMicros`, `nativePrice`, `nativeCurrency`, `fxRate`,
 `instrumentType`, `name`, `provider`, `marketTime`, `retrievedAt`, `ttl = retrievedAt +
@@ -316,11 +325,10 @@ own transactions (class diagram §1a), which spending excludes.
 
 ## R17 — Outbound calls
 
-**Decision.** The two price providers are the only new outbound calls, and they send only a
+**Decision.** The Yahoo price provider is the only new outbound call, and it sends only a
 ticker. If feature 006's outbound-calls test (006 research R9) exists when this feature is
-built, `api/src/prices/yahoo-chart-price-provider.ts` and
-`api/src/prices/twelve-data-price-provider.ts` are added to its allowed list. No dependency is
-added.
+built, `api/src/prices/yahoo-chart-price-provider.ts` is added to its allowed list. No
+dependency is added.
 
 **Rationale.** Feature 006 is built first (constitution V), and its test fails on a new
 `fetch` outside the list.

@@ -117,7 +117,7 @@ record a sale of part of it; and see a back-dated sale refused (quickstart.md §
 - [ ] T036 [US1] Add `app/actions/investments.ts` with `listBrokers`, `createBroker`, `listInvestments`, `recordInvestment`, `correctInvestment`, `quote`, and `getValuation`, each write revalidating `/portfolio` (contracts/api.md "Server Actions")
 - [ ] T037 [US1] Add Portfolio as the fifth primary item in `app/(app)/ReviewNavSlot.tsx`; add `app/(app)/portfolio/page.tsx` with the three tabs, the two empty states, the Overview's `HoldingsTable` (holding, broker, units, paid, and a cash row per broker), the negative cash banner, and the Transactions tab's `InvestmentTable` (date, type, broker, holding, units, amount, fee with "edited" for `manual`), plus `loading.tsx` (skeleton in the page's shape) and `error.tsx` ("The portfolio could not load." with "Try again") (S1.1, S1.2, S1.11, FR-010, FR-022a)
 - [ ] T038 [US1] Add the client components `RecordInvestmentButton.tsx`, `InvestmentForm.tsx` (Buy and Sell tabs; ticker lookup on leaving the field with name, type, price, asset class pre-selected, and the gross pre-filled; the asset class shown and disabled when the holding exists; units to 8 decimals; date defaulting to today and no later; a fee field sent only when typed; "Correct a transaction" mode), `InvestmentRowActions.tsx` (Edit), `BrokerButton.tsx`, and `BrokerFeesForm.tsx` (name only for now) in `app/(app)/portfolio/` (S1.2–S1.9, FR-008, FR-009)
-- [ ] T039 [US1] Confirm every test of T007–T021 was seen to fail first; build, run all tests and `npm run typecheck`, deploy, run quickstart.md §3 with a broker added without fees: rows 1, 5, 14, 15, and 19; row 8 up to "the buy is saved" (its reason and banner come with US2); and row 16 with the fee unchanged at $0.00 (fees come with US3); and record the demo steps in `specs/007-investments-and-net-worth/demo.md`
+- [ ] T039 [US1] Confirm every test of T007–T021 was seen to fail first; build, run all tests and `npm run typecheck`, deploy, run quickstart.md §3 with a broker added without fees: rows 1, 5, 14, 15, and 19; row 8 up to "the buy is saved" (its reason and banner come with US2); and row 16 with the fee unchanged at $0.00 (fees come with US3); time three saves from "Save" to the toast and check each is under 1 second (SC-001); check that after a record and a correction the Overview shows the change without reloading the page (SC-009, FR-040); and record the demo steps in `specs/007-investments-and-net-worth/demo.md`
 
 **Checkpoint**: A user can record and correct buys and sells by hand and see each holding's units and cost
 
@@ -262,7 +262,7 @@ rows 17, 18, 30).
 
 - [ ] T085 [US6] Add `remove` to `api/src/services/investment-service.ts` and the `DELETE` route to `api/src/routers/investments.ts` (research R9)
 - [ ] T086 [US6] Add `removeInvestment` to `app/actions/investments.ts`; add Remove to `InvestmentRowActions.tsx` through `ConfirmDialog`, with the toast or the refusal message; add the US6 functions to `app/lib/portfolio-labels.ts` (S6.1, S6.3, S6.4)
-- [ ] T087 [US6] Confirm every test of T082–T084 was seen to fail first; build, run all tests, deploy, run quickstart.md §3 rows 17, 18, and 30, and record the demo steps in `specs/007-investments-and-net-worth/demo.md`
+- [ ] T087 [US6] Confirm every test of T082–T084 was seen to fail first; build, run all tests, deploy, run quickstart.md §3 rows 17, 18, and 30, checking that after each removal the tiles, the holdings, and the selling estimate change without reloading the page (SC-009, FR-040), and record the demo steps in `specs/007-investments-and-net-worth/demo.md`
 
 **Checkpoint**: A transaction entered by mistake can be removed, and every figure it counted in changes
 
@@ -274,7 +274,7 @@ rows 17, 18, 30).
 
 - [ ] T088 [P] Extend `api/test/unit/logging.test.ts`: price refreshes log only the ticker, provider, HTTP status, and error code, and investment writes only the transaction id and type; no log carries units, prices, amounts, fees, or broker names (constitution VII; research R18)
 - [ ] T089 Check `/portfolio` (`app/(app)/portfolio/page.tsx`) at 360 × 640 px on each tab, with no brokers, with brokers and no transactions, with holdings, with a stale price, and with an unpriced holding: no horizontal scrolling, nothing cut off, contrast 4.5:1, the loading and error states shown (class diagram 2b rules 7 and 8), and no text that recommends or projects (FR-041, SC-010); fix what fails in the page's own files
-- [ ] T090 On the deployed app, run every row of quickstart.md §3 with a new test user, including those no story phase recorded, and record the results in `specs/007-investments-and-net-worth/demo.md`
+- [ ] T090 On the deployed app, run every row of quickstart.md §3 with a new test user, including those no story phase recorded; time a save of each type and confirm each is under 1 second (SC-001); and record the results in `specs/007-investments-and-net-worth/demo.md`
 
 ---
 

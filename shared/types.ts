@@ -485,7 +485,8 @@ export interface Valuation {
   unrealizedGainCents: number;
   gainBps: number;
   priceTime: string | null;
-  unpriced: { ticker: string; brokerId: string; reason: PriceErrorCode | 'MISSING' }[];
+  /** `currency` names the quote's currency for UNSUPPORTED_CURRENCY (FR-019). */
+  unpriced: { ticker: string; brokerId: string; reason: PriceErrorCode | 'MISSING'; currency?: string }[];
 }
 
 /** What a record, correction, or removal returns (data-model.md InvestmentWriteResult). */

@@ -16,6 +16,13 @@ const MINUTE = 60_000;
 export const FRESH_MS = 15 * MINUTE;
 /** A ticker the source does not know is asked again at most once an hour (FR-020). */
 export const NOT_FOUND_RETRY_MS = 60 * MINUTE;
+/** After an UNAVAILABLE failure a ticker is not asked again for 2 minutes (research R7). */
+export const UNAVAILABLE_PAUSE_MS = 2 * MINUTE;
+/** A last known price is kept 30 days (FR-018); older, it is missing. */
+export const KEEP_MS = 30 * 24 * 60 * MINUTE;
+/** The refreshes of one request share 7 seconds (SC-005) and run 4 at a time. */
+export const BUDGET_MS = 7_000;
+export const CONCURRENCY = 4;
 
 /** Quotes in a hundredth of a currency (research R6). */
 const SUBUNITS: Record<string, string> = { GBp: "GBP", GBX: "GBP", ZAc: "ZAR", ILA: "ILS" };
@@ -57,11 +64,81 @@ export class PriceClient {
     };
   }
 
+  /**
+   * The prices of a valuation (research R7): one BatchGet, then a refresh of each price that is
+   * missing or over 15 minutes old, unless it failed NOT_FOUND within the hour or UNAVAILABLE
+   * within 2 minutes. Each refresh is claimed first; a lost claim keeps the stored price. The
+   * refreshes run 4 at a time within a 7-second budget, and those it does not reach keep their
+   * stored price. A price retrieved over 30 days ago comes back without `priceMicros`.
+   */
+  async prices(tickers: string[]): Promise<Map<string, StoredPrice>> {
+    const unique = [...new Set(tickers)];
+    const out = new Map<string, StoredPrice>();
+    if (!unique.length) return out;
+    for (const p of await this.deps.store.getPrices(unique)) out.set(p.ticker, p);
+    const now = this.deps.clock.now();
+    const due = unique.filter((t) => this.due(out.get(t), now));
+    if (due.length) {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let open = true;
+      const budget = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          open = false;
+          resolve();
+        }, BUDGET_MS);
+      });
+      const queue = [...due];
+      const worker = async () => {
+        while (open && queue.length) {
+          const t = queue.shift()!;
+          const refreshed = await this.claimAndRefresh(t, out.get(t));
+          if (refreshed && open) out.set(t, refreshed);
+        }
+      };
+      const work = Promise.all(Array.from({ length: Math.min(CONCURRENCY, due.length) }, worker));
+      await Promise.race([work, budget]);
+      open = false;
+      clearTimeout(timer);
+    }
+    for (const [t, p] of out) {
+      if (p.priceMicros !== undefined && age(p.retrievedAt, now) > KEEP_MS) {
+        const { priceMicros: _gone, ...rest } = p;
+        out.set(t, rest);
+      }
+    }
+    return out;
+  }
+
+  /** Whether a stored price needs a refresh now (FR-016, FR-020; research R7). */
+  private due(stored: StoredPrice | undefined, now: Date): boolean {
+    if (stored?.priceMicros !== undefined && age(stored.retrievedAt, now) <= FRESH_MS) return false;
+    if ((stored?.lastError === "NOT_FOUND" || stored?.lastError === "UNSUPPORTED_CURRENCY") && age(stored.lastAttemptAt, now) < NOT_FOUND_RETRY_MS) return false;
+    if (stored?.lastError === "UNAVAILABLE" && age(stored.lastAttemptAt, now) < UNAVAILABLE_PAUSE_MS) return false;
+    return true;
+  }
+
+  /** The claimed refresh of one ticker: the new item, the stored one with its failure, or undefined. */
+  private async claimAndRefresh(ticker: string, stored: StoredPrice | undefined): Promise<StoredPrice | undefined> {
+    const at = this.deps.clock.now().toISOString();
+    try {
+      if (!(await this.deps.store.claimPriceRefresh(ticker, at))) return stored;
+    } catch {
+      return stored;
+    }
+    try {
+      return await this.refresh(ticker, stored);
+    } catch (e) {
+      const code: PriceErrorCode = e instanceof PriceError ? e.code : "UNAVAILABLE";
+      return { ...(stored ?? { ticker }), lastError: code, lastAttemptAt: at };
+    }
+  }
+
   /** The stored price if it is fresh, or a refreshed one; throws a PriceError otherwise. */
   private async fresh(ticker: string, stored: StoredPrice | undefined): Promise<StoredPrice> {
     const now = this.deps.clock.now();
     if (stored?.priceMicros !== undefined && age(stored.retrievedAt, now) <= FRESH_MS) return stored;
     if (stored?.lastError === "NOT_FOUND" && age(stored.lastAttemptAt, now) < NOT_FOUND_RETRY_MS) throw new PriceError("NOT_FOUND");
+    if (stored?.lastError === "UNSUPPORTED_CURRENCY" && age(stored.lastAttemptAt, now) < NOT_FOUND_RETRY_MS) throw new PriceError("UNSUPPORTED_CURRENCY");
     return this.refresh(ticker, stored);
   }
 
@@ -89,7 +166,8 @@ export class PriceClient {
       return item;
     } catch (e) {
       const code: PriceErrorCode = e instanceof PriceError ? e.code : "UNAVAILABLE";
-      if (code !== "UNAVAILABLE" && stored?.priceMicros === undefined) await this.deps.store.putPrice({ ticker, lastError: code, lastAttemptAt: at });
+      // The last known price stays; only the failure, its time, and the ttl change (R7).
+      await this.deps.store.markPriceFailure(ticker, code, at);
       this.logger.warn("price unavailable", { ticker, errorCode: code });
       throw e instanceof PriceError ? e : new PriceError(code);
     }

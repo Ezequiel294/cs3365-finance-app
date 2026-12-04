@@ -176,3 +176,83 @@ once (SC-004). `ApiFn`'s log group (`FinanceAppP3Api-ApiFnLogsADB874AE-t8wFVwPa7
 Needs a person (Cognito sign-in): the page in a browser (rows 1, 3–6 of the steps above), the
 time from "Save" to the toast (SC-001), and the Overview changing after a save without a
 reload (SC-009); the API side of each is verified above.
+
+## Phase 4: US2 (07-S02) See my holdings at current prices
+
+What it shows: each holding is valued at a shared price that refreshes when the page opens
+(claimed by one request, 4 at a time, within a 7-second budget, paused 2 minutes after an
+outage and an hour after an unknown ticker); every price carries its market time; the header
+states the oldest; a price that could not be refreshed shows its age; a holding without a
+usable price is left out of the totals with its reason; and a quote in another currency is
+converted to dollars.
+
+### Demo steps (in a browser, as a person would)
+
+1. With VT, BTC-USD, SHOP.TO, and VTX recorded at Hapi, open Portfolio. The header reads
+   "Prices as of {oldest market time, with its date}"; the tiles show Market value ("4
+   holdings at 1 broker"), "Paid, fees included", and "Gain or loss" with its percentage.
+2. "What I hold" splits the value of VT, BTC-USD, and SHOP.TO with each share; the holdings
+   table shows each price with its market time, value, and gain; VTX shows "VTX is not a
+   Yahoo Finance ticker", and the banner reads "VTX could not be priced and are left out of
+   the totals."
+3. Open the page again within 15 minutes: the same prices; after 15 minutes, the prices
+   refresh on their own.
+
+### Tests first (T040–T044)
+
+New: `api/test/unit/prices/price-client.prices.test.ts`, `valuation-service.value.test.ts`,
+and `app/lib/segments.test.ts`; extended: `aggregate-repository.investments.test.ts`,
+`portfolio-router.test.ts`, `portfolio-labels.test.ts`, and the fake price store (BatchGet,
+claim, failure mark) and provider (a gate to hold a refresh in flight). Run before any code
+(`~/tmp/p007/us2-red.log`): 6 of 8 files failed, 28 tests.
+
+| Test file | Seen failing first |
+|---|---|
+| `price-client.prices` (new) | 11 of 11 failed (no `prices`) |
+| `valuation-service.value` (new) | 7 of 7 failed (no prices in the valuation) |
+| `aggregate-repository.investments` | 3 of 14 failed (the 3 new: no `getPrices`, `claimPriceRefresh`, `markPriceFailure`) |
+| `portfolio-router` | 2 of 9 failed (the 2 new: no prices in the valuation) |
+| `portfolio-labels` | 5 of 13 failed (the 5 new) |
+| `segments` (new) | the file failed: `./segments` did not exist |
+
+US1's valuation router test now gives VT a price, since the totals count priced holdings
+only (FR-022).
+
+### Implementation (T045–T049)
+
+`AggregateRepository.getPrices` (one `BatchGetItem`), `claimPriceRefresh` (`SET
+lastAttemptAt` if it is absent or older than 20 s), and `markPriceFailure` (only `lastError`,
+`lastAttemptAt`, `ttl`, and the ticker); `PriceClient.prices` with the claim, the 4-wide pool,
+the 7-second budget, the 2-minute and 1-hour pauses (an unsupported currency is paused like an
+unknown ticker), and the 30-day rule, with `quote` now marking a failure instead of
+overwriting a price; `ValuationService.value` with `holdingValueCents` (BigInt), gains,
+shares, staleness, the oldest market time, and `unpriced` (with the currency of an
+unsupported quote); `app/lib/segments.ts` and the server chart `SegmentedBar`; and the page's
+subtitle and "Some prices are older" badge, the unpriced banner, `PortfolioOverview` (three
+tiles and "What I hold", or "{ticker} is your only holding."), and the price, value, and gain
+columns of `HoldingsTable` with the stale badge or the reason.
+
+`npx vitest run`: 134 files, 1036 tests, all pass. `npm run typecheck`: clean.
+
+### Deploy
+
+`~/tmp/p007/deploy.sh us2`: Data no changes; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`. No resource or grant added.
+
+### Verified on the deployed app (quickstart.md §3 rows 8, 9, 20, 22)
+
+`~/tmp/p007/verify-us2.mjs`, user `synthetic-p3-007c`, holding VT, BTC-USD, VTX, and SHOP.TO
+at Hapi: 12 of 12 checks passed.
+
+| Row | Result |
+|---|---|
+| 22 | `quote SHOP.TO`: currency `CAD`, priced in dollars through `USDCAD=X` (cached as its own `PRICE#` item) ✅ |
+| 9 | Each priced holding has its price, market time, value, gain, and share; the totals count the priced holdings (paid $451.22); `priceTime` is the oldest market time (VT's) ✅ |
+| 8 (the rest) | VTX in `unpriced` with `NOT_FOUND`, no value, out of the totals ✅ |
+| 20, SC-004 | Two valuations and a quote within a minute: one Yahoo call each for SHOP.TO, `USDCAD=X`, and BTC-USD, and none for VT, whose price US1's run had stored 12 minutes earlier; the second valuation took 20 ms (cache) against 222 ms for the first ✅ |
+| 20, R18 | The run's price log lines carry `ticker`, `provider`, and `status` only, and never the user's id ✅ |
+
+Row 21 (a refresh after 15 minutes) is recorded with US3's run below, which reads the same
+prices more than 15 minutes later. Rows 23 (the placeholder on a throttled connection) and the
+page itself need a person; 07-S02 scenario 4 (a stale price that could not be refreshed,
+SC-005) and scenario 11 (the error state) are shown by the unit tests, as quickstart.md says.

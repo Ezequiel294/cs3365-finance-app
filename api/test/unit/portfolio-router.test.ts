@@ -71,6 +71,7 @@ describe("GET /api/portfolio/quote", () => {
 
 describe("GET /api/portfolio/valuation (US1: units, cost, and cash)", () => {
   it("returns each holding with units above zero, its broker, and cost, and each broker's cash", async () => {
+    provider.set("VT", { price: 155 });
     await call({ method: "POST", path: "/api/investments/transactions", body: { type: "BUY", brokerId: "b1", localDate: "2026-11-02", ticker: "VT", assetClass: "SECURITY", quantityE8: 65_330_000, grossCents: 10_122 } });
     await call({ method: "POST", path: "/api/investments/transactions", body: { type: "BUY", brokerId: "b1", localDate: "2026-11-02", ticker: "BTC-USD", assetClass: "CRYPTO", quantityE8: 271_234, grossCents: 20_000 } });
     await call({ method: "POST", path: "/api/investments/transactions", body: { type: "SELL", brokerId: "b1", localDate: "2026-11-03", ticker: "BTC-USD", quantityE8: 271_234, grossCents: 21_000 } });
@@ -88,5 +89,28 @@ describe("GET /api/portfolio/valuation (US1: units, cost, and cash)", () => {
     const other = await call({ method: "GET", path: "/api/portfolio/valuation", sub: "user-2" });
     expect(other.body.holdings).toEqual([]);
     expect(other.body.cash).toEqual([]);
+  });
+});
+
+// 007 T043: the full Valuation, and never a failure because the price source is down (FR-021).
+describe("GET /api/portfolio/valuation (US2: prices)", () => {
+  const buy = { type: "BUY", brokerId: "b1", localDate: "2026-11-02", ticker: "VT", assetClass: "SECURITY", quantityE8: 100_000_000, grossCents: 10_000 };
+
+  it("answers the full Valuation with each price and its market time", async () => {
+    await call({ method: "POST", path: "/api/investments/transactions", body: buy });
+    provider.set("VT", { price: 150, marketTime: "2026-12-01T21:00:00.000Z" });
+    const r = await call({ method: "GET", path: "/api/portfolio/valuation" });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ totalValueCents: 15_000, totalCostBasisCents: 10_000, unrealizedGainCents: 5_000, gainBps: 5_000, priceTime: "2026-12-01T21:00:00.000Z", unpriced: [] });
+    expect(r.body.holdings[0]).toMatchObject({ marketValueCents: 15_000, stale: false, price: { priceMicros: 150_000_000, marketTime: "2026-12-01T21:00:00.000Z" } });
+  });
+
+  it("answers 200 with the holding unpriced when the price source is down", async () => {
+    await call({ method: "POST", path: "/api/investments/transactions", body: buy });
+    provider.set("VT", "UNAVAILABLE");
+    const r = await call({ method: "GET", path: "/api/portfolio/valuation" });
+    expect(r.status).toBe(200);
+    expect(r.body.unpriced).toEqual([{ ticker: "VT", brokerId: "b1", reason: "UNAVAILABLE" }]);
+    expect(r.body.totalValueCents).toBe(0);
   });
 });

@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   ASSET_CLASS_NAMES,
+  SOME_PRICES_OLDER,
+  TILES,
+  holdingsCaption,
+  onlyHolding,
+  priceText,
+  pricesAsOf,
+  reasonText,
+  staleAge,
+  unpricedBanner,
   EMPTY_NO_BROKERS,
   EMPTY_NO_TRANSACTIONS,
   FUTURE_DATE,
@@ -60,5 +69,48 @@ describe("portfolio labels, US1", () => {
   it("the page error and the nav item", () => {
     expect(PAGE_ERROR).toEqual({ title: "The portfolio could not load.", retry: "Try again" });
     expect(NAV_ITEM).toBe("Portfolio");
+  });
+});
+
+// 007 T044: the US2 lines (S2.1, S2.2, S2.4, S2.5, S2.8; class diagram §2d Portfolio).
+describe("portfolio labels, US2", () => {
+  it("'Prices as of {time}' in Costa Rica time with its date", () => {
+    expect(pricesAsOf("2026-12-01T21:00:00.000Z")).toBe("Prices as of Dec 1, 3:00 PM");
+    expect(pricesAsOf("2026-12-02T05:30:00.000Z")).toBe("Prices as of Dec 1, 11:30 PM");
+  });
+
+  it("the stale badge and its age", () => {
+    expect(SOME_PRICES_OLDER).toBe("Some prices are older");
+    expect(staleAge(20)).toBe("from 20 min ago");
+    expect(staleAge(200)).toBe("from 3 h ago");
+    expect(staleAge(3 * 24 * 60)).toBe("from 3 days ago");
+  });
+
+  it("the three reasons, and the unpriced banner", () => {
+    expect(reasonText({ ticker: "VTX", reason: "NOT_FOUND" })).toBe("VTX is not a Yahoo Finance ticker");
+    expect(reasonText({ ticker: "VT", reason: "UNAVAILABLE" })).toBe("Price service unavailable, retrying");
+    expect(reasonText({ ticker: "VT", reason: "MISSING" })).toBe("Price service unavailable, retrying");
+    expect(reasonText({ ticker: "ABC", reason: "UNSUPPORTED_CURRENCY", currency: "XYZ" })).toBe("Prices in XYZ are not supported");
+    expect(unpricedBanner(["VTX"])).toBe("VTX could not be priced and are left out of the totals.");
+    expect(unpricedBanner(["VTX", "ABC"])).toBe("VTX and ABC could not be priced and are left out of the totals.");
+    expect(unpricedBanner(["A", "B", "C"])).toBe("A, B, and C could not be priced and are left out of the totals.");
+  });
+
+  it("the tile labels and captions", () => {
+    expect(TILES).toEqual({
+      marketValue: { label: "Market value" },
+      paid: { label: "Paid, fees included", caption: "everything you paid to buy them" },
+      gain: { label: "Gain or loss", caption: "before selling costs" },
+      sold: { label: "If sold today", caption: "after fees, before taxes" },
+    });
+    expect(holdingsCaption(3, 2)).toBe("3 holdings at 2 brokers");
+    expect(holdingsCaption(1, 1)).toBe("1 holding at 1 broker");
+  });
+
+  it("'{ticker} is your only holding.' and a price to the millionth", () => {
+    expect(onlyHolding("VT")).toBe("VT is your only holding.");
+    expect(priceText(155_120_000)).toBe("$155.12");
+    expect(priceText(98_765_432_100)).toBe("$98,765.43");
+    expect(priceText(4_321)).toBe("$0.004321");
   });
 });

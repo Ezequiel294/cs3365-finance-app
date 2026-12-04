@@ -49,3 +49,67 @@ export const assetClassFixed = assetClassFixedMessage;
 export function feeCell(t: { commissionCents: number; commissionSource: CommissionSource }): { amount: string; edited: boolean } {
   return { amount: usd(t.commissionCents), edited: t.commissionSource === "manual" };
 }
+
+// US2 (07-S02): prices, staleness, and the Overview's tiles.
+
+const CR_TIME = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: "America/Costa_Rica" });
+
+/** A market time in Costa Rica time with its date: "Dec 1, 3:00 PM" (FR-015). */
+export function marketTimeText(iso: string): string {
+  return CR_TIME.format(new Date(iso)).replace(/\u202f/g, " ");
+}
+
+/** The header subtitle (class diagram §2d row 1). */
+export const pricesAsOf = (iso: string) => `Prices as of ${marketTimeText(iso)}`;
+
+export const SOME_PRICES_OLDER = "Some prices are older";
+
+/** "from {age} ago" for a stale price (FR-017). */
+export function staleAge(minutes: number): string {
+  if (minutes < 60) return `from ${minutes} min ago`;
+  if (minutes < 48 * 60) return `from ${Math.floor(minutes / 60)} h ago`;
+  return `from ${Math.floor(minutes / (24 * 60))} days ago`;
+}
+
+/** Why a holding has no price, in place of it (FR-018, FR-019). */
+export function reasonText(u: { ticker: string; reason: string; currency?: string }): string {
+  if (u.reason === "NOT_FOUND") return `${u.ticker} is not a Yahoo Finance ticker`;
+  if (u.reason === "UNSUPPORTED_CURRENCY") return `Prices in ${u.currency ?? "this currency"} are not supported`;
+  return "Price service unavailable, retrying";
+}
+
+function list(items: string[]): string {
+  if (items.length <= 1) return items.join("");
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(", ")}, and ${items.at(-1)}`;
+}
+
+/** "{tickers} could not be priced and are left out of the totals." */
+export const unpricedBanner = (tickers: string[]) => `${list(tickers)} could not be priced and are left out of the totals.`;
+
+export const TILES = {
+  marketValue: { label: "Market value" },
+  paid: { label: "Paid, fees included", caption: "everything you paid to buy them" },
+  gain: { label: "Gain or loss", caption: "before selling costs" },
+  sold: { label: "If sold today", caption: "after fees, before taxes" },
+};
+
+/** "{n} holdings at {m} brokers", the Market value caption. */
+export function holdingsCaption(n: number, m: number): string {
+  return `${n} ${n === 1 ? "holding" : "holdings"} at ${m} ${m === 1 ? "broker" : "brokers"}`;
+}
+
+/** "What I hold" with one holding draws no bar. */
+export const onlyHolding = (ticker: string) => `${ticker} is your only holding.`;
+
+/** A price: cents from $1 up, otherwise to the millionth (FR-042). */
+export function priceText(priceMicros: number): string {
+  if (priceMicros >= 1_000_000) return usd(Math.round(priceMicros / 10_000));
+  return `$${(priceMicros / 1_000_000).toFixed(6).replace(/0+$/, "")}`;
+}
+
+/** A share in basis points as a percent: 2500 → "25%", 3333 → "33.3%". */
+export function shareText(bps: number): string {
+  const pct = bps / 100;
+  return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+}

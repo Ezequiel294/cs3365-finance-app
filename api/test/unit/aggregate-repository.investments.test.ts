@@ -108,3 +108,39 @@ describe("prices (global, research R7)", () => {
     expect(JSON.stringify(item)).not.toContain("USER#");
   });
 });
+
+// 007 T041: the price reads and writes of the valuation (research R7).
+describe("price batch, claim, and failure (research R7)", () => {
+  it("getPrices is one BatchGet of the PRICE# keys", async () => {
+    const { BatchGetCommand } = await import("@aws-sdk/lib-dynamodb");
+    ddb.on(BatchGetCommand).resolves({ Responses: { Aggregates: [{ PK: "PRICE#VT", SK: "LATEST", ticker: "VT", priceMicros: 1 }] } });
+    expect(await repo().getPrices(["VT", "BTC-USD"])).toEqual([{ ticker: "VT", priceMicros: 1 }]);
+    const calls = ddb.commandCalls(BatchGetCommand);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args[0].input.RequestItems!.Aggregates.Keys).toEqual([{ PK: "PRICE#VT", SK: "LATEST" }, { PK: "PRICE#BTC-USD", SK: "LATEST" }]);
+    expect(await repo().getPrices([])).toEqual([]);
+  });
+
+  it("claimPriceRefresh conditionally sets lastAttemptAt and answers false when the condition fails", async () => {
+    const { UpdateCommand } = await import("@aws-sdk/lib-dynamodb");
+    ddb.on(UpdateCommand).resolvesOnce({}).rejectsOnce(Object.assign(new Error("no"), { name: "ConditionalCheckFailedException" }));
+    expect(await repo().claimPriceRefresh("VT", "2026-12-01T22:00:00.000Z")).toBe(true);
+    expect(await repo().claimPriceRefresh("VT", "2026-12-01T22:00:00.000Z")).toBe(false);
+    const input = ddb.commandCalls(UpdateCommand)[0].args[0].input;
+    expect(input.Key).toEqual({ PK: "PRICE#VT", SK: "LATEST" });
+    expect(input.UpdateExpression).toBe("SET #a = :now, #t = :ticker");
+    expect(input.ConditionExpression).toBe("attribute_not_exists(#a) OR #a < :cutoff");
+    expect(input.ExpressionAttributeValues).toEqual({ ":now": "2026-12-01T22:00:00.000Z", ":cutoff": "2026-12-01T21:59:40.000Z", ":ticker": "VT" });
+  });
+
+  it("markPriceFailure updates only lastError, lastAttemptAt, and ttl", async () => {
+    const { UpdateCommand } = await import("@aws-sdk/lib-dynamodb");
+    ddb.on(UpdateCommand).resolves({});
+    await repo().markPriceFailure("VT", "UNAVAILABLE", "2026-12-01T22:00:00.000Z");
+    const input = ddb.commandCalls(UpdateCommand)[0].args[0].input;
+    expect(input.Key).toEqual({ PK: "PRICE#VT", SK: "LATEST" });
+    expect(input.UpdateExpression).toBe("SET #e = :e, #a = :a, #ttl = :ttl, #t = :ticker");
+    expect(input.ExpressionAttributeNames).toEqual({ "#e": "lastError", "#a": "lastAttemptAt", "#ttl": "ttl", "#t": "ticker" });
+    expect(input.ExpressionAttributeValues).toEqual({ ":e": "UNAVAILABLE", ":a": "2026-12-01T22:00:00.000Z", ":ttl": Date.parse("2026-12-01T22:00:00.000Z") / 1000 + 30 * 86_400, ":ticker": "VT" });
+  });
+});

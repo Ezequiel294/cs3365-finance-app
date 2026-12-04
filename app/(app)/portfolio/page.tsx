@@ -1,12 +1,13 @@
 import { getValuation, listBrokers, listInvestments } from "@/app/actions/investments";
 import { costaRicaToday } from "@/app/lib/combined-estimate";
-import { EMPTY_NO_BROKERS, EMPTY_NO_TRANSACTIONS, negativeCashBanner } from "@/app/lib/portfolio-labels";
+import { EMPTY_NO_BROKERS, EMPTY_NO_TRANSACTIONS, SOME_PRICES_OLDER, negativeCashBanner, pricesAsOf, unpricedBanner } from "@/app/lib/portfolio-labels";
+import { StatusBadge } from "@/app/ui/StatusBadge";
 import { EmptyState } from "@/app/ui/EmptyState";
 import { PageHeader } from "@/app/ui/PageHeader";
 import { Section } from "@/app/ui/Section";
 import { Tabs } from "@/app/ui/Tabs";
 import { BrokerButton } from "./BrokerButton";
-import { HoldingsTable } from "./HoldingsTable";
+import { PortfolioOverview } from "./PortfolioOverview";
 import { InvestmentTable } from "./InvestmentTable";
 import { RecordInvestmentButton } from "./RecordInvestmentButton";
 
@@ -39,9 +40,16 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
   }
 
   const negative = valuation.cash.filter((c) => c.balanceCents < 0);
+  const stale = valuation.holdings.some((h) => h.stale);
+  const subtitle = valuation.priceTime ? (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      {pricesAsOf(valuation.priceTime)}
+      {stale ? <StatusBadge label={SOME_PRICES_OLDER} tone="warning" /> : null}
+    </span>
+  ) : undefined;
   return (
     <>
-      <PageHeader title="Portfolio" primaryAction={record}>
+      <PageHeader title="Portfolio" subtitle={subtitle} primaryAction={record}>
         <Tabs items={TABS} current={tab} basePath="/portfolio" label="Portfolio views" />
       </PageHeader>
       {negative.map((c) => (
@@ -49,13 +57,16 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
           {negativeCashBanner(c.brokerName, c.balanceCents)}
         </p>
       ))}
+      {valuation.unpriced.length ? (
+        <p role="status" className="mb-4 rounded-[6px] border border-warning bg-surface px-3 py-2 text-sm">
+          {unpricedBanner(valuation.unpriced.map((u) => u.ticker))}
+        </p>
+      ) : null}
       {tab === "overview" ? (
         transactions.length === 0 ? (
           <EmptyState title={EMPTY_NO_TRANSACTIONS.title} body="" actions={record} />
         ) : (
-          <Section title="Holdings">
-            <HoldingsTable holdings={valuation.holdings} cash={valuation.cash} />
-          </Section>
+          <PortfolioOverview valuation={valuation} brokerCount={brokers.length} />
         )
       ) : null}
       {tab === "transactions" ? (

@@ -69,8 +69,14 @@ export interface HoldingStore {
 /** What PriceClient needs (007 research R7). */
 export interface PriceStore {
   getPrice(ticker: string): Promise<StoredPrice | undefined>;
+  getPrices(tickers: string[]): Promise<StoredPrice[]>;
   putPrice(price: StoredPrice): Promise<void>;
+  claimPriceRefresh(ticker: string, now: string): Promise<boolean>;
+  markPriceFailure(ticker: string, code: NonNullable<StoredPrice["lastError"]>, at: string): Promise<void>;
 }
+
+/** A refresh claim older than this is taken over (research R7). */
+const CLAIM_MS = 20_000;
 
 const PRICE_TTL_SECONDS = 30 * 86_400;
 const VERSION = { "#v": "version" };
@@ -280,5 +286,35 @@ export class AggregateRepository implements AggregateStore, SliceStore, MonthSto
   async putPrice(price: StoredPrice): Promise<void> {
     const at = Date.parse(price.retrievedAt ?? price.lastAttemptAt ?? new Date().toISOString());
     await this.reader().put(this.table, { ...Keys.price(price.ticker), ...price, ttl: Math.floor(at / 1000) + PRICE_TTL_SECONDS });
+  }
+
+  /** The `PRICE#` items of these tickers in one BatchGetItem (at most 100, research R7). */
+  async getPrices(tickers: string[]): Promise<StoredPrice[]> {
+    if (!tickers.length) return [];
+    const items = await this.reader().batchGet(this.table, [...new Set(tickers)].map((t) => Keys.price(t)));
+    return items.map((i) => strip<StoredPrice>(i)!);
+  }
+
+  /**
+   * Claims the refresh of one price: sets `lastAttemptAt` unless another request set it less
+   * than 20 seconds ago. False when the claim is lost, so that request uses the stored price.
+   */
+  async claimPriceRefresh(ticker: string, now: string): Promise<boolean> {
+    const cutoff = new Date(Date.parse(now) - CLAIM_MS).toISOString();
+    try {
+      await this.reader().update(this.table, Keys.price(ticker), "SET #a = :now, #t = :ticker", { names: { "#a": "lastAttemptAt", "#t": "ticker" }, values: { ":now": now, ":cutoff": cutoff, ":ticker": ticker } }, "attribute_not_exists(#a) OR #a < :cutoff");
+      return true;
+    } catch (e) {
+      if (isConditionFailure(e)) return false;
+      throw e;
+    }
+  }
+
+  /** A failed refresh: only `lastError`, `lastAttemptAt`, and a `ttl` 30 days ahead; the price stays. */
+  async markPriceFailure(ticker: string, code: NonNullable<StoredPrice["lastError"]>, at: string): Promise<void> {
+    await this.reader().update(this.table, Keys.price(ticker), "SET #e = :e, #a = :a, #ttl = :ttl, #t = :ticker", {
+      names: { "#e": "lastError", "#a": "lastAttemptAt", "#ttl": "ttl", "#t": "ticker" },
+      values: { ":e": code, ":a": at, ":ttl": Math.floor(Date.parse(at) / 1000) + PRICE_TTL_SECONDS, ":ticker": ticker },
+    });
   }
 }

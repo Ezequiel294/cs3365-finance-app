@@ -364,3 +364,9 @@ estimate, and US6 removal.
 - Commit after each task or logical group; the raw output of `/speckit-implement` is
   committed per phase as `speckit(implement): …` (`process.md` §3)
 - No test calls Yahoo or AWS; the deployed checks use a test user's own data
+
+## Phase 10: Convergence
+
+- [ ] T091 [MEDIUM] Read the portfolio's holdings, cash, investment months, transaction list and brokers with strongly consistent reads (add a `consistent` option to `DynamoStore.batchGet` for `getInvestmentMonths`; set it in `getHoldings`, `getCash`, `InvestmentTxRepository.listAll` and `listBrokers`), with unit tests that assert `ConsistentRead` is sent, so every figure reflects a record, correction or removal on the next view per FR-040 and SC-009 (partial)
+- [ ] T092 [MEDIUM] Make `PriceClient.quote` and the `USD{CUR}=X` conversion in `toUsd` claim the refresh with `claimPriceRefresh` and honour the 2-minute UNAVAILABLE pause before calling the provider, with tests in `api/test/unit/prices/price-client.quote.test.ts` that two concurrent lookups of one ticker retrieve it once, per FR-020, SC-004 and research R7 (partial)
+- [ ] T093 [LOW] Show "Before taxes. An estimate, not a recommendation." in `LiquidationSection` whenever the estimate is shown, including when no holding is priced and `priceTime` is null, and show "Prices as of" only when a price time exists, with a case in `app/lib/portfolio-labels.test.ts`, per FR-035 (partial)

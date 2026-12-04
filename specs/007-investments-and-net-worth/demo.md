@@ -576,3 +576,59 @@ Lambda times: remove 3–208 ms (45 ms for a replayed trade; 208 ms for the VTX 
 
 Needs a person: the confirmation's wording, the toast or refusal, and that the tiles,
 holdings, and selling estimate change without a reload (SC-009, FR-040), in a browser.
+
+## Phase 9: Polish & cross-cutting concerns
+
+### T088: logs (constitution VII, research R18)
+
+`api/test/unit/logging.test.ts` gained a Feature 007 block: through the real API handler,
+with the real `YahooChartPriceProvider` on a mocked `fetch` (VT 200, VTX 404, BTC-USD 503),
+it records a deposit, two buys, a refused sale, a correction, a quote, the valuation, the
+selling estimate, a withdrawal whose write fails, and a removal, then checks that no log
+holds the units, amounts, price, fee, broker name, or instrument name, that price logs carry
+only `ticker`, `provider`, `status`, and `errorCode`, and that investment logs carry only
+`transactionId` and `type`. It passed at once, since the code already logged that way, so it
+was proved able to fail with two scratch breaks, each restored from a copy in
+`~/tmp/p007/bak/`: the units added to "investment recorded" (`~/tmp/p007/polish-break1.log`,
+1 failed) and the instrument name added to "price refresh" (`polish-break2.log`, 1 failed).
+
+`npx vitest run`: 136 files, 1088 tests, all pass. `npm run typecheck`: clean. No code
+changed in this phase, so nothing was deployed.
+
+### T089: `/portfolio` at 360 × 640 px (not checked: needs a person)
+
+This needs a real browser signed in to the deployed app, and the only Cognito user is the
+real one, which this run must not use. What the code shows: `DataTable` turns every table
+(holdings, transactions, fees) into stacked cards under 640 px; the tiles are one column
+under 640 px; `BarList` drops the bar under its label; `SegmentedBar` and `ColumnChart` are
+SVGs that scale to the width; no file of the page sets a fixed width or `whitespace-nowrap`;
+and no new text recommends or projects ("An estimate, not a recommendation." says the
+opposite). A person still has to check each tab at 360 × 640 with no brokers, brokers and no
+transactions, holdings, a stale price, and an unpriced holding: no sideways scrolling,
+nothing cut off, contrast 4.5:1, and the loading and error states.
+
+### T090: every row of quickstart.md §3 on the deployed app (not checked: part needs a person)
+
+Each story's script was run again against the deployed app as it stands after Phase 8, each
+with a new synthetic user, since every script adds its own "Hapi": all 63 checks passed.
+
+| Script | User | Rows | Result |
+|---|---|---|---|
+| `verify-us1.mjs` | `synthetic-p3-007i` | 1 (API part), 5 (API part), 8, 14–16, 19 | 14/14 ✅ |
+| `verify-us2.mjs` | `synthetic-p3-007j` | 8, 9 (API part), 20, 22 | 12/12 ✅ |
+| `verify-us3.mjs` | `synthetic-p3-007k` | 2, 6, 7, 13, 24, 25 | 9/9 ✅ |
+| `verify-us4.mjs` | `synthetic-p3-007l` | 3, 4, 10, 12, 26–28 | 12/12 ✅ |
+| `verify-us5.mjs` | `synthetic-p3-007m` | 11, 29 | 7/7 ✅ |
+| `verify-us6.mjs` | `synthetic-p3-007n` | 17, 18, 30 | 9/9 ✅ |
+
+Row 21 (a price older than 15 minutes refreshed on the next open) was verified in Phase 4
+(`~/tmp/p007/verify-row21.mjs`) and was not run again. Logs `~/tmp/p007/t090-us*.log`.
+
+Save times by the Lambda's own `REPORT` duration, warm: deposit 25–26 ms, buy 28–53 ms, sale
+53 ms, withdrawal 35 ms, correction 48 ms, removal 2–36 ms, fee edit 16 ms; every save is
+under 1 second. The cold starts seen in earlier phases were 186–208 ms.
+
+Needs a person: rows 1, 5, 9, and 23 in a browser (the empty state and navigation, the form's
+lookup and pre-fill, the overview's header and sections, and the skeleton on a throttled
+connection), the browser half of every other row, and timing one buy of a known ticker from
+opening the form to the toast (SC-001, under one minute).

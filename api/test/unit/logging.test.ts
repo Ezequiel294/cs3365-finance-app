@@ -504,3 +504,65 @@ describe("Feature 006 logs carry no Message-ID, object key, unparsed reason, amo
     expectClean006();
   });
 });
+
+describe("Feature 007 logs carry no units, prices, amounts, fees, or broker names (constitution VII, research R18)", () => {
+  const SECRET_007 = [
+    "65331234", "0.65331234", // the buy's units
+    "10987", "109.87", "4861", "48.61", "123457", "1,234.57", "1234.57", // amounts
+    "155.37", "155370000", // the price
+    "1914", "19.14", // the deposit fee (1.55% of $1,234.57)
+    "Hapi Secreta", "Vanguard Secret World", // the broker's and the instrument's names
+  ];
+  const PRICE_KEYS = ["ticker", "provider", "status", "errorCode"];
+  const WRITE_KEYS = ["transactionId", "type"];
+
+  async function app() {
+    const { InvestmentService } = await import("../../src/services/investment-service");
+    const { ValuationService } = await import("../../src/services/valuation-service");
+    const { PriceClient } = await import("../../src/prices/price-client");
+    const { YahooChartPriceProvider } = await import("../../src/prices/yahoo-chart-price-provider");
+    const { broker, FakeInvestmentDb } = await import("../helpers/fake-investments");
+    const { FakePriceStore } = await import("../helpers/fake-prices");
+    const fee = { flatCents: 0, percentBps: 155 };
+    const db = new FakeInvestmentDb();
+    db.seedBroker("user-1", broker("b1", "Hapi Secreta", { deposit: fee, withdrawal: fee, buy: { security: fee, crypto: fee }, sell: { security: fee, crypto: fee } }));
+    const fetchImpl = async (url: string) => {
+      if (url.includes("/VT?")) return new Response(JSON.stringify({ chart: { result: [{ meta: { regularMarketPrice: 155.37, regularMarketTime: 1_764_600_000, currency: "USD", instrumentType: "ETF", longName: "Vanguard Secret World" } }] } }), { status: 200 });
+      if (url.includes("/VTX?")) return new Response("{}", { status: 404 });
+      return new Response("busy", { status: 503 });
+    };
+    const clock = { now: () => new Date("2026-12-01T18:00:00Z"), today: () => "2026-12-01" };
+    let n = 0;
+    const priceClient = new PriceClient({ store: new FakePriceStore(), provider: new YahooChartPriceProvider({ fetch: fetchImpl as unknown as typeof fetch }), clock });
+    const investmentService = new InvestmentService({ brokers: db, investments: db, holdings: db, writer: db, clock, newId: () => `01L${String(++n).padStart(3, "0")}` });
+    const valuationService = new ValuationService({ holdings: db, brokers: db, prices: priceClient, investments: db, clock });
+    return { db, a: createApp(new TestFactory({ priceClient, investmentService, valuationService })) };
+  }
+
+  it("price refreshes, saved and failed, and every investment write, saved and failed", async () => {
+    const { db, a } = await app();
+    const send = async (method: string, path: string, body?: unknown, query?: Record<string, string>) => (await a.resolve(httpEvent({ method, path, body, query }), lambdaContext)).statusCode;
+    const TX = "/api/investments/transactions";
+    expect(await send("POST", TX, { type: "DEPOSIT", brokerId: "b1", localDate: "2026-12-01", amountCents: 123_457 })).toBe(201);
+    expect(await send("POST", TX, { type: "BUY", brokerId: "b1", localDate: "2026-12-01", ticker: "VT", assetClass: "SECURITY", quantityE8: 65_331_234, grossCents: 10_987 })).toBe(201);
+    expect(await send("POST", TX, { type: "BUY", brokerId: "b1", localDate: "2026-12-01", ticker: "BTC-USD", assetClass: "CRYPTO", quantityE8: 65_331_234, grossCents: 10_987 })).toBe(201);
+    expect(await send("POST", TX, { type: "SELL", brokerId: "b1", localDate: "2026-12-01", ticker: "VT", quantityE8: 99_965_331_234, grossCents: 4_861 })).toBe(409);
+    expect(await send("PATCH", `${TX}/01L002`, { grossCents: 4_861, version: 1 })).toBe(200);
+    expect(await send("GET", "/api/portfolio/quote", undefined, { ticker: "VTX" })).toBe(404);
+    expect(await send("GET", "/api/portfolio/valuation")).toBe(200);
+    expect(await send("GET", "/api/portfolio/liquidation")).toBe(200);
+    vi.spyOn(db, "transactWrite").mockRejectedValueOnce(new Error("TransactionCanceled at Hapi Secreta: 10987 for 65331234 units"));
+    expect(await send("POST", TX, { type: "WITHDRAWAL", brokerId: "b1", localDate: "2026-12-01", amountCents: 10_987 })).toBe(500);
+    expect(await send("DELETE", `${TX}/01L001`, undefined, { version: "1" })).toBe(204);
+
+    const text = logged();
+    for (const value of SECRET_007) expect(text, `log contains "${value}"`).not.toContain(value);
+    const entries = sink.calls.map((c) => ({ message: String(c[1]), attrs: (c[2] ?? {}) as Record<string, unknown> }));
+    const prices = entries.filter((e) => e.message.startsWith("price"));
+    expect(prices.map((e) => e.message)).toEqual(expect.arrayContaining(["price refresh", "price refresh failed"]));
+    for (const e of prices) expect(Object.keys(e.attrs).every((k) => PRICE_KEYS.includes(k)), JSON.stringify(e)).toBe(true);
+    const writes = entries.filter((e) => e.message.startsWith("investment"));
+    expect(writes.map((e) => e.message)).toEqual(expect.arrayContaining(["investment recorded", "investment corrected", "investment removed"]));
+    for (const e of writes) expect(Object.keys(e.attrs).every((k) => WRITE_KEYS.includes(k)), JSON.stringify(e)).toBe(true);
+  });
+});

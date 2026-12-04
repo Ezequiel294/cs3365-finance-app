@@ -272,7 +272,7 @@ rows 17, 18, 30).
 
 **Purpose**: Checks that span the feature
 
-- [ ] T088 [P] Extend `api/test/unit/logging.test.ts`: price refreshes log only the ticker, provider, HTTP status, and error code, and investment writes only the transaction id and type; no log carries units, prices, amounts, fees, or broker names (constitution VII; research R18)
+- [x] T088 [P] Extend `api/test/unit/logging.test.ts`: price refreshes log only the ticker, provider, HTTP status, and error code, and investment writes only the transaction id and type; no log carries units, prices, amounts, fees, or broker names (constitution VII; research R18)
 - [ ] T089 Check `/portfolio` (`app/(app)/portfolio/page.tsx`) at 360 × 640 px on each tab, with no brokers, with brokers and no transactions, with holdings, with a stale price, and with an unpriced holding: no horizontal scrolling, nothing cut off, contrast 4.5:1, the loading and error states shown (class diagram 2b rules 7 and 8), and no text that recommends or projects (FR-041, SC-010); fix what fails in the page's own files
 - [ ] T090 On the deployed app, run every row of quickstart.md §3 with a new test user, including those no story phase recorded; time a save of each type and confirm each is under 1 second, and time one buy of a known ticker from opening the form to the toast and confirm it takes under one minute (SC-001); and record the results in `specs/007-investments-and-net-worth/demo.md`
 

@@ -109,6 +109,24 @@ export class PriceClient {
     return out;
   }
 
+  /**
+   * The stored prices only, with no refresh (research R7): the selling estimate reads what the
+   * valuation has just written and never calls the provider. Over 30 days old is missing.
+   */
+  async cached(tickers: string[]): Promise<Map<string, StoredPrice>> {
+    const unique = [...new Set(tickers)];
+    const out = new Map<string, StoredPrice>();
+    if (!unique.length) return out;
+    const now = this.deps.clock.now();
+    for (const p of await this.deps.store.getPrices(unique)) {
+      if (p.priceMicros !== undefined && age(p.retrievedAt, now) > KEEP_MS) {
+        const { priceMicros: _gone, ...rest } = p;
+        out.set(p.ticker, rest);
+      } else out.set(p.ticker, p);
+    }
+    return out;
+  }
+
   /** Whether a stored price needs a refresh now (FR-016, FR-020; research R7). */
   private due(stored: StoredPrice | undefined, now: Date): boolean {
     if (stored?.priceMicros !== undefined && age(stored.retrievedAt, now) <= FRESH_MS) return false;

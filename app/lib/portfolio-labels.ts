@@ -218,3 +218,30 @@ export function breakdownRow(s: { type: "BUY" | "SELL"; quantityE8: number; gros
 
 /** "Value {value} − paid {cost} = {gain}". */
 export const breakdownTotal = (valueCents: number, costCents: number) => `Value ${usd(valueCents)} − paid ${usd(costCents)} = ${usd(valueCents - costCents)}`;
+
+// US5 (07-S05): the selling estimate (class diagram §2d "Sell headline", "Sell legend").
+
+export const LIQUIDATION_TITLE = "If I sold everything today";
+export const CALC_TITLE = "How this is calculated";
+export const SELL_LEGEND = { toBank: "To your bank", sellFees: "Selling fees", withdrawalFee: "Withdrawal fee" };
+
+export const youWouldReceive = (cents: number) => `You would receive ${usd(cents)}`;
+
+/** The statement under the headline, with the oldest market time of the prices used (FR-035). */
+export const sellStatement = (iso: string) => `${pricesAsOf(iso)}. Before taxes. An estimate, not a recommendation.`;
+
+/** "{ticker}: {value} − {fee} ({rule}) = {net}" (FR-034). */
+export function holdingExitLine(h: { ticker: string; marketValueCents: number; sellFeeCents: number; sellFeeExplained: string; netCents: number }): string {
+  return `${h.ticker}: ${usd(h.marketValueCents)} − ${usd(h.sellFeeCents)} (${h.sellFeeExplained}) = ${usd(h.netCents)}`;
+}
+
+export const cashLine = (cents: number) => `Cash: ${usd(cents)}`;
+
+/** The withdrawal fee with its rule, or why none is charged (S5.5). */
+export function withdrawalLine(b: { withdrawalFeeCents: number; withdrawalFeeExplained: string }): string {
+  if (!b.withdrawalFeeCents && b.withdrawalFeeExplained.endsWith(": none")) return `Withdrawal fee: ${usd(0)} (${b.withdrawalFeeExplained})`;
+  if (!b.withdrawalFeeCents) return "Withdrawal fee: none, since nothing would be left to withdraw";
+  return `Withdrawal fee: ${usd(-b.withdrawalFeeCents)} (${b.withdrawalFeeExplained})`;
+}
+
+export const toBankLine = (brokerName: string, cents: number) => `To your bank from ${brokerName}: ${usd(cents)}`;

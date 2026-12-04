@@ -489,6 +489,39 @@ export interface Valuation {
   unpriced: { ticker: string; brokerId: string; reason: PriceErrorCode | 'MISSING'; currency?: string }[];
 }
 
+/** One holding in the selling estimate (data-model.md HoldingExit). */
+export interface HoldingExit {
+  ticker: string;
+  marketValueCents: number;
+  sellFeeCents: number;
+  sellFeeExplained: string;
+  netCents: number;
+  unrealizedGainCents: number;
+}
+
+/** One broker in the selling estimate; `grossCents = netToBankCents + sellFeesCents + withdrawalFeeCents` (data-model.md BrokerExit). */
+export interface BrokerExit {
+  brokerId: string;
+  brokerName: string;
+  holdings: HoldingExit[];
+  cashCents: number;
+  grossCents: number;
+  sellFeesCents: number;
+  proceedsCents: number;
+  withdrawalFeeCents: number;
+  withdrawalFeeExplained: string;
+  netToBankCents: number;
+  negativeCash: boolean;
+}
+
+/** What selling everything today would bring to the bank (data-model.md Liquidation; 07-S05). */
+export interface Liquidation {
+  brokers: BrokerExit[];
+  totalCents: number;
+  priceTime: string | null;
+  unpriced: Valuation['unpriced'];
+}
+
 /** What a record, correction, or removal returns (data-model.md InvestmentWriteResult). */
 export interface InvestmentWriteResult {
   transaction: InvestmentTransaction;

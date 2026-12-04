@@ -444,3 +444,75 @@ Needs a person: in a browser, the two deposit choices and the gross-up as the am
 typed, the fee's explanation and "{net} arrives at {broker}" under it, the three toasts, the
 "Value against what I paid" bars and markers, the sentence and then the chart under "What I
 have put in", and the "How this is worked out" disclosure.
+
+## Phase 7: US5 (07-S05) See what I would receive if I sold everything today
+
+What it shows: per broker, what selling everything today would bring to the bank: each priced
+holding's value less its sell fee for its asset class, plus cash, less the withdrawal fee once
+when that is above zero; every deduction with its rule; the oldest market time of the prices
+used; and a bar per broker, or its lines without a bar when its cash is negative.
+
+### Demo steps (in a browser, as a person would)
+
+1. With VT and BTC-USD at Hapi and cash there, open Portfolio: the fourth tile "If sold today"
+   and the section "If I sold everything today" with "You would receive {amount}" and
+   "Prices as of {time}. Before taxes. An estimate, not a recommendation."
+2. Hapi's bar splits into "To your bank", "Selling fees", and "Withdrawal fee", each with its
+   amount. Open "How this is calculated": VT's value − $0.15 (Hapi sell fee, stocks and ETFs:
+   $0.15 flat), BTC-USD's value − 1% of it, the cash, "Withdrawal fee: −$25.00 (Hapi
+   withdrawal fee: $25.00 flat)", and "To your bank from Hapi"; add them up by hand.
+3. Add a broker "Test" with only a $5.00 withdrawal fee and buy 0.5 VT there for $150.00: the
+   warning "Cash at Test is −$150.00 …" shows, Test has no bar in the estimate, and its
+   withdrawal fee line says none is charged.
+
+### Tests first (T075–T077)
+
+New: `api/test/unit/valuation-service.liquidation.test.ts` (5) and
+`app/lib/portfolio-loader.test.ts` (1). Extended: `portfolio-router.test.ts` (2) and
+`portfolio-labels.test.ts` (2). Run before any code: `~/tmp/p007/us5-red-api.log` (2 of 2
+files failed, 7 of the 7 new tests: no `liquidation`, no route) and
+`~/tmp/p007/us5-red-app.log` (2 of 2 files failed: the 2 new label tests, and the loader's
+file because there was no loader).
+
+Since the loader's first failure was only its missing module, its test was also proved able
+to fail on what it checks: a scratch loader that read all five in parallel failed it
+("expected … to not include 'start liquidation'", `~/tmp/p007/us5-break.log`) before the real
+loader was written.
+
+### Implementation (T078–T080)
+
+`HoldingExit`, `BrokerExit`, and `Liquidation` in `shared/types.ts`;
+`PriceClient.cached(tickers)` (one `BatchGet`, no refresh; over 30 days old is missing);
+`ValuationService.liquidation` (the valuation's own arithmetic on the cached prices, per
+broker with priced holdings or cash, brokers by name); `GET /api/portfolio/liquidation`;
+`getLiquidation` and `app/lib/portfolio-loader.ts` (`loadPortfolio`: the valuation, then the
+estimate; brokers, transactions, and 12 months of flows in parallel with both), read by
+`page.tsx`; `LiquidationSection.tsx` and the "If sold today" tile in `PortfolioOverview`
+(after the holdings, as in sequence 07-S02a); and the US5 labels.
+
+`npx vitest run`: 136 files, 1080 tests, all pass. `npm run typecheck`: clean.
+
+### Deploy
+
+`~/tmp/p007/deploy.sh us5`: Data no changes; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`. No resource or grant added.
+
+### Verified on the deployed app (quickstart.md §3 rows 11, 29)
+
+`~/tmp/p007/verify-us5.mjs`, user `synthetic-p3-007g`: 7 of 7.
+
+| Row | Result |
+|---|---|
+| 11 | Each holding's value equals the valuation's; sell fees by hand: VT $98.71 − $0.15, BTC-USD $136.08 − $1.36 ("Hapi sell fee, crypto: 1% of $136.08 = $1.36") ✅ |
+| 11 | Cash $681.13; gross $915.92 = $889.41 to the bank + $1.51 selling fees + $25.00 withdrawal fee ✅ |
+| 11 | `totalCents` $889.41 is the sum; `priceTime` equals the valuation's oldest market time ✅ |
+| 29 | Cash at Test −$150.00 ✅ |
+| 29 | Test: gross −$74.45, no withdrawal fee, `negativeCash`, net = gross ✅ |
+| 29 | The total adds both brokers ($814.96) ✅ |
+
+Lambda times: liquidation 26–36 ms, the valuation before it 94 ms. That the estimate never
+calls the price provider is asserted by the unit tests (`provider.calls` stays empty with a
+stale price, and the router test's count does not change).
+
+Needs a person: the headline, the statement, the bars and their legend, the disclosure's
+lines, and the negative-cash broker without a bar, in a browser.

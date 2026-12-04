@@ -23,5 +23,10 @@ export function portfolioRouter(factory: ServiceFactory): Router {
     return json(200, await factory.valuationService().value(userId));
   });
 
+  r.get("/api/portfolio/liquidation", async ({ event }) => {
+    const { userId } = AuthContext.fromEvent(event);
+    return json(200, await factory.valuationService().liquidation(userId));
+  });
+
   return r;
 }

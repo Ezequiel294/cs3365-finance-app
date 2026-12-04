@@ -1,5 +1,5 @@
-import { getFlows, getValuation, listBrokers, listInvestments } from "@/app/actions/investments";
 import { costaRicaToday } from "@/app/lib/combined-estimate";
+import { loadPortfolio } from "@/app/lib/portfolio-loader";
 import { EMPTY_NO_BROKERS, EMPTY_NO_TRANSACTIONS, SOME_PRICES_OLDER, negativeCashBanner, pricesAsOf, unpricedBanner } from "@/app/lib/portfolio-labels";
 import { StatusBadge } from "@/app/ui/StatusBadge";
 import { EmptyState } from "@/app/ui/EmptyState";
@@ -26,7 +26,7 @@ const TABS = [
 export default async function PortfolioPage({ searchParams }: PageProps<"/portfolio">) {
   const params = await searchParams;
   const tab = TABS.some((t) => t.value === params.tab) ? String(params.tab) : "overview";
-  const [brokers, transactions, valuation, flows] = await Promise.all([listBrokers(), listInvestments(), getValuation(), getFlows(12)]);
+  const { brokers, transactions, valuation, liquidation, flows } = await loadPortfolio();
   const today = costaRicaToday();
   const held = valuation.holdings.map((h) => ({ brokerId: h.holding.brokerId, ticker: h.holding.ticker, assetClass: h.holding.assetClass }));
   const record = <RecordInvestmentButton brokers={brokers} holdings={held} today={today} />;
@@ -67,7 +67,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         transactions.length === 0 ? (
           <EmptyState title={EMPTY_NO_TRANSACTIONS.title} body="" actions={record} />
         ) : (
-          <PortfolioOverview valuation={valuation} brokerCount={brokers.length} flows={flows} />
+          <PortfolioOverview valuation={valuation} liquidation={liquidation} brokerCount={brokers.length} flows={flows} />
         )
       ) : null}
       {tab === "transactions" ? (

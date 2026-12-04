@@ -2,6 +2,15 @@ import { describe, expect, it } from "vitest";
 import {
   ASSET_CLASS_NAMES,
   BREAKDOWN_TITLE,
+  CALC_TITLE,
+  LIQUIDATION_TITLE,
+  SELL_LEGEND,
+  cashLine,
+  holdingExitLine,
+  sellStatement,
+  toBankLine,
+  withdrawalLine,
+  youWouldReceive,
   FLOWS,
   breakdownRow,
   breakdownTotal,
@@ -195,5 +204,28 @@ describe("portfolio labels, US4", () => {
     expect(breakdownRow({ type: "SELL", quantityE8: 30_000_000, grossCents: 4_800, commissionCents: 15, costChangeCents: -4_669, realizedGainCents: 116 })).toBe("Sold 0.3 for $48.00 − $0.15 fee: cost − $46.69, gain $1.16");
     expect(breakdownTotal(12_000, 10_137)).toBe("Value $120.00 − paid $101.37 = $18.63");
     expect(breakdownTotal(9_000, 10_137)).toBe("Value $90.00 − paid $101.37 = −$11.37");
+  });
+});
+
+// 007 T077: the US5 lines (S5.2–S5.4; class diagram §2d "Sell headline", "Sell legend").
+describe("portfolio labels, US5", () => {
+  it("the 'If sold today' tile, the section title, the headline, and the statement", () => {
+    expect(TILES.sold).toEqual({ label: "If sold today", caption: "after fees, before taxes" });
+    expect(LIQUIDATION_TITLE).toBe("If I sold everything today");
+    expect(youWouldReceive(25_187)).toBe("You would receive $251.87");
+    const iso = "2026-11-11T21:00:00.000Z";
+    expect(sellStatement(iso)).toBe(`${pricesAsOf(iso)}. Before taxes. An estimate, not a recommendation.`);
+  });
+
+  it("the legend and the lines of 'How this is calculated'", () => {
+    expect(SELL_LEGEND).toEqual({ toBank: "To your bank", sellFees: "Selling fees", withdrawalFee: "Withdrawal fee" });
+    expect(CALC_TITLE).toBe("How this is calculated");
+    expect(holdingExitLine({ ticker: "BTC-USD", marketValueCents: 310_400, sellFeeCents: 3_104, sellFeeExplained: "Hapi sell fee, crypto: 1% of $3,104.00 = $31.04", netCents: 307_296 })).toBe(
+      "BTC-USD: $3,104.00 − $31.04 (Hapi sell fee, crypto: 1% of $3,104.00 = $31.04) = $3,072.96",
+    );
+    expect(cashLine(-15_000)).toBe("Cash: −$150.00");
+    expect(withdrawalLine({ withdrawalFeeCents: 2_500, withdrawalFeeExplained: "Hapi withdrawal fee: $25.00 flat" })).toBe("Withdrawal fee: −$25.00 (Hapi withdrawal fee: $25.00 flat)");
+    expect(withdrawalLine({ withdrawalFeeCents: 0, withdrawalFeeExplained: "Test withdrawal fee: $5.00 flat" })).toBe("Withdrawal fee: none, since nothing would be left to withdraw");
+    expect(toBankLine("Hapi", 4_992_485)).toBe("To your bank from Hapi: $49,924.85");
   });
 });

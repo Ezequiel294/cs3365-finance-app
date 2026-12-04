@@ -1,6 +1,6 @@
-import { suggest } from "@shared/fees";
+import { explain, fee, feeFor, suggest } from "@shared/fees";
 import { roundHalfEven } from "@shared/money";
-import type { Broker, CashBalance, Holding, HoldingStep, HoldingValue, InvestmentTransaction, PriceErrorCode, Quote, StoredPrice, Valuation } from "@shared/types";
+import type { Broker, BrokerExit, CashBalance, Holding, HoldingStep, HoldingValue, InvestmentTransaction, Liquidation, PriceErrorCode, Quote, StoredPrice, Valuation } from "@shared/types";
 import { HoldingCalculator } from "../investments/holding-calculator";
 import type { InvestmentTxStore } from "../repositories/investment-tx-repository";
 import type { Clock } from "../clock";
@@ -13,7 +13,7 @@ import type { BrokerStore } from "../repositories/reference-repository";
 export interface ValuationServiceDeps {
   holdings: Pick<HoldingStore, "getHoldings" | "getCash">;
   brokers: Pick<BrokerStore, "listBrokers">;
-  prices: Pick<PriceClient, "quote" | "prices">;
+  prices: Pick<PriceClient, "quote" | "prices" | "cached">;
   investments: Pick<InvestmentTxStore, "listAll">;
   clock: Clock;
 }
@@ -55,6 +55,36 @@ export class ValuationService {
     const holdings = all.filter((h) => h.quantityE8 > 0);
     const prices = await this.deps.prices.prices(holdings.map((h) => h.ticker));
     return this.build(holdings, prices, cash, brokers, txs);
+  }
+
+  /**
+   * What selling everything today would bring to the bank (07-S05; research R7, R8): per broker,
+   * each priced holding's value less its sell fee for its asset class, plus cash, less the
+   * withdrawal fee once when the proceeds are above zero. Prices come from the cache only.
+   */
+  async liquidation(userId: string): Promise<Liquidation> {
+    const [all, cash, brokers] = await Promise.all([this.deps.holdings.getHoldings(userId), this.deps.holdings.getCash(userId), this.deps.brokers.listBrokers(userId)]);
+    const holdings = all.filter((h) => h.quantityE8 > 0);
+    const v = this.build(holdings, await this.deps.prices.cached(holdings.map((h) => h.ticker)), cash, brokers);
+    const exits: BrokerExit[] = [];
+    for (const b of [...brokers].sort((x, y) => x.name.localeCompare(y.name))) {
+      const rows = v.holdings.filter((h) => h.holding.brokerId === b.id && h.marketValueCents !== null);
+      const cashCents = v.cash.find((c) => c.brokerId === b.id)?.balanceCents ?? 0;
+      if (!rows.length && !cashCents) continue;
+      const exitsOf = rows.map((h) => {
+        const f = feeFor(b.fees, "SELL", h.holding.assetClass);
+        const value = h.marketValueCents!;
+        const sellFeeCents = fee(f, value);
+        return { ticker: h.holding.ticker, marketValueCents: value, sellFeeCents, sellFeeExplained: explain(b.name, "SELL", h.holding.assetClass, f, value), netCents: value - sellFeeCents, unrealizedGainCents: h.unrealizedGainCents! };
+      });
+      const grossCents = exitsOf.reduce((s, h) => s + h.marketValueCents, 0) + cashCents;
+      const sellFeesCents = exitsOf.reduce((s, h) => s + h.sellFeeCents, 0);
+      const proceedsCents = grossCents - sellFeesCents;
+      const w = feeFor(b.fees, "WITHDRAWAL", undefined);
+      const withdrawalFeeCents = proceedsCents > 0 ? fee(w, proceedsCents) : 0;
+      exits.push({ brokerId: b.id, brokerName: b.name, holdings: exitsOf, cashCents, grossCents, sellFeesCents, proceedsCents, withdrawalFeeCents, withdrawalFeeExplained: explain(b.name, "WITHDRAWAL", undefined, w, Math.max(proceedsCents, 0)), netToBankCents: proceedsCents - withdrawalFeeCents, negativeCash: cashCents < 0 });
+    }
+    return { brokers: exits, totalCents: exits.reduce((s, b) => s + b.netToBankCents, 0), priceTime: v.priceTime, unpriced: v.unpriced };
   }
 
   /**

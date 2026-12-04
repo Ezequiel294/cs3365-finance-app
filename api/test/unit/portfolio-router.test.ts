@@ -114,3 +114,24 @@ describe("GET /api/portfolio/valuation (US2: prices)", () => {
     expect(r.body.totalValueCents).toBe(0);
   });
 });
+
+// 007 T076: GET /api/portfolio/liquidation (contracts/api.md "Routes"; research R7).
+describe("GET /api/portfolio/liquidation", () => {
+  const buy = { type: "BUY", brokerId: "b1", localDate: "2026-11-02", ticker: "VT", assetClass: "SECURITY", quantityE8: 100_000_000, grossCents: 10_000 };
+
+  it("200 with the selling estimate from the stored prices, without asking the price source", async () => {
+    await call({ method: "POST", path: "/api/investments/transactions", body: buy });
+    provider.set("VT", { price: 150, marketTime: "2026-12-01T21:00:00.000Z" });
+    await call({ method: "GET", path: "/api/portfolio/valuation" });
+    const asked = provider.calls.length;
+    const r = await call({ method: "GET", path: "/api/portfolio/liquidation" });
+    expect(r.status).toBe(200);
+    expect(provider.calls.length).toBe(asked);
+    expect(r.body).toMatchObject({ totalCents: 5_000, priceTime: "2026-12-01T21:00:00.000Z", unpriced: [] });
+    expect(r.body.brokers[0]).toMatchObject({ brokerId: "b1", brokerName: "Hapi", cashCents: -10_000, grossCents: 5_000, netToBankCents: 5_000, negativeCash: true });
+  });
+
+  it("401 without a user", async () => {
+    expect((await call({ method: "GET", path: "/api/portfolio/liquidation", sub: null })).status).toBe(401);
+  });
+});

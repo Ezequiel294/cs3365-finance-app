@@ -1,7 +1,7 @@
 "use server";
 
 import type { FeeSchedule, InvestmentChanges, NewBroker, NewInvestmentTransaction } from "@shared/schemas/investment";
-import type { Broker, InvestmentMonth, InvestmentTransaction, InvestmentWriteResult, Quote, Valuation } from "@shared/types";
+import type { Broker, InvestmentMonth, InvestmentTransaction, InvestmentWriteResult, Liquidation, Quote, Valuation } from "@shared/types";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
 import type { ApiResult } from "@/app/lib/api-client";
@@ -68,4 +68,10 @@ export async function getValuation(): Promise<Valuation> {
 export async function getFlows(months = 12): Promise<InvestmentMonth[]> {
   const { client, token } = await api();
   return loaded(await client.get<InvestmentMonth[]>(`/api/investments/flows?months=${months}`, token));
+}
+
+/** What selling everything today would bring to the bank, from the stored prices (07-S05, research R7). */
+export async function getLiquidation(): Promise<Liquidation> {
+  const { client, token } = await api();
+  return loaded(await client.get<Liquidation>("/api/portfolio/liquidation", token));
 }

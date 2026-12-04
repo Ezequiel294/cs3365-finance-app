@@ -68,3 +68,14 @@ export class ServiceUnavailableError extends AppError {
     super(message);
   }
 }
+
+/**
+ * A stored object is gone (S3 `NoSuchKey`), for example an email deleted by Disconnect (006
+ * research R2). Not an `AppError`: where nothing handles it, it is a 500 like any other error.
+ */
+export class MissingObjectError extends Error {
+  constructor(readonly key: string) {
+    super('The stored object no longer exists.');
+    this.name = 'MissingObjectError';
+  }
+}

@@ -22,8 +22,10 @@ module so each stays readable:
 | [11. Gmail Apps Script](#11-gmail-apps-script) | The script that runs in the user's Google account |
 
 Module 06 (Security and Data Control) has no classes of its own in this iteration. Its one
-in-scope story, revoking the Gmail connection (06-S02), is handled by `ConnectionService` in
-module 01.
+in-scope story, seeing and withdrawing access (06-S02), is handled by `ConnectionService` in
+module 01: `revoke` refuses the key and then deletes the held alert emails, `heldEmails`
+counts them for the Connections page, and `purgeHeldEmails` ("Delete them now") deletes them
+without touching the connection ([section 5b](#5b-gmail-connection-and-review-inbox)).
 
 ## Why this diagram is valuable to the design
 
@@ -1762,24 +1764,41 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 
 #### Connections `/connections`
 
-**Question:** what can the app access, and is it still working?
+**Question:** what can the app access, what does it keep, and how do I stop it?
+**Data:** `listConnections()` and `getHeldEmails()` in parallel (feature 06). A failed
+`getHeldEmails()` returns `undefined` and never fails the page: the held line shows its
+error text and every action stays available.
 
 | # | Section | Component | Shows |
 |---|---|---|---|
 | 1 | Header | `PageHeader` | Subtitle from the wording table |
-| 2 | Active connection | `Section` "Gmail connection", rendered on the server | `StatusBadge`; the script's last contact (`lastSeenAt`, which every config, email, and heartbeat call updates, so it is not the last email); what it can read. With no connection, the "No connection" `EmptyState`. Feature 001 builds no last-7-days counts (T112) |
-| 3 | Actions and set-up | `GmailActions` | "Connect Gmail" when there is no active connection; otherwise "Replace the key" (`secondary`) and "Disconnect" (`destructive`), each through `ConfirmDialog` (06-S02). Right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a). It stays at one place in the page, so the key is still shown after the page re-renders |
-| 4 | Past connections | `Disclosure` | Revoked connections as one line each (key prefix and "Disconnected"), closed by default |
+| 2 | Gmail connection | `Section` "Gmail connection", rendered on the server | `StatusBadge`; the key line (the current key's prefix, never the key); the script's last contact (`lastSeenAt`, which every config, email, and heartbeat call updates, so it is not the last email); "Can read"; the held line (`HeldEmails` count and oldest date, or its failed-count text); the retention line. With no connection, the "No connection" `EmptyState`, and the held line when `HeldEmails.count > 0`. Feature 001 builds no last-7-days counts (T112) |
+| 3 | Actions and set-up | `GmailActions` | "Connect Gmail" when there is no active connection; otherwise "Replace the key" (`secondary`) and "Disconnect" (`destructive`), each through `ConfirmDialog` (06-S02); the Disconnect consequence states the held count. "Delete them now" (`destructive`, `ConfirmDialog` "Delete held emails?") whenever `HeldEmails.count > 0`, `HeldEmails.entries > 0` (entries that outlived their deleted emails), or the count failed, with or without a connection. Right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a). It stays at one place in the page, so the key is still shown after the page re-renders |
+| 4 | Statement import | `Section`, rendered on the server | "Can read" and "Keeps" lines, and a link "Import a statement" to `/import` |
+| 5 | Manual entry | `Section`, rendered on the server | "Can read" and "Keeps" lines |
+| 6 | What the app doesn't have | `Section`, rendered on the server | The four "Doesn't have" lines |
+| 7 | Past connections | `Disclosure` | Revoked connections as one line each (key prefix and the disconnection date), closed by default |
+
+The wording is built by the pure functions of `app/lib/access-labels.ts` (feature 06).
 
 | Where | Text |
 |---|---|
-| Subtitle | "The only access the app has is the key your Gmail script uses. It never sees your Gmail or bank password." |
+| Subtitle | "Everything that can bring data into the app, what it keeps, and how to stop it." |
 | Status | `active` "Working" · `pending` "Waiting for the first email" · stale "Stopped" |
+| Key | "Key •••• {prefix}" |
 | Last contact | "Last contact from your script {date and time}" · "Your script has not made contact yet" |
-| Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards." |
+| Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards, and has access until you disconnect. It never sees your Gmail or bank password." |
+| Held | `count > 0`: "Holds {n} alert email(s), the oldest from {MMM d}." · `count = 0`: "Holds no alert emails." (with `entries > 0`: "… {e} entry/entries are still listed under Emails not understood.") · count failed: "The number of alert emails held couldn't be checked. Disconnecting still deletes all of them." |
+| Retention | "Each email is deleted 30 days after it arrives. Transactions recorded from it stay." |
+| Statement import | Can read "Reads only the statement files you choose. It has no access to your bank." · Keeps "Each file is deleted 30 days after you upload it. Transactions recorded from it stay." |
+| Manual entry | Can read "Only what you type." · Keeps "The transactions you save, until you delete them." |
+| Doesn't have | "No bank account is linked." · "No bank or email password is stored." · "Nothing is shared with anyone else." · "No transaction data is sent to any other company." |
 | Key warning | "This key is shown only once. Copy it now." |
 | Steps | "1. Open script.google.com, create a project, and paste the script into Code.gs." · "2. In Project Settings, under Script properties, add INGEST_TOKEN with the key above." · "3. Choose the setup function, click Run, and approve the Gmail permissions." |
-| Disconnect confirm | Title "Disconnect Gmail?" · "New bank emails will stop arriving. Imported transactions stay." · button "Disconnect" |
+| Disconnect confirm | Title "Disconnect Gmail?" · "New bank emails will stop arriving. {n} alert email(s) the app holds will be deleted, including any waiting under Emails not understood. Your transactions, statement import, and manual entry stay." (with `n = 0`: "…The app holds no alert emails, so none will be deleted. …"; count failed: "…Every alert email the app holds will be deleted, …") · button "Disconnect" |
+| After Disconnect (toast) | `left = 0`: "Disconnected. {n} alert email(s) deleted." · `left > 0`: "Disconnected. {left} alert email(s) could not be deleted. Delete them from this page." · `left = null`: "Disconnected. Some alert emails may not have been deleted. Check this page." · failed: "Couldn't disconnect. The connection is still active. Try again." · `409`: "This connection was already disconnected." |
+| Delete them now confirm | Title "Delete held emails?" · no connection: "{n} alert email(s) will be deleted, including any waiting under Emails not understood. Your transactions stay." · with a connection: "… Your transactions stay, and your Gmail connection keeps working." |
+| Past connection | "•••• {prefix} · Disconnected {MMM d}" |
 | Replace confirm | Title "Replace the key?" · "The current key stops working at once. You will need to paste the new one into your script." · button "Replace the key" |
 | No connection | "Bank emails can file themselves" · "A small script in your own Google account forwards your bank's alert emails here. Statements and manual entry work without it." · button "Connect Gmail" |
 
@@ -1863,6 +1882,10 @@ classDiagram
     class GoneError
     class ServiceUnavailableError
     class PriceUnavailableError
+    class MissingObjectError {
+        <<Error, not an AppError>>
+        +string key
+    }
     class RequestSchemas {
         <<shared Zod schemas>>
         +NewTransaction
@@ -1930,7 +1953,9 @@ authenticates the Gmail ingest token through `ConnectionService` instead.
 404, `ConflictError` to 409, `GoneError` to 410 (an email no longer stored, 01-S08c),
 `ServiceUnavailableError` to 503 `UNAVAILABLE` (the bank's DKIM key could not be looked up
 right now, so the Gmail script sends the alert again), `PriceUnavailableError` to 503, and
-anything else to 500, always as `{code, message}`. No route fails for want of an exchange
+anything else to 500, always as `{code, message}`. `MissingObjectError` (feature 06) is not
+an `AppError`: `RawObjectStore.getObject` throws it for S3's `NoSuchKey`, `ReviewService.retry`
+turns it into `GoneError`, and anywhere else it is a 500 like any other error. No route fails for want of an exchange
 rate (feature 05): `GET /api/fx/rate` answers `200` with the stored rate or `null`.
 
 **Routes per router.** Each route calls the service method named in its sequence diagram.
@@ -1942,7 +1967,7 @@ rate (feature 05): `GET /api/fx/rate` answers `200` with the stored rate or `nul
 | `ImportsRouter` | `POST /api/imports`, `GET /api/imports/{id}`, `POST /api/imports/{id}/upload-failed` | `ImportService` |
 | `ReviewRouter` | `GET /api/review`, `POST /api/review/duplicates/merge`, `POST /api/review/duplicates/dismiss`, `POST /api/review/messages/{messageId}/retry` | `ReviewService`, `TransactionService` |
 | `RulesRouter` | `PUT /api/rules/{merchantKey}` | `RuleService` |
-| `ConnectionsRouter` | `POST /api/connections/gmail`, `GET /api/connections`, `POST /api/connections/gmail/{id}/rotate`, `DELETE /api/connections/{id}` | `ConnectionService` |
+| `ConnectionsRouter` | `POST /api/connections/gmail`, `GET /api/connections`, `POST /api/connections/gmail/{id}/rotate`, `DELETE /api/connections/{id}` (`200 PurgeResult`; `409` when already disconnected), `GET /api/connections/gmail/emails` (`HeldEmails`; `503` when the bucket cannot be listed), `DELETE /api/connections/gmail/emails` (`PurgeResult`; `503` when the bucket cannot be listed) | `ConnectionService` |
 | `IngestRouter` | `GET /ingest/gmail/config`, `POST /ingest/gmail`, `POST /ingest/gmail/heartbeat` | `ConnectionService`, `IngestPipeline` |
 | `BudgetsRouter` | `POST /api/budgets`, `PATCH /api/budgets/{id}`, `DELETE /api/budgets/{id}?version=n` | `BudgetService` |
 | `AnalyticsRouter` | `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}?view=burndown` (feature 03); `GET /api/analytics/spending` in two shapes (feature 04): `?from=yyyy-mm&to=yyyy-mm` (at most 12 months) returns a `SpendingSummary` with both currencies, and `?month=yyyy-mm&currency=CRC\|USD&groupBy=category\|tag` a `CategoryBreakdown` or `TagBreakdown` | `BudgetAnalyticsService`, `SpendingAnalyticsService` |
@@ -2047,12 +2072,13 @@ classDiagram
     direction LR
     class DynamoStore {
         -DynamoDBDocumentClient client
-        +get(table, key) Item
+        +get(table, key, options) Item
         +query(table, keyCondition, options) Page
         +put(table, item, condition) void
         +update(table, key, expression, condition) void
         +batchGet(table, keys) Item[]
         +batchWrite(table, puts, deletes) void
+        +batchDelete(table, keys) Key[]
         +transactWrite(items) void
     }
     class Keys {
@@ -2159,6 +2185,8 @@ classDiagram
         +putUnparsed(userId, entry) void
         +deleteUnparsed(userId, entry) void
         +listUnparsed(userId) UnparsedEntry[]
+        +deleteUnparsedAll(userId) number
+        +countUnparsed(userId) number
         +getToken(hash) IngestToken
         +listConnections(userId) Connection[]
         +writeConnection(connection, putToken, deleteToken) void
@@ -2169,6 +2197,8 @@ classDiagram
         +putRawEmail(userId, messageId, mime) string
         +presignCsvUpload(userId, importId, maxBytes) PresignedPost
         +getObject(key) Uint8Array
+        +listRawEmails(userId) RawObject[]
+        +deleteObjects(keys) string[]
     }
     class ParameterStore {
         +getParameters(prefix) Map
@@ -2213,6 +2243,17 @@ Feature 05 adds the global rate item: `getFxLatest` reads `FX#USD-CRC` / `LATEST
 `getInvestmentMonths` is one `BatchGet` of the
 `MONTH#<yyyy-mm>#INV` items for the months asked for. Repositories strip `PK` and `SK` before
 returning items, so services never see key strings.
+Feature 06 adds the deletion of held emails. `DynamoStore.get(table, key, {consistent})`
+reads with `ConsistentRead` when asked; `getToken` is its one caller that asks, so a revoked
+key is refused on the very next request. `batchDelete(table, keys)` sends `BatchWriteItem`
+delete requests 25 at a time, retries the unprocessed ones once, and returns the keys still
+left. `deleteUnparsedAll(userId)` queries every `UNPARSED#` item of the user's partition
+(with or without a reason) and deletes them through `batchDelete`, returning how many are
+left; it never touches `MSG#`. `RawObjectStore.listRawEmails(userId)` lists only
+`raw/<userId>/`, following every continuation token, and returns each key with its
+`LastModified`; `deleteObjects(keys)` sends `DeleteObjects` with `Quiet: true` 1,000 keys at
+a time and returns the keys that failed; `getObject` throws `MissingObjectError` for S3's
+`NoSuchKey`.
 
 ---
 ## 4. Transactions core
@@ -2603,7 +2644,9 @@ classDiagram
         +authenticate(token) IngestToken
         +list(userId) ConnectionView[]
         +rotate(userId, connectionId) GmailSetup
-        +revoke(userId, connectionId) void
+        +revoke(userId, connectionId) PurgeResult
+        +heldEmails(userId) HeldEmails
+        +purgeHeldEmails(userId) PurgeResult
         +heartbeat(token) void
         -newToken() string
         -hash(token) string
@@ -2617,6 +2660,16 @@ classDiagram
         +string token
         +string script
     }
+    class HeldEmails {
+        +number count
+        +string oldestReceivedAt
+        +number entries
+    }
+    class PurgeResult {
+        +number deleted
+        +number left
+    }
+    class RawObjectStore
     class DkimVerifier {
         +verify(mime, dkimDomain) boolean
     }
@@ -2636,8 +2689,11 @@ classDiagram
     class TemplateRegistry
     class IngestionRepository
     class TransactionRepository
-    ConnectionService --> IngestionRepository : TOKEN#, CONN#
+    ConnectionService --> IngestionRepository : TOKEN#, CONN#, UNPARSED#
+    ConnectionService --> RawObjectStore : list, delete raw/
     ConnectionService --> TemplateRegistry : senderAllowlist
+    ConnectionService ..> HeldEmails : returns
+    ConnectionService ..> PurgeResult : returns
     ConnectionService ..> GmailSetup : returns
     ConnectionService ..> ConnectionView : returns
     IngestPipeline --> DkimVerifier
@@ -2660,6 +2716,20 @@ returned only once, from `createGmail` or `rotate`, and is never stored or logge
 delivery counts per outcome (task T112): the Connections page shows the status and the
 script's last contact. `rotate` and `revoke` of an unknown connection are `404`.
 
+`revoke` (feature 06) runs in two steps. First the `TransactWriteItems` deletes `TOKEN#` and
+sets the connection `revoked` with `revokedAt`; if it fails, the call fails and nothing has
+changed. Then `purgeHeldEmails` lists `raw/<userId>/`, deletes every object regardless of age
+(`DeleteObjects`), and deletes the user's `UNPARSED#` entries (`deleteUnparsedAll`). A failure
+in that second step never fails the call: `revoke` returns `PurgeResult` with `left`, the
+objects and entries that could not be deleted, or `null` when the listing failed.
+`PurgeResult.deleted` counts only the objects from the last 30 days, the ones `heldEmails`
+counts (`count` and `oldestReceivedAt` over `LastModified`). `heldEmails` also counts the
+user's `UNPARSED#` entries (`entries`, `IngestionRepository.countUnparsed`), so an entry that
+outlived its deleted email keeps "Delete them now" on the page. A connection already `revoked`
+is `409` and keeps its `revokedAt`. `createGmail` and `rotate` never delete held emails. The
+`MSG#` items stay, so a re-sent email is never recorded twice. `revoke` and
+`purgeHeldEmails` log one line each with counts and the connection id only.
+
 `DkimVerifier.verify` passes when at least one valid signature's `d=` equals `dkimDomain` or
 is a subdomain of it; other signatures on the same email are ignored. It returns `false` only
 for a definite failure, and throws `ServiceUnavailableError` when the DNS lookup fails or the
@@ -2673,7 +2743,10 @@ outcome rewrites it with the new reason. If processing throws, the `MSG#` item g
 `unparsed` with its reason and the entry stays, so the email is still listed and can be
 retried (task T179); a retry left `processing` for over a minute can be retried again. An
 email received more than 30 days ago is gone: retry throws `GoneError` (410) and removes the
-entry, and `list` does not show it (FR-025a). `ReviewList.uncategorized` is read with
+entry, and `list` does not show it (FR-025a). So is a newer email whose stored content is
+missing (deleted by Disconnect or "Delete them now", feature 06): `getObject` throws
+`MissingObjectError`, and retry deletes the entry and throws `GoneError` (410) with the same
+message. `ReviewList.uncategorized` is read with
 `TransactionRepository.listUncategorized`, newest first, and `count` is the sum of the three
 lists, the number the shell's Review badge shows. `dismiss` adds each transaction's id to the
 other's `declinedDuplicateIds`.

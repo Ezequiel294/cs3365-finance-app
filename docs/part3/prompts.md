@@ -1494,3 +1494,78 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 **Context**
 
 - None. The command read the active feature's artifacts, the code, and the constitution; it ran as a read-only sub-agent in a fresh context, and its proposed Phase 7 was appended to `tasks.md` as it returned it
+
+### 006-security-and-data-control
+
+#### specify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/006-security-and-data-control Security and data control (1-pager 06) @docs/one-pagers/06-security-and-data-control.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/06-security-and-data-control.md @docs/personas.md @specs/001-accounts-and-transaction-ingestion/spec.md
+
+**Context**
+
+- `docs/one-pagers/06-security-and-data-control.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (no bank connection, only the Gmail mailbox; one Gmail connection at a time; shared budgets removed; 06-S01 and 06-S03 to 06-S06 removed)
+- `docs/backlog.md` — 06-S04 (export all data) ranked 14th, release 2, and left out of this feature
+- `docs/diagrams/sequences/06-security-and-data-control.md` — the flow for 06-S02
+- `docs/personas.md` — the people the stories name
+- `specs/001-accounts-and-transaction-ingestion/spec.md` — the Gmail connection, its key, and revoking it (01-S08, 01-S09), which 06-S02 builds on
+- Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (the Connections page of §2d and §5b), and `docs/diagrams/architecture.md` (the 30-day expiry of stored emails and statement files)
+- Answered during the command: two [NEEDS CLARIFICATION] questions, on deleting the held alert emails when disconnecting (yes, at once) and on deleting held statement files from the page (no, they expire after 30 days)
+
+#### clarify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution
+- Two questions asked and answered: what happens when the key is refused but some held emails cannot be deleted (key first, leftovers shown with "Delete them now"), and whether the page and confirmation show how many alert emails are held (yes, with the oldest date)
+
+#### plan — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-plan
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/aws-environment.md` (services allowed, no KMS, SES, SNS, or scheduler), `docs/diagrams/architecture.md` (the `raw-ingest` bucket and its expiry), `docs/diagrams/class-diagram.md` (§1a `Connection`, `IngestMessage`, `UnparsedEntry`; §2d Connections; §3a; §3c; §5b), `docs/diagrams/sequences/06-security-and-data-control.md` and `README.md`, the code of `ConnectionService`, the connections router, `IngestionRepository`, `RawObjectStore`, the DynamoDB keys, the Connections page and its actions, `ConfirmDialog`, the stale banner, the API and Data stacks, and every outbound call and runtime dependency, and the `plan.md` and `quickstart.md` of feature 005
+
+#### tasks — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution, and followed the format of `specs/005-multi-currency-and-fx/tasks.md`. The agent also used what it had read of the code during the plan step (the connection service, router, repositories, `ReviewService.retry`, the Connections page and its actions, and the API stack) to name the files each task changes
+
+#### implement — 2026-12-03 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement every phase of specs/006-security-and-data-control/tasks.md in order, tests first, committing each phase as speckit(implement) and each artifact fix as revise(implement), and deploying with the FinanceAppP3 prefix as the tasks require; then run speckit.converge, implement its CRITICAL, HIGH, and MEDIUM tasks, move its LOW tasks to the backlog, and run a final speckit.analyze
+
+**Context**
+
+- `specs/006-security-and-data-control/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `specs/001-accounts-and-transaction-ingestion/` to `specs/005-multi-currency-and-fx/` — the features 006 builds on, and their `demo.md` files (005's is the model for 006's)
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit, test-first, and Definition of Done rules
+- `docs/aws-environment.md` — the AWS account's limits
+- `docs/diagrams/` — the design the code follows
+- Run by an autonomous sub-agent in a separate worktree, on the tip of 005 (merged into `main`)
+
+#### converge — 2026-12-03 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution; it ran as a read-only sub-agent in a fresh context, and its proposed Phase 5 was appended to `tasks.md` as it returned it

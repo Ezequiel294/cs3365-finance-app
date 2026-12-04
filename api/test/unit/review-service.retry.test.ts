@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { ConflictError, GoneError, NotFoundError, ServiceUnavailableError } from "../../src/errors";
+import { ConflictError, GoneError, MissingObjectError, NotFoundError, ServiceUnavailableError } from "../../src/errors";
 import { ReviewService } from "../../src/services/review-service";
 
 const USER = "user-1";
@@ -140,5 +140,21 @@ describe("ReviewService.retry when reprocessing fails (T179, analyze 2026-12-02 
     store.messages.set("m2", { messageId: "m2", status: "processing", claimedAt: iso(2 * 60 * 1000), receivedAt: iso(DAY) });
     await expect(service.retry(USER, "m2")).rejects.toBeInstanceOf(ConflictError);
     expect(reprocessed).toEqual([]);
+  });
+});
+
+describe("ReviewService.retry of an email deleted by Disconnect (006 research R2, EC, FR-007)", () => {
+  it("deletes the entry and answers 410 when the stored email is missing, leaving the message not processing and not listed", async () => {
+    store.messages.set("m1", { messageId: "m1", status: "unparsed", reason: "UNKNOWN_CARD:1111", receivedAt: iso(2 * DAY) });
+    store.unparsed.set("m1", { messageId: "m1", reason: "UNKNOWN_CARD:1111", receivedAt: iso(2 * DAY) });
+    nextError = new MissingObjectError("raw/user-1/m1.eml");
+    const error = await service.retry(USER, "m1").catch((e) => e);
+    expect(error).toBeInstanceOf(GoneError);
+    expect(error.message).toBe("This email is no longer stored. Add the purchase by hand or import its statement.");
+    expect(store.unparsed.has("m1")).toBe(false);
+    expect(store.messages.get("m1").status).not.toBe("processing");
+    expect((await service.list(USER)).unparsed).toEqual([]);
+    // A second retry of the same message is gone too: nothing can bring the email back.
+    await expect(service.retry(USER, "m1")).rejects.toBeInstanceOf(GoneError);
   });
 });

@@ -316,3 +316,24 @@ export interface TagBreakdown {
   /** The month's spending with no tag (the UNTAGGED item). */
   untaggedMinor: number;
 }
+
+/** GET /api/connections/gmail/emails (006 data-model.md HeldEmails): the alert emails held now. */
+export interface HeldEmails {
+  /** Objects under raw/<userId>/ whose LastModified is within the last 30 days. */
+  count: number;
+  /** The earliest of those LastModified times; absent when count is 0. */
+  oldestReceivedAt?: string;
+  /**
+   * The user's UNPARSED# entries, the ones the purge deletes (006 T032). Always sent by the
+   * API; read as 0 when absent.
+   */
+  entries?: number;
+}
+
+/** The outcome of deleting the held emails (006 data-model.md PurgeResult). */
+export interface PurgeResult {
+  /** Raw email objects from the last 30 days deleted (older ones go too, uncounted). */
+  deleted: number;
+  /** Objects and UNPARSED# entries that could not be deleted; null when they could not be counted. */
+  left: number | null;
+}

@@ -443,3 +443,64 @@ describe("Feature 005 logs carry no token, header, amount, or merchant (constitu
     ddb.restore();
   });
 });
+
+describe("Feature 006 logs carry no Message-ID, object key, unparsed reason, amount, or merchant (constitution VII, research R11)", () => {
+  const MESSAGE_ID = "CAF-006-msg-4f3e2d1c@baccredomatic.cr";
+  const KEY = `raw/user-1/${MESSAGE_ID}.eml`;
+  const SECRET_006 = [MESSAGE_ID, KEY, ".eml", "raw/user-1", "UNKNOWN_CARD", "UNPARSED#", "MSG#", "tok-006-key"];
+  const expectClean006 = () => {
+    expectClean();
+    const text = logged();
+    for (const value of SECRET_006) expect(text, `log contains "${value}"`).not.toContain(value);
+  };
+
+  async function app(raw: { fail: "none" | "delete" | "list" }) {
+    const { ConnectionService } = await import("../../src/services/connection-service");
+    const { ReviewService } = await import("../../src/services/review-service");
+    const { MissingObjectError } = await import("../../src/errors");
+    const { FixedClock } = await import("../../src/clock");
+    const clock = new FixedClock(new Date("2026-12-01T18:00:00Z"));
+    const objects = new Map<string, string>([[KEY, "2026-11-30T10:00:00.000Z"]]);
+    const unparsed = new Map<string, unknown>([[MESSAGE_ID, { messageId: MESSAGE_ID, reason: "UNKNOWN_CARD:1111", receivedAt: "2026-11-30T10:00:00.000Z" }]]);
+    const connections = new Map<string, any>([["c1", { id: "c1", type: "gmail", status: "active", tokenPrefix: "tok-00", tokenHash: "h", createdAt: "2026-11-01T00:00:00Z", userId: "user-1" }]]);
+    const connectionService = new ConnectionService({
+      ingestion: {
+        listConnections: async () => [...connections.values()].map((c) => ({ ...c })),
+        getToken: async () => undefined,
+        writeConnection: async (c: any) => { connections.set(c.id, c); },
+        writeConnections: async () => {},
+        touchConnection: async () => {},
+        countUnparsed: async () => unparsed.size,
+        deleteUnparsedAll: async () => { if (raw.fail === "delete") throw new Error(`BatchWriteItem failed for UNPARSED#2026-11-30#${MESSAGE_ID} UNKNOWN_CARD:1111`); unparsed.clear(); return 0; },
+      },
+      raw: {
+        listRawEmails: async () => { if (raw.fail === "list") throw new Error(`AccessDenied listing raw/user-1/ near ${KEY}`); return [...objects].map(([key, lastModified]) => ({ key, lastModified })); },
+        deleteObjects: async (keys: string[]) => { if (raw.fail === "delete") return keys; for (const k of keys) objects.delete(k); return []; },
+      },
+      senders: () => [],
+      clock,
+    });
+    const messages = new Map<string, any>([[MESSAGE_ID, { messageId: MESSAGE_ID, status: "unparsed", reason: "UNKNOWN_CARD:1111", receivedAt: new Date(Date.now() - 86400_000).toISOString() }]]);
+    const reviewService = new ReviewService({
+      ingestion: {
+        getMessage: async (_u: string, id: string) => messages.get(id),
+        updateMessage: async (_u: string, m: any) => { messages.set(m.messageId, { ...messages.get(m.messageId), ...m }); },
+        deleteUnparsed: async (_u: string, e: any) => { unparsed.delete(e.messageId); },
+        listUnparsed: async () => [...unparsed.values()] as never,
+      },
+      pipeline: { reprocessFromStore: async () => { throw new MissingObjectError(KEY); } },
+    });
+    return createApp(new TestFactory({ connectionService, reviewService }));
+  }
+
+  it.each(["none", "delete", "list"] as const)("the held count, Delete them now, Disconnect, and a retry of a deleted email (storage failing: %s)", async (fail) => {
+    const a = await app({ fail });
+    const send = (method: string, path: string) => a.resolve(httpEvent({ method, path }), lambdaContext);
+    expect((await send("GET", "/api/connections/gmail/emails")).statusCode).toBe(fail === "list" ? 503 : 200);
+    expect((await send("DELETE", "/api/connections/gmail/emails")).statusCode).toBe(fail === "none" ? 200 : 503);
+    expect((await send("DELETE", "/api/connections/c1")).statusCode).toBe(200);
+    expect((await send("POST", `/api/review/messages/${encodeURIComponent(MESSAGE_ID)}/retry`)).statusCode).toBe(410);
+    expect(sink.calls.some((c) => c[1] === "held emails deleted")).toBe(true);
+    expectClean006();
+  });
+});

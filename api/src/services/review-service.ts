@@ -1,8 +1,9 @@
-import { ConflictError, GoneError, NotFoundError } from "../errors";
+import { ConflictError, GoneError, MissingObjectError, NotFoundError } from "../errors";
 import { isConditionFailure } from "../repositories/dynamo-store";
 import { STUCK_MESSAGE_MS } from "../repositories/ingestion-repository";
 
 const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
+const GONE_MESSAGE = "This email is no longer stored. Add the purchase by hand or import its statement.";
 
 export interface UnparsedEmail {
   messageId: string;
@@ -106,7 +107,7 @@ export class ReviewService {
     if (message.status !== "unparsed" && !isStuckRetry(message)) throw new ConflictError("Nothing to retry.");
     if (Date.now() - new Date(message.receivedAt).getTime() > THIRTY_DAYS_MS) {
       await this.deps.ingestion.deleteUnparsed(userId, message);
-      throw new GoneError("This email is no longer stored. Add the purchase by hand or import its statement.");
+      throw new GoneError(GONE_MESSAGE);
     }
     const { reason, receivedAt } = message;
     await this.deps.ingestion.updateMessage(userId, { messageId, status: "processing", reason, receivedAt, claimedAt: new Date().toISOString() });
@@ -117,6 +118,12 @@ export class ReviewService {
       // If this write fails too, the record stays `processing` with its reason, and
       // isStuckRetry lets the user retry it after a minute.
       await this.deps.ingestion.updateMessage(userId, { messageId, status: "unparsed", reason, receivedAt }).catch(() => undefined);
+      // Its stored email was deleted (Disconnect or "Delete them now"): gone, as one past 30
+      // days is, so the entry goes and the inbox stops listing it (006 research R2).
+      if (e instanceof MissingObjectError) {
+        await this.deps.ingestion.deleteUnparsed(userId, message);
+        throw new GoneError(GONE_MESSAGE);
+      }
       throw e;
     }
     if (result.status !== "unparsed") await this.deps.ingestion.deleteUnparsed(userId, message);

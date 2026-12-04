@@ -273,3 +273,46 @@ own stored email is deleted by its exact key (what a failed purge leaves),
 email is no longer stored, research R2) and the entry goes; with another such entry, "Delete
 them now" answers `200 {deleted: 0, left: 0}` and then `{count: 0, entries: 0}`, and the
 review inbox is empty (`ApiFn` 27 ms for the count).
+
+## Synthetic data cleanup
+
+`~/tmp/p006/cleanup.mjs` deleted only this run's synthetic data: each exact
+`USER#synthetic-p3-006a`, `…006b`, and `…006c` partition in the four FinanceAppP3 tables
+(a `Query` on the exact `PK`, never a scan), the global `TOKEN#<hash>` items of those users'
+connections (a `GetItem` by exact key, refused if the item named another user), and the
+objects under `raw/<user>/` and `imports/<user>/` in `raw-ingest`.
+
+| Where | Deleted |
+|---|---|
+| Reference | 4 (006a) |
+| Transactions | 72 (006a) |
+| Ingestion | 83 (80 of 006a, 3 of 006c) |
+| Aggregates | 30 (006a) |
+| Ingestion `TOKEN#` items | 0 (every synthetic connection had been disconnected, which deleted its key) |
+| `raw-ingest` `raw/<user>/` | 0 (Disconnect and "Delete them now" had deleted them all) |
+| `raw-ingest` `imports/<user>/` | 2 (006a's two statement files) |
+
+`synthetic-p3-006b` wrote nothing. A dry run afterwards found 0 items and 0 objects left
+everywhere. The web stack's buckets and cache table hold the built app and Next.js cache tags,
+no user data, so nothing of the synthetic users is there. The real user's data was never
+read or changed. No backfill or migration is needed: 006 adds no table, item, or attribute
+(data-model.md).
+
+## Still needs a person
+
+- The Connections page in a signed-in browser, with a working connection, one imported
+  statement, and an email under "Emails not understood" (quickstart.md §3 rows 1–3): the
+  seven sections and their wording, the Disconnect dialog's count, the toast, and Past
+  connections with the date.
+- A real Gmail script after Disconnect (row 4): its next run gets `401` and stops its trigger.
+- The second tab's Disconnect (row 8) and the stopped banner disappearing from every page
+  after disconnecting a stopped connection (row 9), in a browser.
+- "Delete them now" with a working connection in a browser (row 9a): its dialog says the
+  connection keeps working.
+- Row 10 in a browser: nothing on the page suggests the app is incomplete without a
+  connection.
+- `/connections` at 360 × 640 px in the four states of T030, with a browser accessibility
+  audit.
+- An "Emails not understood" entry from a real bank alert with a valid DKIM signature (an
+  unknown card): the redacted samples fail DKIM on the deployed route, so the deployed check
+  used a message whose subject matches no template, which is recorded before any DKIM check.

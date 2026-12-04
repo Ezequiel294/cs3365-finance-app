@@ -28,6 +28,7 @@ emails").
 |---|---|---|
 | `count` | integer ≥ 0 | Objects under `raw/<userId>/` whose `LastModified` is within the last 30 days (R1) |
 | `oldestReceivedAt` | ISO-8601 instant, optional | The earliest `LastModified` among them; absent when `count` is 0 |
+| `entries` | integer ≥ 0 | The user's `UNPARSED#` entries (any age, with or without a reason), the ones the purge deletes. Above 0 with `count` 0 when entries outlived their deleted emails (a purge that left entries), so "Delete them now" stays (FR-007a). When they cannot be counted, the whole `HeldEmails` is unknown, as a failed listing is |
 
 ### PurgeResult
 
@@ -55,6 +56,7 @@ Connection:    pending ──first contact──▶ active
 Held email:    stored ──30 days (lifecycle)──▶ gone
                stored ──Disconnect, or "Delete them now"──▶ gone      (content; MSG# stays)
                stored ──deletion fails──▶ stored, counted in PurgeResult.left and HeldEmails.count
+                                           (an entry left: HeldEmails.entries)
 ```
 
 "Replace the key" (`rotate`) keeps the connection and its held emails: the same mailbox keeps

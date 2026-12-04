@@ -1773,7 +1773,7 @@ error text and every action stays available.
 |---|---|---|---|
 | 1 | Header | `PageHeader` | Subtitle from the wording table |
 | 2 | Gmail connection | `Section` "Gmail connection", rendered on the server | `StatusBadge`; the key line (the current key's prefix, never the key); the script's last contact (`lastSeenAt`, which every config, email, and heartbeat call updates, so it is not the last email); "Can read"; the held line (`HeldEmails` count and oldest date, or its failed-count text); the retention line. With no connection, the "No connection" `EmptyState`, and the held line when `HeldEmails.count > 0`. Feature 001 builds no last-7-days counts (T112) |
-| 3 | Actions and set-up | `GmailActions` | "Connect Gmail" when there is no active connection; otherwise "Replace the key" (`secondary`) and "Disconnect" (`destructive`), each through `ConfirmDialog` (06-S02); the Disconnect consequence states the held count. "Delete them now" (`destructive`, `ConfirmDialog` "Delete held emails?") whenever `HeldEmails.count > 0` or the count failed, with or without a connection. Right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a). It stays at one place in the page, so the key is still shown after the page re-renders |
+| 3 | Actions and set-up | `GmailActions` | "Connect Gmail" when there is no active connection; otherwise "Replace the key" (`secondary`) and "Disconnect" (`destructive`), each through `ConfirmDialog` (06-S02); the Disconnect consequence states the held count. "Delete them now" (`destructive`, `ConfirmDialog` "Delete held emails?") whenever `HeldEmails.count > 0`, `HeldEmails.entries > 0` (entries that outlived their deleted emails), or the count failed, with or without a connection. Right after connecting or replacing the key: a warning that the key is shown once, a `CopyField` with the key, three numbered steps, and a multiline `CopyField` with the script (01-S08a). It stays at one place in the page, so the key is still shown after the page re-renders |
 | 4 | Statement import | `Section`, rendered on the server | "Can read" and "Keeps" lines, and a link "Import a statement" to `/import` |
 | 5 | Manual entry | `Section`, rendered on the server | "Can read" and "Keeps" lines |
 | 6 | What the app doesn't have | `Section`, rendered on the server | The four "Doesn't have" lines |
@@ -1788,7 +1788,7 @@ The wording is built by the pure functions of `app/lib/access-labels.ts` (featur
 | Key | "Key •••• {prefix}" |
 | Last contact | "Last contact from your script {date and time}" · "Your script has not made contact yet" |
 | Can read | "Reads only the BAC and Banco Nacional alert emails your script forwards, and has access until you disconnect. It never sees your Gmail or bank password." |
-| Held | `count > 0`: "Holds {n} alert email(s), the oldest from {MMM d}." · `count = 0`: "Holds no alert emails." · count failed: "The number of alert emails held couldn't be checked. Disconnecting still deletes all of them." |
+| Held | `count > 0`: "Holds {n} alert email(s), the oldest from {MMM d}." · `count = 0`: "Holds no alert emails." (with `entries > 0`: "… {e} entry/entries are still listed under Emails not understood.") · count failed: "The number of alert emails held couldn't be checked. Disconnecting still deletes all of them." |
 | Retention | "Each email is deleted 30 days after it arrives. Transactions recorded from it stay." |
 | Statement import | Can read "Reads only the statement files you choose. It has no access to your bank." · Keeps "Each file is deleted 30 days after you upload it. Transactions recorded from it stay." |
 | Manual entry | Can read "Only what you type." · Keeps "The transactions you save, until you delete them." |
@@ -2186,6 +2186,7 @@ classDiagram
         +deleteUnparsed(userId, entry) void
         +listUnparsed(userId) UnparsedEntry[]
         +deleteUnparsedAll(userId) number
+        +countUnparsed(userId) number
         +getToken(hash) IngestToken
         +listConnections(userId) Connection[]
         +writeConnection(connection, putToken, deleteToken) void
@@ -2662,6 +2663,7 @@ classDiagram
     class HeldEmails {
         +number count
         +string oldestReceivedAt
+        +number entries
     }
     class PurgeResult {
         +number deleted
@@ -2721,7 +2723,9 @@ changed. Then `purgeHeldEmails` lists `raw/<userId>/`, deletes every object rega
 in that second step never fails the call: `revoke` returns `PurgeResult` with `left`, the
 objects and entries that could not be deleted, or `null` when the listing failed.
 `PurgeResult.deleted` counts only the objects from the last 30 days, the ones `heldEmails`
-counts (`count` and `oldestReceivedAt` over `LastModified`). A connection already `revoked`
+counts (`count` and `oldestReceivedAt` over `LastModified`). `heldEmails` also counts the
+user's `UNPARSED#` entries (`entries`, `IngestionRepository.countUnparsed`), so an entry that
+outlived its deleted email keeps "Delete them now" on the page. A connection already `revoked`
 is `409` and keeps its `revokedAt`. `createGmail` and `rotate` never delete held emails. The
 `MSG#` items stay, so a re-sent email is never recorded twice. `revoke` and
 `purgeHeldEmails` log one line each with counts and the connection id only.

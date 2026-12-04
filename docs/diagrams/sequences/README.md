@@ -31,7 +31,7 @@ listed at the end and form part of the product backlog.
 | `ApiFn router` | API Gateway (HTTP API) plus the Powertools router inside `ApiFn` |
 | `...Service`, `...Pipeline`, `...Calculator` | Classes inside `ApiFn` or `ImportWorkerFn` (same code bundle) |
 | `Transactions`, `InvestmentTx`, `Aggregates`, `Reference`, `Ingestion` | The five DynamoDB tables in `FinanceAppData` |
-| `S3 raw-ingest` | The private bucket for raw emails and CSV uploads |
+| `S3 raw-ingest` | The private bucket for raw emails and CSV uploads; `raw/<userId>/` is listed and deleted on Disconnect |
 | `ImportWorkerFn` | The background Lambda started by the S3 event when a CSV is uploaded |
 
 Rules that apply to every diagram, so they are not repeated in each one:
@@ -110,7 +110,7 @@ Rules that apply to every diagram, so they are not repeated in each one:
 | 05-S01 | Original currency always shown | [05](05-multi-currency-and-roles.md#05-s01--show-the-original-currency) |
 | 05-S02 | The rate behind a combined estimate | [05](05-multi-currency-and-roles.md#05-s02--the-rate-behind-a-combined-estimate) |
 | 05-S06 | Import keeps its currency | [05](05-multi-currency-and-roles.md#05-s06--import-a-statement-in-its-own-currency) |
-| 06-S02 | See and withdraw access | [06](06-security-and-data-control.md#06-s02--see-and-revoke-the-gmail-connection) |
+| 06-S02 | See and withdraw access (count and delete held emails) | [06](06-security-and-data-control.md#06-s02--see-and-withdraw-access) |
 | 07-S01 | Record a holding | [07](07-investments-and-net-worth.md#07-s01--record-a-holding) |
 | 07-S02 | Value holdings at market prices | [07](07-investments-and-net-worth.md#07-s02--value-holdings-at-current-prices) |
 | 07-S02a | Open the portfolio overview (supports 07-S02, 07-S04, 07-S05) | [07](07-investments-and-net-worth.md#07-s02a--open-the-portfolio-overview) |

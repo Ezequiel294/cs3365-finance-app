@@ -152,6 +152,8 @@ app/
 │       └── BrokerFeesForm.tsx       # client
 ├── actions/investments.ts           # the Server Actions of the contract
 ├── lib/portfolio-labels.ts          # + test: the wording table
+├── lib/portfolio-loader.ts          # + test: valuation before liquidation, the rest in parallel (R7)
+├── lib/segments.ts                  # + test: the parts of a SegmentedBar
 └── ui/charts/SegmentedBar.tsx       # new chart (class diagram §2b)
 api/
 ├── src/
@@ -177,7 +179,7 @@ api/
 │   └── factory.ts                        # + the new services and the price provider
 └── test/
     ├── helpers/fake-investments.ts, fake-prices.ts
-    └── unit/                             # one file per class above
+    └── unit/                             # one file per class above; the price tests in unit/prices/
 infra/
 ├── lib/data-stack.ts    # + InvestmentTransactions (no GSI); Aggregates TTL 'ttl'
 ├── lib/api-stack.ts     # + table env and grant

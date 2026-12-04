@@ -36,7 +36,7 @@ The outcome of deleting the held emails (spec FR-007, FR-007a).
 | Field | Type | Rule |
 |---|---|---|
 | `deleted` | integer ≥ 0 | Raw email objects from the last 30 days deleted, the ones `HeldEmails.count` counts; older objects are deleted too but not counted (research R2) |
-| `left` | integer ≥ 0, or `null` | Objects and `UNPARSED#` entries that could not be deleted; `null` when the listing failed and the number is unknown. `0` means nothing is left |
+| `left` | integer ≥ 0, or `null` | Objects and `UNPARSED#` entries that could not be deleted; `null` when the listing failed and the number is unknown (the bucket listing, or the query of the `UNPARSED#` entries). `0` means nothing is left |
 
 ### Way in (presentation only)
 

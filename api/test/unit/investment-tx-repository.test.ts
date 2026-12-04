@@ -92,3 +92,12 @@ describe("InvestmentTxRepository write items", () => {
     expect(put.Put).toMatchObject({ Item: { PK: "USER#u1", SK: "INV#2026-10-30#01T1", version: 2 }, ConditionExpression: "attribute_not_exists(SK)" });
   });
 });
+
+// 007 T091: the transaction list and the breakdowns read what was just written (FR-040, SC-009).
+describe("listAll (T091)", () => {
+  it("is a consistent query", async () => {
+    ddb.on(QueryCommand).resolves({ Items: [] });
+    await repo().listAll("u1");
+    expect(ddb.commandCalls(QueryCommand)[0].args[0].input.ConsistentRead).toBe(true);
+  });
+});

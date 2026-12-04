@@ -34,3 +34,12 @@ describe("ReferenceRepository brokers", () => {
     expect(ddb.commandCalls(GetCommand)[0].args[0].input.Key).toEqual({ PK: "USER#u2", SK: "BROKER#b1" });
   });
 });
+
+// 007 T091: a fee edit is seen on the next view (FR-040, SC-009).
+describe("listBrokers (T091)", () => {
+  it("is a consistent query", async () => {
+    ddb.on(QueryCommand).resolves({ Items: [] });
+    await repo().listBrokers("u1");
+    expect(ddb.commandCalls(QueryCommand)[0].args[0].input.ConsistentRead).toBe(true);
+  });
+});

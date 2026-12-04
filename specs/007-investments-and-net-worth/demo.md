@@ -632,3 +632,45 @@ Needs a person: rows 1, 5, 9, and 23 in a browser (the empty state and navigatio
 lookup and pre-fill, the overview's header and sections, and the skeleton on a throttled
 connection), the browser half of every other row, and timing one buy of a known ticker from
 opening the form to the toast (SC-001, under one minute).
+
+## Phase 10: Convergence
+
+`speckit.converge` (a read-only sub-agent in a fresh context) found 3 gaps: 0 CRITICAL, 0
+HIGH, 2 MEDIUM (T091, T092), and 1 LOW (T093, moved to `docs/backlog.md` as `TECH-13`).
+
+### Tests first (T091, T092)
+
+Extended: `aggregate-repository.investments.test.ts` (2), `investment-tx-repository.test.ts`
+(1), `reference-repository.brokers.test.ts` (1), and `prices/price-client.quote.test.ts` (4).
+Run before any code (`~/tmp/p007/conv-red.log`): 4 of 4 files failed, 8 of the 8 new tests.
+
+### Implementation
+
+- T091: `DynamoStore.batchGet` takes `consistent`; `getHoldings`, `getCash`,
+  `getInvestmentMonths`, `InvestmentTxRepository.listAll`, and `listBrokers` read with
+  `ConsistentRead`, so the view after a record, correction, removal, or fee edit shows it
+  (FR-040, SC-009). The reads use the same DynamoDB actions, so no grant changed.
+- T092: `PriceClient.quote` and the `USD{CUR}=X` rate it converts with now go through the
+  valuation's rules: no new ask within 2 minutes of an `UNAVAILABLE` failure (the stored
+  price if it is usable, otherwise `UNAVAILABLE`), and a refresh only after winning the
+  claim; a lookup that loses the claim uses the stored price, or re-reads the store every
+  250 ms for up to a second for the winner's result (FR-020, SC-004, research R7).
+
+`npx vitest run`: 136 files, 1096 tests, all pass. `npm run typecheck`: clean.
+
+### Deploy
+
+`~/tmp/p007/deploy.sh conv`: Data no changes; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`. No resource or grant added.
+
+### Verified on the deployed app
+
+`~/tmp/p007/verify-conv.mjs`, user `synthetic-p3-007o`: 3 of 3.
+
+| Task | Result |
+|---|---|
+| T091 | Five deposits, each read back at once: cash $98.45 … $492.25, 1 … 5 transactions, $100.00 … $500.00 deposited this month ✅ |
+| T091 | A fee edit is in the next broker list ✅ |
+| T092 | Two simultaneous lookups of VXUS (not cached before): both `200` with the same price; the `ApiFn` log shows one "price refresh" for VXUS. Lambda 275 ms and 216 ms, the second including its wait for the first ✅ |
+
+Needs a person: nothing beyond what earlier phases list.

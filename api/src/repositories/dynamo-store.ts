@@ -128,13 +128,13 @@ export class DynamoStore {
     );
   }
 
-  /** One BatchGetItem (at most 100 keys), retrying unprocessed keys with a short backoff. */
-  async batchGet(table: string, keys: Key[]): Promise<Item[]> {
+  /** One BatchGetItem (at most 100 keys), retrying unprocessed keys with a short backoff; `consistent` as in `get`. */
+  async batchGet(table: string, keys: Key[], options: { consistent?: boolean } = {}): Promise<Item[]> {
     const items: Item[] = [];
     let pending: Record<string, unknown>[] = keys;
     for (let attempt = 0; pending.length; attempt++) {
       if (attempt > 0) await new Promise((r) => setTimeout(r, Math.min(25 * 2 ** attempt, 400)));
-      const out = await this.client.send(new BatchGetCommand({ RequestItems: { [table]: { Keys: pending } } }));
+      const out = await this.client.send(new BatchGetCommand({ RequestItems: { [table]: { Keys: pending, ...(options.consistent ? { ConsistentRead: true } : {}) } } }));
       items.push(...(out.Responses?.[table] ?? []));
       pending = out.UnprocessedKeys?.[table]?.Keys ?? [];
       if (attempt >= 8 && pending.length) throw new Error('BatchGetItem left keys unprocessed');

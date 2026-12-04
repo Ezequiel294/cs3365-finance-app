@@ -156,3 +156,23 @@ describe("getInvestmentMonths", () => {
     expect(calls[0].args[0].input.RequestItems!.Aggregates.Keys).toEqual([{ PK: "USER#u1", SK: "MONTH#2026-10#INV" }, { PK: "USER#u1", SK: "MONTH#2026-11#INV" }]);
   });
 });
+
+// 007 T091: the portfolio's reads are consistent, so the next view after a write shows it
+// (FR-040, SC-009).
+describe("the portfolio's reads are consistent (T091)", () => {
+  it("getHoldings and getCash query with ConsistentRead", async () => {
+    ddb.on(QueryCommand).resolves({ Items: [] });
+    await repo().getHoldings("u1");
+    await repo().getCash("u1");
+    const calls = ddb.commandCalls(QueryCommand);
+    expect(calls).toHaveLength(2);
+    for (const c of calls) expect(c.args[0].input.ConsistentRead).toBe(true);
+  });
+
+  it("getInvestmentMonths asks the BatchGet for consistent reads", async () => {
+    const { BatchGetCommand } = await import("@aws-sdk/lib-dynamodb");
+    ddb.on(BatchGetCommand).resolves({ Responses: { Aggregates: [] } });
+    await repo().getInvestmentMonths("u1", ["2026-11"]);
+    expect(ddb.commandCalls(BatchGetCommand)[0].args[0].input.RequestItems!.Aggregates.ConsistentRead).toBe(true);
+  });
+});

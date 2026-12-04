@@ -232,13 +232,14 @@ export class AggregateRepository implements AggregateStore, SliceStore, MonthSto
     return strip<Holding>(await this.reader().get(this.table, { PK: Keys.user(userId), SK: Keys.holding(brokerId, ticker) }, { consistent: true }));
   }
 
+  /** Consistent, as are `getCash` and `getInvestmentMonths`: the next view shows a write (FR-040, SC-009). */
   async getHoldings(userId: string): Promise<Holding[]> {
-    const items = await this.reader().query(this.table, "PK = :pk AND begins_with(SK, :sk)", { values: { ":pk": Keys.user(userId), ":sk": Keys.holdingPrefix }, all: true });
+    const items = await this.reader().query(this.table, "PK = :pk AND begins_with(SK, :sk)", { values: { ":pk": Keys.user(userId), ":sk": Keys.holdingPrefix }, all: true, consistent: true });
     return items.map((i) => strip<Holding>(i)!);
   }
 
   async getCash(userId: string): Promise<{ brokerId: string; balanceCents: number }[]> {
-    const items = await this.reader().query(this.table, "PK = :pk AND begins_with(SK, :sk)", { values: { ":pk": Keys.user(userId), ":sk": Keys.cashPrefix }, all: true });
+    const items = await this.reader().query(this.table, "PK = :pk AND begins_with(SK, :sk)", { values: { ":pk": Keys.user(userId), ":sk": Keys.cashPrefix }, all: true, consistent: true });
     return items.map((i) => ({ brokerId: String(i.brokerId), balanceCents: Number(i.balanceCents ?? 0) }));
   }
 
@@ -329,7 +330,7 @@ export class AggregateRepository implements AggregateStore, SliceStore, MonthSto
   /** The `MONTH#<yyyy-mm>#INV` items of these months that exist, in one BatchGetItem (at most 100). */
   async getInvestmentMonths(userId: string, months: string[]): Promise<InvestmentMonth[]> {
     if (!months.length) return [];
-    const items = await this.reader().batchGet(this.table, months.map((m) => ({ PK: Keys.user(userId), SK: Keys.investMonth(m) })));
+    const items = await this.reader().batchGet(this.table, months.map((m) => ({ PK: Keys.user(userId), SK: Keys.investMonth(m) })), { consistent: true });
     const n = (v: unknown) => Number(v ?? 0);
     return items
       .map((i) => ({ month: String(i.month), depositedCents: n(i.depositedCents), withdrawnCents: n(i.withdrawnCents), boughtCents: n(i.boughtCents), soldCents: n(i.soldCents), commissionsCents: n(i.commissionsCents) }))

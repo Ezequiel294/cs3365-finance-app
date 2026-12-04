@@ -23,6 +23,9 @@ export const KEEP_MS = 30 * 24 * 60 * MINUTE;
 /** The refreshes of one request share 7 seconds (SC-005) and run 4 at a time. */
 export const BUDGET_MS = 7_000;
 export const CONCURRENCY = 4;
+/** A lookup that lost the claim re-reads the price this often, this many times (research R7). */
+const CLAIM_WAIT_MS = 250;
+const CLAIM_WAITS = 4;
 
 /** Quotes in a hundredth of a currency (research R6). */
 const SUBUNITS: Record<string, string> = { GBp: "GBP", GBX: "GBP", ZAc: "ZAR", ILA: "ILS" };
@@ -157,7 +160,31 @@ export class PriceClient {
     if (stored?.priceMicros !== undefined && age(stored.retrievedAt, now) <= FRESH_MS) return stored;
     if (stored?.lastError === "NOT_FOUND" && age(stored.lastAttemptAt, now) < NOT_FOUND_RETRY_MS) throw new PriceError("NOT_FOUND");
     if (stored?.lastError === "UNSUPPORTED_CURRENCY" && age(stored.lastAttemptAt, now) < NOT_FOUND_RETRY_MS) throw new PriceError("UNSUPPORTED_CURRENCY");
-    return this.refresh(ticker, stored);
+    const usable = stored?.priceMicros !== undefined && age(stored.retrievedAt, now) <= KEEP_MS ? stored : undefined;
+    // As in prices(): no new ask within 2 minutes of an outage, and only the claim's holder asks.
+    if (stored?.lastError === "UNAVAILABLE" && age(stored.lastAttemptAt, now) < UNAVAILABLE_PAUSE_MS) {
+      if (usable) return usable;
+      throw new PriceError("UNAVAILABLE");
+    }
+    let claimed = false;
+    try {
+      claimed = await this.deps.store.claimPriceRefresh(ticker, now.toISOString());
+    } catch {
+      claimed = false;
+    }
+    if (claimed) return this.refresh(ticker, stored);
+    return usable ?? this.awaitOther(ticker);
+  }
+
+  /** A lost claim with no usable price: the holder's result, read again for up to a second. */
+  private async awaitOther(ticker: string): Promise<StoredPrice> {
+    for (let i = 0; i < CLAIM_WAITS; i++) {
+      await new Promise((r) => setTimeout(r, CLAIM_WAIT_MS));
+      const p = await this.deps.store.getPrice(ticker);
+      if (p?.priceMicros !== undefined && age(p.retrievedAt, this.deps.clock.now()) <= FRESH_MS) return p;
+      if (p?.lastError === "NOT_FOUND" || p?.lastError === "UNSUPPORTED_CURRENCY") throw new PriceError(p.lastError);
+    }
+    throw new PriceError("UNAVAILABLE");
   }
 
   /** Asks the provider and stores the result; a failure is stored only for a ticker with no price. */

@@ -44,9 +44,9 @@ export class InvestmentTxRepository implements InvestmentTxStore {
     return this.queryInv(userId, { filter: "#b = :b AND #t = :t", names: { "#b": "brokerId", "#t": "ticker" }, values: { ":b": brokerId, ":t": ticker }, consistent: true });
   }
 
-  /** Every investment transaction of the user, newest first (by date, then id). */
+  /** Every investment transaction of the user, newest first (by date, then id); consistent, so the list shows a write at once (SC-009). */
   async listAll(userId: string): Promise<InvestmentTransaction[]> {
-    return this.queryInv(userId, { newestFirst: true });
+    return this.queryInv(userId, { newestFirst: true, consistent: true });
   }
 
   /** One transaction by id: the sort key holds its date, so a consistent query filtered on id. */

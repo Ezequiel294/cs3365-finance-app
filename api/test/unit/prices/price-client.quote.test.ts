@@ -95,3 +95,40 @@ describe("PriceClient.quote", () => {
     expect(store.items.get("VT")).toMatchObject({ priceMicros: 155_120_000 });
   });
 });
+
+// 007 T092: the form's lookup and its exchange rate share the valuation's claim and pause
+// (FR-020, SC-004; research R7).
+describe("PriceClient.quote claims its refresh (T092)", () => {
+  it("two concurrent lookups of one ticker retrieve it once, and both get the price", async () => {
+    provider.set("VT", { price: 155.12 });
+    provider.gate = () => new Promise((r) => setTimeout(r, 20));
+    const [a, b] = await Promise.all([client.quote("VT"), client.quote("VT")]);
+    expect(provider.calls).toEqual(["VT"]);
+    expect(a.priceMicros).toBe(155_120_000);
+    expect(b.priceMicros).toBe(155_120_000);
+  });
+
+  it("two concurrent lookups of a CAD ticker retrieve it and its USDCAD=X pair once each", async () => {
+    provider.set("SHOP.TO", { currency: "CAD", price: 100, instrumentType: "EQUITY" });
+    provider.set("USDCAD=X", { currency: "CAD", price: 1.25, instrumentType: "CURRENCY" });
+    provider.gate = () => new Promise((r) => setTimeout(r, 20));
+    await Promise.all([client.quote("SHOP.TO"), client.quote("SHOP.TO")]);
+    expect(provider.calls.filter((c) => c === "SHOP.TO")).toHaveLength(1);
+    expect(provider.calls.filter((c) => c === "USDCAD=X")).toHaveLength(1);
+  });
+
+  it("a lost claim uses the stored price without asking", async () => {
+    store.seed({ ticker: "VT", priceMicros: 150_000_000, nativePrice: "150", nativeCurrency: "USD", instrumentType: "ETF", provider: "yahoo", marketTime: ago(60), retrievedAt: ago(16), lastAttemptAt: ago(16) });
+    store.claimAnswer = () => false;
+    expect((await client.quote("VT")).priceMicros).toBe(150_000_000);
+    expect(provider.calls).toEqual([]);
+  });
+
+  it("within 2 minutes of an UNAVAILABLE failure it does not ask again: the stored price, or UNAVAILABLE", async () => {
+    store.seed({ ticker: "VXUS", lastError: "UNAVAILABLE", lastAttemptAt: ago(1) });
+    expect(await code(client.quote("VXUS"))).toBe("UNAVAILABLE");
+    store.seed({ ticker: "VT", priceMicros: 150_000_000, nativePrice: "150", nativeCurrency: "USD", instrumentType: "ETF", provider: "yahoo", marketTime: ago(60), retrievedAt: ago(30), lastAttemptAt: ago(1), lastError: "UNAVAILABLE" });
+    expect((await client.quote("VT")).priceMicros).toBe(150_000_000);
+    expect(provider.calls).toEqual([]);
+  });
+});

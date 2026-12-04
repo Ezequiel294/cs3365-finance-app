@@ -121,10 +121,11 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
     }
   }
 
-  private async listPrefix<T>(pk: string, prefix: string): Promise<T[]> {
+  private async listPrefix<T>(pk: string, prefix: string, consistent = false): Promise<T[]> {
     const items = await this.store.query(this.table, 'PK = :pk AND begins_with(SK, :sk)', {
       values: { ':pk': pk, ':sk': prefix },
       all: true,
+      consistent,
     });
     return items.map((i) => strip<T>(i)!);
   }
@@ -240,8 +241,9 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
     };
   }
 
+  /** Consistent, so a fee edit shows on the next view (007 FR-040, SC-009). */
   async listBrokers(userId: string): Promise<Broker[]> {
-    return (await this.listPrefix<Broker>(Keys.user(userId), Keys.brokerPrefix)).sort((a, b) => a.name.localeCompare(b.name));
+    return (await this.listPrefix<Broker>(Keys.user(userId), Keys.brokerPrefix, true)).sort((a, b) => a.name.localeCompare(b.name));
   }
 
   async getBroker(userId: string, id: string): Promise<Broker | undefined> {

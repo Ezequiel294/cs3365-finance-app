@@ -252,6 +252,13 @@ second deposit entering only the $295.35 that arrived and see $300.00 sent.
     first month with activity, with the caption "Fees paid in this period: {amount}"; with
     fewer than three months it says "You deposited {amount} and paid {fees} in fees so far.
     A chart appears after three months."
+11. **Given** a holding with two buys and a sale, **When** the user opens how its cost and
+    gain are calculated, **Then** it lists each of the holding's buys and sells in date
+    order with its units, gross value, and fee, the fee's rule or "edited" when the user
+    typed it, the cost each buy added and each sale removed, and the gain each sale
+    realized; then the current value, the cost, and the gain as value minus cost. The
+    listed amounts add up to the cost and the gain shown. *(1-pager NFR "Derivation
+    transparency")*
 
 ---
 
@@ -484,8 +491,10 @@ with a message naming that sale.
 
 **Across the feature**
 
-- **FR-039**: Every computed figure (a holding's cost and gain, and the selling estimate)
-  MUST be expandable to show its inputs and the fee rules applied.
+- **FR-039**: Every computed figure MUST be expandable to show its inputs and the fee rules
+  applied: a holding's cost and gain open to its trades, their fees and rules, and the cost
+  each added or removed (07-S04 scenario 11); the selling estimate opens to its itemised
+  deductions (07-S05 scenario 2).
 - **FR-040**: After any record, correction, or removal, the portfolio's figures MUST reflect
   it the next time they are shown, without a page reload.
 - **FR-041**: No screen MAY recommend buying, selling, holding, or rebalancing, or show a

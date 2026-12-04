@@ -1573,3 +1573,13 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution
 - Four questions asked and answered: a back-dated sale is checked against the units held on its date (the holding is replayed in date order, for recording, correcting, and removing); correcting the amount of a transaction whose fee was suggested suggests the fee again from the broker's current schedule, still overridable; a holding's asset class is set by its first buy; and a transaction cannot be dated after today's Costa Rica date
+
+#### plan — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-plan
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/process.md`, `docs/aws-environment.md` (services allowed, no scheduler, no SSM parameter creation, the `/FinanceApp/prices/*` read permission), `docs/diagrams/architecture.md` (the fifth table, the market price APIs), `docs/diagrams/class-diagram.md` (§1b investment classes and notes, §2a `InvestmentActions`, §2c and §2d Portfolio, §3a routes and request bodies, §3c repositories, §10a and §10b), `docs/diagrams/sequences/07-investments-and-net-worth.md` and `docs/diagrams/sequences/README.md` (keys and indexes), the code of the Data and Api stacks, `ServiceFactory`, the API handler, `Config`, `Keys`, `DynamoStore`, `AggregateRepository`, `BccrRateProvider`, `FxService`, the errors, the clock, the budgets router and actions, the server API client, the navigation items, the UI kit and charts, and the plan, research, contracts, and quickstart of feature 006

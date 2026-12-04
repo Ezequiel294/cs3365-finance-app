@@ -115,9 +115,9 @@ key and get `401`, while a statement import and a manual entry still work (quick
 
 **Purpose**: Checks that span the feature
 
-- [ ] T029 [P] Extend `api/test/unit/logging.test.ts`: `revoke`, `purgeHeldEmails`, `heldEmails`, the two new routes, and a retry of a missing stored email never log a Message-ID, an object key, an unparsed reason, an amount, or merchant text (constitution VII; research R11)
-- [ ] T030 Check `/connections` (`app/(app)/connections/page.tsx`) at 360 × 640 px with a working connection, with none and no held emails, with none and held emails ("Delete them now"), and with a failed count: no horizontal scrolling, nothing cut off, contrast 4.5:1, the loading and error states of 001 still shown (class diagram 2b rules 7 and 8); fix what fails in the page's own files
-- [ ] T031 On the deployed app, run quickstart.md §3 row 10 with a new test user, and any row of §3 that T028 did not record, and record the results in `specs/006-security-and-data-control/demo.md`
+- [X] T029 [P] Extend `api/test/unit/logging.test.ts`: `revoke`, `purgeHeldEmails`, `heldEmails`, the two new routes, and a retry of a missing stored email never log a Message-ID, an object key, an unparsed reason, an amount, or merchant text (constitution VII; research R11)
+- [X] T030 Check `/connections` (`app/(app)/connections/page.tsx`) at 360 × 640 px with a working connection, with none and no held emails, with none and held emails ("Delete them now"), and with a failed count: no horizontal scrolling, nothing cut off, contrast 4.5:1, the loading and error states of 001 still shown (class diagram 2b rules 7 and 8); fix what fails in the page's own files
+- [X] T031 On the deployed app, run quickstart.md §3 row 10 with a new test user, and any row of §3 that T028 did not record, and record the results in `specs/006-security-and-data-control/demo.md`
 
 ---
 

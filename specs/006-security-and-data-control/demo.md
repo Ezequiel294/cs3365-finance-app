@@ -180,3 +180,56 @@ connection id on Disconnect); no line contains the synthetic user's id or `.eml`
 Needs a person (Cognito sign-in, a real Gmail script): the page and its dialogs and toasts in
 a browser (rows 1–3, 8, 9a), the script's trigger stopping after the `401` (row 4), and the
 stopped banner disappearing from the pages (row 9).
+
+## Phase 4: Polish
+
+### T029: logging
+
+`api/test/unit/logging.test.ts` gains a 006 case, run three ways (storage working, the
+deletes failing, the listing failing), through the real handler with the real
+`ConnectionService` and `ReviewService` over in-memory stores whose errors carry a Message-ID,
+an object key, and an unparsed reason: `GET` and `DELETE /api/connections/gmail/emails`,
+`DELETE /api/connections/{id}`, and the retry of an email whose content is gone (`410`). No
+log line or console output contains the Message-ID, the key, `raw/user-1`, `.eml`, the
+reason, `UNPARSED#`, `MSG#`, or any amount or merchant of the earlier cases. The test passed
+at once, since phase 3 already logged counts only, so it was proved able to fail with scratch
+breaks (`~/tmp/p006/breaks-polish.py`, each file restored from a copy):
+
+| Scratch break | Test file | Result |
+|---|---|---|
+| `purgeHeldEmails` logs the object keys | `logging` | 2 failed, 14 passed |
+| the held-count route logs the listing's error message | `logging` | 1 failed, 15 passed |
+| `retry` logs the gone message's id and reason | `logging` | 3 failed, 13 passed |
+
+`npx vitest run`: 115 files, 887 tests, all pass. `npm run typecheck`: clean. No code changed
+in this phase, so nothing was deployed.
+
+### T030: 360 px, states, and contrast (static check)
+
+Checked in the code. Every section of `/connections` is a `Section` or the 001 `EmptyState`,
+full width with wrapping text; the longest unbroken word is "•••• {prefix}" (11 characters),
+so nothing scrolls or is cut at 360 px. The buttons were the one thing that failed: with a
+connection and held emails there are three ("Replace the key", "Disconnect", "Delete them
+now"), and 001's row was `flex gap-2` without wrapping, about 420 px wide at 360. Both button
+rows of `GmailActions.tsx` are now `flex flex-wrap gap-2` (done in phase 3, when the third
+button was added). The held line is `text-text` and the other lines `text-text-secondary`
+(`#52514e` on white, 001's 4.5:1 token); the status keeps `StatusBadge`'s icon and label, never
+colour alone. `loading.tsx` and `error.tsx` are 001's, unchanged; a failed count is not an
+error state: the page renders with the held line's failed-count text and every button.
+**Still needs a person**: the page at 360 × 640 px in a signed-in browser in the four states
+(a working connection; none and nothing held; none with held emails and "Delete them now"; a
+failed count), with a browser accessibility audit.
+
+### T031: row 10 and the rows T028 did not record
+
+`~/tmp/p006/verify-row10.mts`, new user `synthetic-p3-006b`, 4 of 4:
+
+| Row | Result |
+|---|---|
+| 10 | `GET /api/connections` → `[]` (the page shows "Bank emails can file themselves" and "Connect Gmail"); `GET /api/connections/gmail/emails` → `{count: 0}` (no held line, no "Delete them now"); `ApiFn` 46 ms ✅ |
+| FR-007a | "Delete them now" with no connection and nothing held → `200 {deleted: 0, left: 0}` ✅ |
+| 001 | `DELETE` of an unknown connection → `404` ✅ |
+
+Every other row of §3 was recorded in phase 3; row 2 (the dialog's text) needs a person to see,
+and its wording is unit-tested. **Still needs a person**: row 10 in a browser, to see that
+nothing on the page suggests the app is incomplete without a connection.

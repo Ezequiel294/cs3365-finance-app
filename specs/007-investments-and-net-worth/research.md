@@ -106,6 +106,12 @@ before Monday's buy would be refused for no reason they can see.
 `realizedGainCents` is dropped from it. The holding keeps its total `realizedGainCents`, and
 each sale's realized gain is shown by replay in the holding's breakdown (R10).
 
+The deltas are written from the first story that records a transaction (07-S01), although
+the monthly chart that reads them arrives with 07-S04. They are part of the transaction's one
+`TransactWriteItems`, not a separate component; writing them only from 07-S04 would leave
+every transaction recorded before it out of the monthly figures, and need a backfill of data
+already recorded.
+
 **Rationale.** These five sums depend only on the transaction itself, so a delta is always
 right. A sale's realized gain depends on every earlier trade (R3): a back-dated buy would
 change the gains of sales in other months, and nothing on any page shows a monthly realized

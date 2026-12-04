@@ -20,6 +20,7 @@ export interface ApiStackProps extends StackProps {
   readonly transactionsTable: ITable;
   readonly ingestionTable: ITable;
   readonly aggregatesTable: ITable;
+  readonly investmentTxTable: ITable;
 }
 
 /** `FinanceAppP3Api`: Cognito, the HTTP API with its JWT authorizer, and `ApiFn` (research R11, R15). */
@@ -56,6 +57,7 @@ export class ApiStack extends Stack {
       TRANSACTIONS_TABLE: props.transactionsTable.tableName,
       INGESTION_TABLE: props.ingestionTable.tableName,
       AGGREGATES_TABLE: props.aggregatesTable.tableName,
+      INVESTMENT_TX_TABLE: props.investmentTxTable.tableName,
       API_BASE_URL: '',
       // 005 research R1, R10: the path of the BCCR parameters (never a value), and the buy-rate
       // series, set here because the /FinanceApp/bccr/indicator parameter holds Part 2's 318.
@@ -73,6 +75,8 @@ export class ApiStack extends Stack {
     props.referenceTable.grantReadWriteData(this.apiFn);
     props.transactionsTable.grantReadWriteData(this.apiFn);
     props.ingestionTable.grantReadWriteData(this.apiFn);
+    // 007 research R1: only ApiFn reads and writes investment transactions.
+    props.investmentTxTable.grantReadWriteData(this.apiFn);
 
     // Private raw-ingest bucket. No CORS here (the Web stack sets it, research R13); objects
     // under raw/ and imports/ expire after 30 days.

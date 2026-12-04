@@ -1,4 +1,4 @@
-import type { Account, Budget, Category, Rule, Tag, UserSettings } from '@shared/types';
+import type { Account, Broker, Budget, Category, Rule, Tag, UserSettings } from '@shared/types';
 import { ConflictError } from '../errors';
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from './dynamo-store';
 import { Keys } from './keys';
@@ -44,6 +44,13 @@ export interface SettingsStore {
   putSettings(userId: string, settings: UserSettings): Promise<void>;
 }
 
+/** The user's brokers and their fees (007 data-model.md Broker). */
+export interface BrokerStore {
+  listBrokers(userId: string): Promise<Broker[]>;
+  getBroker(userId: string, id: string): Promise<Broker | undefined>;
+  putBroker(userId: string, broker: Broker): Promise<void>;
+}
+
 /** The trimmed, lower-cased name two budgets may not share (003 data-model.md Budget.nameKey). */
 export function budgetNameKey(name: string): string {
   return name.trim().toLocaleLowerCase('es');
@@ -56,7 +63,7 @@ function budgetOut(item: Record<string, unknown> | undefined): Budget | undefine
   return budget;
 }
 
-export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore, BudgetStore, SettingsStore {
+export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleStore, BudgetStore, SettingsStore, BrokerStore {
   constructor(private readonly store: DynamoStore, private readonly table: string) {}
 
   private key(userId: string, id: string) {
@@ -230,5 +237,17 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
         ExpressionAttributeValues: { ':d': delta },
       },
     };
+  }
+
+  async listBrokers(userId: string): Promise<Broker[]> {
+    return (await this.listPrefix<Broker>(Keys.user(userId), Keys.brokerPrefix)).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
+  async getBroker(userId: string, id: string): Promise<Broker | undefined> {
+    return strip<Broker>(await this.store.get(this.table, { PK: Keys.user(userId), SK: Keys.broker(id) }));
+  }
+
+  async putBroker(userId: string, broker: Broker): Promise<void> {
+    await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.broker(broker.id), ...broker }, { expression: 'attribute_not_exists(SK)' });
   }
 }

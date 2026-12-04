@@ -25,6 +25,12 @@ import { SettingsService } from './services/settings-service';
 import { SpendingAnalyticsService } from './services/spending-analytics-service';
 import { FxService } from './services/fx-service';
 import { BccrRateProvider, ssmParameterReader } from './fx/bccr-rate-provider';
+import { InvestmentTxRepository } from './repositories/investment-tx-repository';
+import { InvestmentService } from './services/investment-service';
+import { BrokerService } from './services/broker-service';
+import { ValuationService } from './services/valuation-service';
+import { PriceClient } from './prices/price-client';
+import { YahooChartPriceProvider } from './prices/yahoo-chart-price-provider';
 
 /** Builds each client, repository, and service once per Lambda container. */
 export class ServiceFactory {
@@ -170,6 +176,38 @@ export class ServiceFactory {
     }));
   }
 
+  investmentTxRepository(): InvestmentTxRepository {
+    return this.once('investmentTxRepository', () => new InvestmentTxRepository(this.store(), this.config.investmentTxTable));
+  }
+
+  /** Investment transactions and their replay (007 class diagram §10a). */
+  investmentService(): InvestmentService {
+    return this.once('investmentService', () => new InvestmentService({
+      brokers: this.referenceRepository(),
+      investments: this.investmentTxRepository(),
+      holdings: this.aggregateRepository(),
+      writer: this.store(),
+      clock: this.clock,
+    }));
+  }
+
+  brokerService(): BrokerService {
+    return this.once('brokerService', () => new BrokerService({ brokers: this.referenceRepository(), clock: this.clock }));
+  }
+
+  /** The shared price cache in front of Yahoo Finance (007 research R6, R7). */
+  priceClient(): PriceClient {
+    return this.once('priceClient', () => new PriceClient({ store: this.aggregateRepository(), provider: new YahooChartPriceProvider(), clock: this.clock }));
+  }
+
+  valuationService(): ValuationService {
+    return this.once('valuationService', () => new ValuationService({
+      holdings: this.aggregateRepository(),
+      brokers: this.referenceRepository(),
+      prices: this.priceClient(),
+      clock: this.clock,
+    }));
+  }
 
   private gmailScript(apiBase: string): string {
     return GMAIL_SCRIPT.replace('__API_BASE__', apiBase);

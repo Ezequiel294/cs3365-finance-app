@@ -1,4 +1,4 @@
-import type { Currency, SpendingSlice } from "@shared/types";
+import type { Currency, Holding, InvestmentMonth, SpendingSlice, StoredPrice } from "@shared/types";
 import type { RollupDelta } from "../rollups/rollup-planner";
 import { isConditionFailure, strip, type DynamoStore, type TransactItem } from "./dynamo-store";
 import { Keys } from "./keys";
@@ -55,6 +55,26 @@ export interface CurrencyCountStore {
   getCurrencyCounts(userId: string): Promise<{ currency: Currency; count: number }[]>;
 }
 
+/** What InvestmentService and ValuationService need (007 research R3, R4). */
+export interface HoldingStore {
+  getHolding(userId: string, brokerId: string, ticker: string): Promise<Holding | undefined>;
+  getHoldings(userId: string): Promise<Holding[]>;
+  getCash(userId: string): Promise<{ brokerId: string; balanceCents: number }[]>;
+  holdingItem(userId: string, holding: Holding, expectedVersion: number | null): TransactItem;
+  deleteHoldingItem(userId: string, brokerId: string, ticker: string, expectedVersion: number): TransactItem;
+  cashDelta(userId: string, brokerId: string, cents: number): TransactItem;
+  investMonthDelta(userId: string, delta: InvestmentMonth): TransactItem;
+}
+
+/** What PriceClient needs (007 research R7). */
+export interface PriceStore {
+  getPrice(ticker: string): Promise<StoredPrice | undefined>;
+  putPrice(price: StoredPrice): Promise<void>;
+}
+
+const PRICE_TTL_SECONDS = 30 * 86_400;
+const VERSION = { "#v": "version" };
+
 const CURRENCIES: Currency[] = ["CRC", "USD"];
 
 function rollup(item: Record<string, unknown>): MonthRollup {
@@ -71,7 +91,7 @@ function rollup(item: Record<string, unknown>): MonthRollup {
 }
 
 /** The month rollups (002, 004) and the spending slices (003 data-model.md SpendingSlice). */
-export class AggregateRepository implements AggregateStore, SliceStore, MonthStore, FxStore, CurrencyCountStore {
+export class AggregateRepository implements AggregateStore, SliceStore, MonthStore, FxStore, CurrencyCountStore, HoldingStore, PriceStore {
   constructor(private readonly table: string, private readonly store?: DynamoStore) {}
 
   /** One `ADD` update per key, written in the same TransactWriteItems as the transaction (research R1, R3). */
@@ -197,5 +217,68 @@ export class AggregateRepository implements AggregateStore, SliceStore, MonthSto
     const [a, b] = Keys.sliceRange(from, to);
     const items = await this.store.query(this.table, "PK = :pk AND SK BETWEEN :a AND :b", { values: { ":pk": Keys.user(userId), ":a": a, ":b": b }, all: true });
     return items.map((i) => strip<SpendingSlice>(i)!);
+  }
+
+  /** One holding, read consistently: its version guards the replay's write (research R3). */
+  async getHolding(userId: string, brokerId: string, ticker: string): Promise<Holding | undefined> {
+    return strip<Holding>(await this.reader().get(this.table, { PK: Keys.user(userId), SK: Keys.holding(brokerId, ticker) }, { consistent: true }));
+  }
+
+  async getHoldings(userId: string): Promise<Holding[]> {
+    const items = await this.reader().query(this.table, "PK = :pk AND begins_with(SK, :sk)", { values: { ":pk": Keys.user(userId), ":sk": Keys.holdingPrefix }, all: true });
+    return items.map((i) => strip<Holding>(i)!);
+  }
+
+  async getCash(userId: string): Promise<{ brokerId: string; balanceCents: number }[]> {
+    const items = await this.reader().query(this.table, "PK = :pk AND begins_with(SK, :sk)", { values: { ":pk": Keys.user(userId), ":sk": Keys.cashPrefix }, all: true });
+    return items.map((i) => ({ brokerId: String(i.brokerId), balanceCents: Number(i.balanceCents ?? 0) }));
+  }
+
+  /** The replayed holding as a whole Put, if the stored one still has `expectedVersion` (null: none yet). */
+  holdingItem(userId: string, holding: Holding, expectedVersion: number | null): TransactItem {
+    const Item = { PK: Keys.user(userId), SK: Keys.holding(holding.brokerId, holding.ticker), ...holding };
+    if (expectedVersion === null) return { Put: { TableName: this.table, Item, ConditionExpression: "attribute_not_exists(SK)" } };
+    return { Put: { TableName: this.table, Item, ConditionExpression: "#v = :expected", ExpressionAttributeNames: VERSION, ExpressionAttributeValues: { ":expected": expectedVersion } } };
+  }
+
+  /** The holding whose last trade was removed (research R9). */
+  deleteHoldingItem(userId: string, brokerId: string, ticker: string, expectedVersion: number): TransactItem {
+    return { Delete: { TableName: this.table, Key: { PK: Keys.user(userId), SK: Keys.holding(brokerId, ticker) }, ConditionExpression: "#v = :expected", ExpressionAttributeNames: VERSION, ExpressionAttributeValues: { ":expected": expectedVersion } } };
+  }
+
+  cashDelta(userId: string, brokerId: string, cents: number): TransactItem {
+    return {
+      Update: {
+        TableName: this.table,
+        Key: { PK: Keys.user(userId), SK: Keys.cash(brokerId) },
+        UpdateExpression: "ADD #bal :d SET #b = :b",
+        ExpressionAttributeNames: { "#bal": "balanceCents", "#b": "brokerId" },
+        ExpressionAttributeValues: { ":d": cents, ":b": brokerId },
+      },
+    };
+  }
+
+  /** The five sums of `MONTH#<yyyy-mm>#INV` as ADD deltas (research R4). */
+  investMonthDelta(userId: string, delta: InvestmentMonth): TransactItem {
+    return {
+      Update: {
+        TableName: this.table,
+        Key: { PK: Keys.user(userId), SK: Keys.investMonth(delta.month) },
+        UpdateExpression: "ADD #dep :dep, #wd :wd, #buy :buy, #sold :sold, #com :com SET #m = :m",
+        ExpressionAttributeNames: { "#dep": "depositedCents", "#wd": "withdrawnCents", "#buy": "boughtCents", "#sold": "soldCents", "#com": "commissionsCents", "#m": "month" },
+        ExpressionAttributeValues: { ":dep": delta.depositedCents, ":wd": delta.withdrawnCents, ":buy": delta.boughtCents, ":sold": delta.soldCents, ":com": delta.commissionsCents, ":m": delta.month },
+      },
+    };
+  }
+
+  /** The global `PRICE#<ticker>` / `LATEST` item (research R7). */
+  async getPrice(ticker: string): Promise<StoredPrice | undefined> {
+    return strip<StoredPrice>(await this.reader().get(this.table, Keys.price(ticker)));
+  }
+
+  /** Puts the whole price item, with `ttl` 30 days after it was retrieved (or attempted). */
+  async putPrice(price: StoredPrice): Promise<void> {
+    const at = Date.parse(price.retrievedAt ?? price.lastAttemptAt ?? new Date().toISOString());
+    await this.reader().put(this.table, { ...Keys.price(price.ticker), ...price, ttl: Math.floor(at / 1000) + PRICE_TTL_SECONDS });
   }
 }

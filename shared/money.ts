@@ -41,3 +41,29 @@ export function formatMoney(cents: number, currency: Currency, options: { signed
   if (options.signed && cents > 0) return `+${body}`;
   return body;
 }
+
+/**
+ * Rounds half to even (007 research R5, "Rounding (07)"). With one number, the nearest integer,
+ * a half going to the even neighbour (2.5 → 2, 3.5 → 4). With two BigInts, the quotient
+ * `numerator ÷ denominator` rounded the same way, exactly at any size (research R2, R3).
+ */
+export function roundHalfEven(value: number): number;
+export function roundHalfEven(numerator: bigint, denominator: bigint): bigint;
+export function roundHalfEven(value: number | bigint, denominator?: bigint): number | bigint {
+  if (typeof value === "bigint") {
+    const d = denominator!;
+    if (d === BigInt(0)) throw new RangeError("Division by zero");
+    const negative = value < BigInt(0) !== d < BigInt(0);
+    const n = value < BigInt(0) ? -value : value;
+    const m = d < BigInt(0) ? -d : d;
+    let q = n / m;
+    const twice = (n % m) * BigInt(2);
+    if (twice > m || (twice === m && q % BigInt(2) === BigInt(1))) q += BigInt(1);
+    return negative ? -q : q;
+  }
+  const floor = Math.floor(value);
+  const diff = value - floor;
+  let r = diff > 0.5 ? floor + 1 : diff < 0.5 ? floor : floor % 2 === 0 ? floor : floor + 1;
+  if (Object.is(r, -0)) r = 0;
+  return r;
+}

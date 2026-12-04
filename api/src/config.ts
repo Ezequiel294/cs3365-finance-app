@@ -26,6 +26,11 @@ export class Config {
     return Config.getRequired('AGGREGATES_TABLE');
   }
 
+  /** The `InvestmentTransactions` table (007 research R1). */
+  get investmentTxTable(): string {
+    return Config.getRequired('INVESTMENT_TX_TABLE');
+  }
+
   get rawBucket(): string {
     return Config.getRequired('RAW_BUCKET');
   }

@@ -1,5 +1,5 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
-import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DynamoDBDocumentClient, GetCommand, QueryCommand } from "@aws-sdk/lib-dynamodb";
 import { mockClient } from "aws-sdk-client-mock";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DynamoStore } from "../../src/repositories/dynamo-store";
@@ -64,5 +64,17 @@ describe("DynamoStore.batchDelete (006 research R2)", () => {
   it("sends nothing for no keys", async () => {
     expect(await store().batchDelete("Ingestion", [])).toEqual([]);
     expect(ddb.commandCalls(BatchWriteCommand)).toHaveLength(0);
+  });
+});
+
+// 007 T011: the replay reads a holding's trades with a strongly consistent query (research R1).
+describe("DynamoStore.query consistent option (007 research R1)", () => {
+  it("sends ConsistentRead: true only when asked", async () => {
+    ddb.on(QueryCommand).resolves({ Items: [] });
+    await store().query("InvestmentTransactions", "PK = :pk", { values: { ":pk": "USER#u1" }, consistent: true });
+    await store().query("InvestmentTransactions", "PK = :pk", { values: { ":pk": "USER#u1" } });
+    const [strong, eventual] = ddb.commandCalls(QueryCommand).map((c) => c.args[0].input);
+    expect(strong.ConsistentRead).toBe(true);
+    expect(eventual.ConsistentRead).toBeUndefined();
   });
 });

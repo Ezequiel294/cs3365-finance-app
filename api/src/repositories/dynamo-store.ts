@@ -35,6 +35,8 @@ export interface QueryOptions {
   limit?: number;
   /** Follow `LastEvaluatedKey` until every page is read. */
   all?: boolean;
+  /** Read with `ConsistentRead` (007 research R1); every other query is eventual. */
+  consistent?: boolean;
 }
 
 export function documentClient(): DynamoDBDocumentClient {
@@ -73,6 +75,7 @@ export class DynamoStore {
         ScanIndexForward: options.scanForward,
         Limit: options.limit,
         ExclusiveStartKey: start,
+        ...(options.consistent ? { ConsistentRead: true } : {}),
       };
       const out = await this.client.send(new QueryCommand(input));
       items.push(...(out.Items ?? []));

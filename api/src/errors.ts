@@ -1,3 +1,5 @@
+import { saleTooLargeMessage } from '@shared/investments';
+
 /** Typed errors that the central handler maps to `{code, message, fields?}` (contracts/api.md). */
 export abstract class AppError extends Error {
   abstract readonly code: string;
@@ -42,7 +44,7 @@ export class NotFoundError extends AppError {
 }
 
 export class ConflictError extends AppError {
-  readonly code = 'CONFLICT';
+  readonly code: string = 'CONFLICT';
   readonly status = 409;
 
   constructor(message = 'This changed since you opened it. Reload and try again.', extra?: Record<string, unknown>) {
@@ -61,7 +63,7 @@ export class GoneError extends AppError {
 
 /** A dependency failed for now (a DKIM key lookup); the caller retries (contracts/gmail-ingest.md). */
 export class ServiceUnavailableError extends AppError {
-  readonly code = 'UNAVAILABLE';
+  readonly code: string = 'UNAVAILABLE';
   readonly status = 503;
 
   constructor(message = 'This could not be checked right now. Try again later.') {
@@ -77,5 +79,26 @@ export class MissingObjectError extends Error {
   constructor(readonly key: string) {
     super('The stored object no longer exists.');
     this.name = 'MissingObjectError';
+  }
+}
+
+/**
+ * A sale larger than the units held on its date (007 research R3, R11): a 409 that names the
+ * sale. A `ConflictError`, so a caller that treats any 409 as "reload" still works.
+ */
+export class SaleTooLargeError extends ConflictError {
+  override readonly code: string = 'SALE_TOO_LARGE';
+
+  constructor(readonly sale: { id: string; localDate: string; quantityE8: number }) {
+    super(saleTooLargeMessage(sale.quantityE8, sale.localDate), { sale: { id: sale.id, localDate: sale.localDate, quantityE8: sale.quantityE8 } });
+  }
+}
+
+/** The price source could not answer the quote route (007 research R11). */
+export class PriceUnavailableError extends ServiceUnavailableError {
+  override readonly code: string = 'PRICE_UNAVAILABLE';
+
+  constructor(message = 'Prices are unavailable right now. You can still save.') {
+    super(message);
   }
 }

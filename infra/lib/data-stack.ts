@@ -11,6 +11,7 @@ export class DataStack extends Stack {
   readonly transactionsTable: Table;
   readonly ingestionTable: Table;
   readonly aggregatesTable: Table;
+  readonly investmentTxTable: Table;
 
   constructor(scope: Construct, id: string, props?: StackProps) {
     super(scope, id, props);
@@ -32,8 +33,13 @@ export class DataStack extends Stack {
     });
     // UNPARSED# entries carry `ttl` = receivedAt + 30 days (research R7, FR-025a).
     this.ingestionTable = this.table('Ingestion', 'ttl');
-    // Category and tag rollups per month and currency, written with ADD (research R1).
-    this.aggregatesTable = this.table('Aggregates');
+    // Category and tag rollups per month and currency, written with ADD (research R1). The TTL
+    // on `ttl` expires the global PRICE# items 30 days after their last write (007 research R7);
+    // no other item carries `ttl`.
+    this.aggregatesTable = this.table('Aggregates', 'ttl');
+    // 007 research R1: investment transactions, with no secondary index (a holding's trades are
+    // read with a consistent query of the user's INV# items).
+    this.investmentTxTable = this.table('InvestmentTransactions');
     this.seedGlobalCatalog();
   }
 

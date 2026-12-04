@@ -51,6 +51,7 @@ The backlog follows Sommerville, *Engineering Software Products* (chapters 2 and
 | Feature 004's convergence review (`specs/004-dashboard-and-insights/tasks.md`, Phase 8) | `TECH-10` (two LOW findings, T065 and T066, moved here instead of being built in 004) |
 | Feature 005's convergence review (`specs/005-multi-currency-and-fx/tasks.md`, Phase 7) | `TECH-11` (two LOW findings, T050 and T051, moved here instead of being built in 005) |
 | Feature 006's convergence review (`specs/006-security-and-data-control/tasks.md`, Phase 5) | `TECH-12` (two LOW findings, T033 and T034, moved here instead of being built in 006) |
+| Feature 007's convergence review (`specs/007-investments-and-net-worth/tasks.md`, Phase 10) | `TECH-13` (one LOW finding, T093, moved here instead of being built in 007) |
 | What the three iterations showed | `TECH-01` (two Mermaid syntax errors reached `main`), `TECH-02` (signed-in flows were only checked by hand), `TECH-07` (agent B's web stack failed twice on the SSM parameter that `cdk-nextjs` creates), `TECH-08` (the Portfolio page, which lists brokers and holdings, shows "This page could not load" with minified React error #441) |
 
 Gaps found in the review of iteration 3's generated application are added as they are
@@ -79,8 +80,9 @@ confirmed, ranked with the rest.
 | 17 | [TECH-10](#tech-10--dashboard-follow-ups-from-convergence) | Engineering improvement | Dashboard follow-ups from convergence | Team | 2 | Implementation | — |
 | 18 | [TECH-11](#tech-11--multi-currency-follow-ups-from-convergence) | Engineering improvement | Multi-currency follow-ups from convergence | Team | 2 | Implementation | — |
 | 19 | [TECH-12](#tech-12--data-control-follow-ups-from-convergence) | Engineering improvement | Data-control follow-ups from convergence | Team | 2 | Implementation | — |
+| 20 | [TECH-13](#tech-13--investment-follow-ups-from-convergence) | Engineering improvement | Investment follow-ups from convergence | Team | 1 | Implementation | — |
 
-**19 items, 64 points:** 7 features, 4 feature changes, and 8 engineering improvements.
+**20 items, 65 points:** 7 features, 4 feature changes, and 9 engineering improvements.
 "State" is shortened to the last word. Rank and state are separate: `TECH-08` and `01-S11`
 rank high while still being refined.
 
@@ -376,6 +378,21 @@ moved here.
 
 **Size.** 2 points: two small, independent changes, one with a conditional write and its
 tests, the other one file and one test or one artifact revision.
+
+#### TECH-13 — Investment follow-ups from convergence
+
+**As** the team, **we want** the LOW finding of feature 007's `speckit.converge` run fixed
+**so that** the selling estimate always says it is before taxes and an estimate. It was left
+out of 007 to keep the deadline, and it was a task (T093) in
+`specs/007-investments-and-net-worth/tasks.md` before it moved here.
+
+- T093: `LiquidationSection` shows "Prices as of {time}. Before taxes. An estimate, not a
+  recommendation." only when the estimate has a price time, so a broker with only cash, or
+  holdings with no price, shows "You would receive {amount}" without the before-taxes and
+  estimate wording. The wording is shown whenever the estimate is, and "Prices as of" only
+  when a price time exists, with a case in `app/lib/portfolio-labels.test.ts` (FR-035).
+
+**Size.** 1 point: one component and one label test.
 
 ### Ready for refinement
 

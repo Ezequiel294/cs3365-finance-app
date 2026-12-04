@@ -13,6 +13,7 @@ const ROOT = fileURLToPath(new URL("../../../", import.meta.url));
 /** The only files that may call `fetch` or import a network module, and why. */
 const ALLOWED_OUTBOUND = [
   "api/src/fx/bccr-rate-provider.ts", // the BCCR rate; sends no user data
+  "api/src/prices/yahoo-chart-price-provider.ts", // 007 research R17: market prices; sends only a ticker
   "app/lib/api-client.ts", // the front end calling the product's own API
   "app/(app)/import/ImportWizard.tsx", // the presigned upload to the product's own bucket
   "api/src/gmail-script/code.ts", // the script text; runs in the user's Google account and calls only the product's API
@@ -59,7 +60,12 @@ describe("outbound calls (FR-014, research R9)", () => {
     expect(files).toContain("app/lib/api-client.ts");
   });
 
-  it("calls fetch or imports http, https, dns, net, or undici only in the four reviewed files", () => {
+  it("finds the Yahoo price provider, which calls fetch (007 research R17)", () => {
+    expect(files).toContain("api/src/prices/yahoo-chart-price-provider.ts");
+    expect(FETCH.test(readFileSync(join(ROOT, "api/src/prices/yahoo-chart-price-provider.ts"), "utf8"))).toBe(true);
+  });
+
+  it("calls fetch or imports http, https, dns, net, or undici only in the reviewed files", () => {
     const hits = files.filter((f) => {
       const text = readFileSync(join(ROOT, f), "utf8");
       return FETCH.test(text) || NETWORK_IMPORT.test(text);

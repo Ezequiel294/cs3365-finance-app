@@ -32,7 +32,7 @@ flowchart LR
     bankfile["Bank statement file<br/>(BAC or BN CSV downloaded by the holder)"]
     bankapi["Bank connection API<br/>(e.g. BAC developer portal)<br/>unverified, not in MVP"]
     bccr["BCCR exchange-rate API<br/>(official CRC/USD rate)"]
-    prices["Market price feed<br/>(stocks, ETFs, funds, crypto)<br/>Yahoo Finance; Twelve Data optional"]
+    prices["Market price feed<br/>(stocks, ETFs, funds, crypto)<br/>Yahoo Finance"]
     push["Browser push service<br/>(Web Push)<br/>future, not in MVP"]
     authn["Device lock<br/>(biometric / passcode,<br/>via the browser)"]
 
@@ -136,7 +136,7 @@ solid arrows are data flows; dashed arrows are optional, future, or cross-cuttin
 | Bank statement file | In | CSV rows the holder downloaded from BAC Credomatic or Banco Nacional. |
 | Bank connection API | In (future) | Transactions through an institution-issued token. Shown dashed because 01-S08 is unverified and not part of the MVP. |
 | BCCR exchange-rate API | In | The official CRC/USD buy rate, checked once a day when first needed; the latest is kept. |
-| Market price feed | In | Current prices for stocks, ETFs, mutual funds, and crypto, plus exchange rates for quotes not in USD. The Yahoo Finance chart API is the primary source (no key); Twelve Data is an optional fallback. |
+| Market price feed | In | Current prices for stocks, ETFs, mutual funds, and crypto, plus exchange rates for quotes not in USD. The Yahoo Finance chart API is the only source (no key). |
 | Browser push service | Out (future) | Filing prompts and budget warnings. Shown dashed because Web Push is not part of the MVP. |
 | Device lock | In | The browser's biometric or passcode check (06-S03). |
 

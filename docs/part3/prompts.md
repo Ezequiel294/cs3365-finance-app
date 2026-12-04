@@ -1560,6 +1560,60 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 - `docs/diagrams/` — the design the code follows
 - Run by an autonomous sub-agent in a separate worktree, on the tip of 005 (merged into `main`)
 
+**Full sub-agent prompt** (logged after the run, from its session log; the command above is what the sub-agent ran with it)
+
+````text
+Implement spec-kit feature 006 (Security and data control) of the CS3365 finance app, end to end, autonomously: all task phases, then converge, then the final analyze. The user approved the commit formats and the AWS deploys in advance. Do not stop between phases unless something below says to. The project is due tomorrow, so work steadily and do not gold-plate.
+
+## Where
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-006`, branch `feature/006-security-and-data-control` (tracks origin, HEAD `ea18873`). Work ONLY in this worktree. Other worktrees (`cs3365-finance-app`, `review-002` … `review-005`, `review-docs`) belong to other work: read them if useful, never edit them.
+- Feature artifacts: `specs/006-security-and-data-control/` (spec, plan, research, data-model, contracts, quickstart, checklists, tasks.md: 4 phases, 31 open tasks; 1 story, 06-S02 "See what the product can access and withdraw it"). The branch is based on the tip of feature 005, which is merged into `main` and deployed; 001–005's code, tests and `demo.md` files show how earlier features were built and checked. 005 (`specs/005-multi-currency-and-fx/demo.md`) is the closest model.
+- Run `npm ci` first if `node_modules` is missing. Baseline: `npx vitest run` should give 111 files / 821 tests passing, and `npm run typecheck` clean. Confirm it.
+
+## How to run each step
+- Implement with `.kiro/prompts/speckit.implement.md`, converge with `.kiro/prompts/speckit.converge.md`, analyze with `.kiro/prompts/speckit.analyze.md`. Read and follow them.
+- Read `docs/process.md` and follow its commit rules exactly:
+  - One `speckit(implement): generated phase N (<name>) for 006-security-and-data-control` commit per phase with that phase's raw output. Copy the exact form of 005's commits (`git log origin/main`, e.g. `cd926c5`, `19ef971`, `097329e`, `9f91262`, `95798eb`, `d94a681`, `5537e0a`).
+  - Any change to a spec-kit artifact that the code shows is wrong goes FIRST, in its own `revise(implement): <what>` commit whose body gives the reason, before the code that depends on it.
+  - Log the implement prompt and the converge prompt in `docs/part3/prompts.md` in a 006 section after 005's entries, in the same form as 005's (the one-line command plus a Context list). The full sub-agent prompt will be added later by the owner; do not try to find it.
+  - Author `Keisy Nunez <keisy.nf@gmail.com>` (check `git config user.email`). No AI, Kiro, or Co-authored-by trailers. Never `git push`, never amend or rebase anything on origin, never force anything.
+- Tests first in every story phase: write the phase's tests, run them, record that they fail, then write the code. Where existing code already meets a test, prove the test can fail with a scratch break of the code it guards, as 005 did. Note the counts in `demo.md`.
+- Keep `specs/006-security-and-data-control/demo.md` the way 005's is: per phase, the demo steps, what you checked on the deployed app, and what still needs a person.
+- After every phase that touches `docs/diagrams/`, run `node ~/tmp/p002-mmcheck/check.mjs docs/diagrams/*.md docs/diagrams/sequences/*.md` (currently 63 blocks, 0 failures). It must end with 0 failures.
+
+## AWS
+- Prefix: `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2`, plus `HOME=/Users/keisynf/.finance-aws` for the `aws` CLI. 005's helpers are in `~/tmp/p005/` (`aws.sh`, `deploy.sh`, `invoke.mjs`, `lib.mjs`, `cleanup.mjs`, verify scripts). Copy what you need to `~/tmp/p006/`, point it at `review-006`, and keep all scratch files and logs there.
+- Deploy from `review-006/infra` with `npx cdk deploy --all --require-approval never`, after `cdk synth` and a check that no template has an `AWS::SSM::Parameter` (as `deploy.sh` does). Stacks: `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`. Only touch `FinanceAppP3*` resources. Never touch any Part 2 stack (`FinanceAppA*`, `FinanceAppB*`); `FinanceAppB2Web` is `ROLLBACK_FAILED` and must be left alone. Run deploys in the background and read their log; never two at once.
+- App https://d1e1bv50ijakn8.cloudfront.net · API https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com · user pool `us-east-2_Kvdey1Rqy`.
+- Secrets: NEVER read, decrypt, print or log a secret value, not even inside a scratch script (constitution VII). 005's agent decrypted the BCCR token in a scratch check and the analyze rated it CRITICAL; do not repeat that. A Gmail connection key you create for a synthetic user through the API is a test value you generated, which is fine to use in your own scripts, but do not commit it or write it into `demo.md`. Do not create, change or delete any Parameter Store parameter or IAM user. Grants you add go on the stack's roles, least privilege, scoped to the exact bucket prefix / table / actions the plan needs.
+- Calls from this Mac to AWS can be slow; time things by the Lambda's own `REPORT` `Duration` in its log group (find it from the function's `LoggingConfig`; e.g. the import worker logs to `FinanceAppP3Api-ImportWorkerFnLogs4A6361AE-9AHu6qWspSUw`).
+- If the feature's checks need an email to arrive through the deployed inbound route, use the repo's sample alerts and the approach 001 and 005 used; a fixture that fails DKIM on the deployed route is a "needs a person" item, not something to work around.
+
+## Data safety
+- This feature's Disconnect deletes held emails (`raw-ingest` objects and `UNPARSED#` items) and the connection's key. Run it ONLY against synthetic users. There is one real user in the pool (created 2026-12-02 20:29 CST, no items in any table as of 2026-12-03); never read, change or delete anything of theirs, and never run anything over all users. If the feature needs a backfill or migration, build it with `--user`, run it only on synthetic users, and list the full run under "Still needs a person".
+- Synthetic users are `synthetic-p3-006<x>`, created the way 005's verify scripts do (synthetic `sub` through `ApiFn` invokes; no Cognito users). At the end, delete every item in each exact `USER#synthetic-p3-006*` partition you created in every P3 table, every S3 object under their prefixes in every P3 bucket, and any global item keyed by a synthetic token or connection id. Query by exact key; NEVER scan a table. Dry-run afterwards and report 0 left.
+
+## When you finish the task phases
+1. Run converge. Implement every CRITICAL, HIGH and MEDIUM converge task, tests first, as its own phase (`speckit(implement): generated phase N (convergence) ...`). Move every LOW converge task to `docs/backlog.md` as backlog item `TECH-12` ("Data-control follow-ups from convergence"), the way `TECH-11` was added in `5537e0a` (ranked row, "Where the items come from" row, item section), in a `revise(converge): move the LOW convergence tasks to the backlog` commit, and check those tasks off with a pointer to TECH-12.
+2. Run the final analyze and save it to `.part3-notes/analyze/006-security-and-data-control-final-<YYYY-MM-DD>.md` in this worktree (create the folder; it is git-excluded). If it reports any CRITICAL, fix it (artifacts as `revise(...)`, code tests first) and re-run to a `-final2-` report. Do not fix HIGH/MEDIUM/LOW analyze findings; list them.
+3. Leave `git status --short` empty. Do not commit unrelated lockfile churn.
+
+## Stop and report instead of working around it
+- A permission is denied, a stack is not in the state described, a deploy fails twice for the same reason, or something would need a secret's value. Person-only tasks (real browser, phone, real email): leave unchecked with the reason in `demo.md` and carry on.
+
+## Report back
+1. Phases done; unchecked tasks and why.
+2. Every commit, in order (hash and subject).
+3. Each `revise(implement)` change and its reason.
+4. Tests vs the 821 baseline, typecheck, failing-first counts per phase.
+5. Deploys and stack status; grants added.
+6. What you verified on the deployed API, and what still needs a person.
+7. Cleanup counts per table and bucket, and the dry-run result.
+8. Converge findings by severity; built vs TECH-12.
+9. Final analyze counts by severity, each HIGH in one line, the report path.
+10. Errors you could not resolve, and `git status --short`.
+````
+
 #### converge — 2026-12-03 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
 
 **Prompt**
@@ -1569,3 +1623,262 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 **Context**
 
 - None. The command read the active feature's artifacts, the code, and the constitution; it ran as a read-only sub-agent in a fresh context, and its proposed Phase 5 was appended to `tasks.md` as it returned it
+
+#### analyze, final — 2026-12-03 22:23 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+Run the final `speckit.analyze` for feature 006 (Security and data control) of the CS3365 finance app. This is a short, mostly read-only task.
+
+## Where
+- Worktree `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-006`, branch `feature/006-security-and-data-control`, HEAD `0a067ac`. Feature 006 is fully implemented, converged (LOW tasks in backlog item TECH-12), and deployed; 115 test files / 891 tests pass and typecheck is clean. The implementing agent timed out before this step. Work only in `review-006`.
+- Another agent is implementing feature 007 in `review-007` and deploying from there right now. Do NOT deploy, do NOT call AWS at all, and never edit `review-007` or any other worktree.
+
+## Steps
+1. Read `.kiro/prompts/speckit.analyze.md` and run it on `specs/006-security-and-data-control/` exactly as it says (it reads the spec, plan, tasks, the other artifacts, the constitution, and the code).
+2. Save the report to `.part3-notes/analyze/006-security-and-data-control-final-<YYYY-MM-DD>.md` in this worktree (the folder exists and is git-excluded).
+3. If it reports any CRITICAL finding:
+   - If it can be fixed by changing a spec-kit artifact or `demo.md` (text only), fix it in a `revise(implement): <what>` commit whose body gives the reason (see `docs/process.md` §3), then re-run the analyze to a `-final2-` report.
+   - If it needs a code change, STOP and report it with the files involved; do not change code or deploy, because deploys belong to the 007 run now.
+4. Do not fix HIGH, MEDIUM or LOW findings; list them.
+5. Commit author `Keisy Nunez <keisy.nf@gmail.com>`, no AI or co-author trailers, never push. Leave `git status --short` empty.
+
+## Report back
+Counts by severity for each report, each CRITICAL and HIGH in one line, any commits (hash, subject), the report path(s), and `git status --short`.
+````
+
+**Context**
+
+- `review-006` at `0a067ac`: 006 implemented, converged and deployed; the implement run timed out before this step
+- No AWS calls and no deploy, because 007 was deploying from its own worktree at the same time
+- Logged after the run, from its session log
+
+### 007-investments-and-net-worth
+
+#### specify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/007-investments-and-net-worth Investments and net worth (1-pager 07) @docs/one-pagers/07-investments-and-net-worth.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/07-investments-and-net-worth.md @docs/personas.md
+
+**Context**
+
+- `docs/one-pagers/07-investments-and-net-worth.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (four investment transaction types and a fee schedule per broker; the extra portfolio views; market time as the price time; prices kept 30 days; 07-S06 removed with account balances)
+- `docs/backlog.md` — 07-S07 (remove an investment transaction), the backlog feature change on 07-S01, brought into this feature as 01-S10 and 03-S15 were brought into theirs; 07-S06 ranked 4th, after 01-S06, and left out
+- `docs/diagrams/sequences/07-investments-and-net-worth.md` — the flows for 07-S01 to 07-S05 and the portfolio overview (07-S02a)
+- `docs/personas.md` — the people the stories name
+- Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (the investment notes of §1b, the Portfolio page of §2d, and §10), and the raw `spec.md` of feature 006 for its format
+- Answered during the command: two [NEEDS CLARIFICATION] questions, on unit precision (8 decimal places, as the 1-pager says, rather than the design's 6) and on the deposit fee (kept out of every holding's cost, as the design does)
+
+#### clarify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution
+- Four questions asked and answered: a back-dated sale is checked against the units held on its date (the holding is replayed in date order, for recording, correcting, and removing); correcting the amount of a transaction whose fee was suggested suggests the fee again from the broker's current schedule, still overridable; a holding's asset class is set by its first buy; and a transaction cannot be dated after today's Costa Rica date
+
+#### plan — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-plan
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/process.md`, `docs/aws-environment.md` (services allowed, no scheduler, no SSM parameter creation, the `/FinanceApp/prices/*` read permission), `docs/diagrams/architecture.md` (the fifth table, the market price APIs), `docs/diagrams/class-diagram.md` (§1b investment classes and notes, §2a `InvestmentActions`, §2c and §2d Portfolio, §3a routes and request bodies, §3c repositories, §10a and §10b), `docs/diagrams/sequences/07-investments-and-net-worth.md` and `docs/diagrams/sequences/README.md` (keys and indexes), the code of the Data and Api stacks, `ServiceFactory`, the API handler, `Config`, `Keys`, `DynamoStore`, `AggregateRepository`, `BccrRateProvider`, `FxService`, the errors, the clock, the budgets router and actions, the server API client, the navigation items, the UI kit and charts, and the plan, research, contracts, and quickstart of feature 006
+
+#### tasks — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/api.md`, `quickstart.md`, and the constitution, and followed the format of `specs/006-security-and-data-control/tasks.md`. The agent also used what it had read of the code during the plan step (the stacks, the factory, the repositories, the routers, the UI kit, and the navigation) and checked the Vitest projects in `vitest.config.ts` to place each test
+
+#### implement — 2026-12-03 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement every phase of specs/007-investments-and-net-worth/tasks.md in order, tests first, committing each phase as speckit(implement) and each artifact fix as revise(implement), and deploying with the FinanceAppP3 prefix as the tasks require; then run speckit.converge, implement its CRITICAL, HIGH, and MEDIUM tasks, move its LOW tasks to the backlog, and run a final speckit.analyze
+
+**Context**
+
+- `specs/007-investments-and-net-worth/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `specs/001-accounts-and-transaction-ingestion/` to `specs/006-security-and-data-control/` — the features 007 builds on, and their `demo.md` files (006's and 005's are the models for 007's)
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit, test-first, and Definition of Done rules
+- `docs/aws-environment.md` — the AWS account's limits
+- `docs/diagrams/` — the design the code follows
+- Run by an autonomous sub-agent in a separate worktree, on the tip of 006 (implemented, converged, and deployed, merged into 007's branch but not yet into `main`); Phase 1's diagram edits were made by a second sub-agent it dispatched, limited to the five `docs/diagrams/` files of T001–T004
+- The run stopped on a network error partway through Phase 6; a second sub-agent resumed it from the uncommitted working tree with the same rules and ran Phases 6–9, converge, the convergence phase, and the final analyze
+
+**Full sub-agent prompt** (logged after the run, from its session log; the command above is what the sub-agent ran with it)
+
+````text
+Implement spec-kit feature 007 (Investments and net worth) of the CS3365 finance app, end to end, autonomously: all task phases, then converge, then the final analyze. The user approved the commit formats and the AWS deploys in advance. Do not stop between phases unless something below says to. The project is due tomorrow (Dec 4): work steadily, do not gold-plate, and commit each phase as soon as it is done so that an interruption loses as little as possible.
+
+## Where
+- Worktree: `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-007`, branch `feature/007-investments-and-net-worth` (tracks origin). HEAD is `b940d68`, a merge of the local branch `feature/006-security-and-data-control` (006 implemented, converged, and deployed, not yet merged into `main`) into Ezequiel's 007 artifacts. Work ONLY in this worktree. Another agent may be running the 006 final analyze in `review-006` at the same time; never edit `review-006` or any other worktree, and never deploy from anywhere but `review-007`.
+- Feature artifacts: `specs/007-investments-and-net-worth/` (spec, plan, research, data-model, contracts, quickstart, checklists, tasks.md: 9 phases, 90 open tasks; 6 stories 07-S01, 07-S02, 07-S03, 07-S04, 07-S05, 07-S07). 001–006's code, tests and `demo.md` files show how earlier features were built and checked; 006 (`specs/006-security-and-data-control/demo.md`) and 005 are the closest models.
+- Run `npm ci` first if `node_modules` is missing. Baseline: `npx vitest run` should give 115 files / 891 tests passing, and `npm run typecheck` clean. Confirm it.
+
+## How to run each step
+- Implement with `.kiro/prompts/speckit.implement.md`, converge with `.kiro/prompts/speckit.converge.md`, analyze with `.kiro/prompts/speckit.analyze.md`. Read and follow them.
+- Read `docs/process.md` and follow its commit rules exactly:
+  - One `speckit(implement): generated phase N (<name>) for 007-investments-and-net-worth` commit per phase with that phase's raw output. Copy the exact form of 006's commits (`git log ea18873..feature/006-security-and-data-control`, e.g. `27a144a`, `41c3dcc`, `4a542ab`, `ed4b583`, `612b1d4`, `aeb6153`).
+  - Any change to a spec-kit artifact that the code shows is wrong goes FIRST, in its own `revise(implement): <what>` commit whose body gives the reason, before the code that depends on it.
+  - Log the implement prompt and the converge prompt in `docs/part3/prompts.md` at the end of the existing `### 007-investments-and-net-worth` section (after its tasks entry), in the same form as 006's implement and converge entries (the one-line command plus a Context list). The full sub-agent prompt will be added later by the owner; do not try to find it.
+  - Author `Keisy Nunez <keisy.nf@gmail.com>` (check `git config user.email`). No AI, Kiro, or Co-authored-by trailers. Never `git push`, never amend or rebase anything on origin, never force anything.
+- Tests first in every story phase: write the phase's tests, run them, record that they fail, then write the code. Where existing code already meets a test, prove the test can fail with a scratch break of the code it guards, as 005 and 006 did. Note the counts in `demo.md`.
+- Keep `specs/007-investments-and-net-worth/demo.md` the way 006's is: per phase, the demo steps, what you checked on the deployed app, and what still needs a person.
+- After every phase that touches `docs/diagrams/`, run `node ~/tmp/p002-mmcheck/check.mjs docs/diagrams/*.md docs/diagrams/sequences/*.md` (currently 63 blocks, 0 failures). It must end with 0 failures.
+
+## AWS
+- Prefix: `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2`, plus `HOME=/Users/keisynf/.finance-aws` for the `aws` CLI. 006's helpers are in `~/tmp/p006/` (`aws.sh`, `deploy.sh`, `invoke.mjs`, `lib.mjs`, `cleanup.mjs`, verify scripts). Copy what you need to `~/tmp/p007/`, point it at `review-007`, and keep all scratch files and logs there.
+- Deploy from `review-007/infra` with `npx cdk deploy --all --require-approval never`, after `cdk synth` and a check that no template has an `AWS::SSM::Parameter` (as `deploy.sh` does). Stacks: `FinanceAppP3Data`, `FinanceAppP3Api`, `FinanceAppP3Web`. Only touch `FinanceAppP3*` resources. Never touch any Part 2 stack (`FinanceAppA*`, `FinanceAppB*`); `FinanceAppB2Web` is `ROLLBACK_FAILED` and must be left alone. Run deploys in the background and read their log; never two at once. Every deploy from `review-007` also carries 006's code, which is intended.
+- If a table or index is added, check the plan's data model first; keep on-demand billing, PITR and RETAIN like the existing tables, and no physical names.
+- App https://d1e1bv50ijakn8.cloudfront.net · API https://wnco5u1tzf.execute-api.us-east-2.amazonaws.com · user pool `us-east-2_Kvdey1Rqy`.
+- Prices come from the Yahoo Finance chart API with no key (research R6). Unit tests mock it. On the deployed app, keep real calls to a handful of symbols and respect the plan's cache, so we do not hammer the service. If Yahoo refuses the Lambda's requests, record it in `demo.md` and in a `revise(implement)` commit to research R6, and carry on with what does not need a live price.
+- Secrets: NEVER read, decrypt, print or log a secret value, not even inside a scratch script (constitution VII). This feature adds no secret; do not create, change or delete any Parameter Store parameter or IAM user. Grants go on the stack's roles, least privilege.
+- Calls from this Mac to AWS can be slow; time things by the Lambda's own `REPORT` `Duration` in its log group (find it from the function's `LoggingConfig`).
+
+## Data safety
+- There is one real user in the pool (created 2026-12-02 20:29 CST, no items in any table as of 2026-12-03). Never read, change or delete anything of theirs, and never run anything over all users. If the feature needs a backfill or migration, build it with `--user`, run it only on synthetic users, and list the full run under "Still needs a person" (or say why it is not needed).
+- Synthetic users are `synthetic-p3-007<x>`, created the way 006's verify scripts do (synthetic `sub` through `ApiFn` invokes; no Cognito users). At the end, delete every item in each exact `USER#synthetic-p3-007*` partition you created in every P3 table (including any new table), every S3 object under their prefixes, and any global item keyed by synthetic data. Global `PRICE#` cache items hold public prices and may stay. Query by exact key; NEVER scan a table. Dry-run afterwards and report 0 left.
+
+## When you finish the task phases
+1. Run converge. Implement every CRITICAL, HIGH and MEDIUM converge task, tests first, as its own phase (`speckit(implement): generated phase N (convergence) ...`). Move every LOW converge task to `docs/backlog.md` as backlog item `TECH-13` ("Investment follow-ups from convergence"), the way 006 added `TECH-12` in `aeb6153` (ranked row, "Where the items come from" row, item section), in a `revise(converge): move the LOW convergence tasks to the backlog` commit, and check those tasks off with a pointer to TECH-13.
+2. Run the final analyze and save it to `.part3-notes/analyze/007-investments-and-net-worth-final-<YYYY-MM-DD>.md` in this worktree (create the folder; it is git-excluded). If it reports any CRITICAL, fix it (artifacts as `revise(...)`, code tests first, redeploy) and re-run to a `-final2-` report. Do not fix HIGH/MEDIUM/LOW analyze findings; list them.
+3. Leave `git status --short` empty. Do not commit unrelated lockfile churn.
+
+## Stop and report instead of working around it
+- A permission is denied, a stack is not in the state described, a deploy fails twice for the same reason, or something would need a secret's value. Person-only tasks (real browser, phone): leave unchecked with the reason in `demo.md` and carry on.
+
+## Report back
+1. Phases done; unchecked tasks and why.
+2. Every commit, in order (hash and subject).
+3. Each `revise(implement)` change and its reason.
+4. Tests vs the 891 baseline, typecheck, failing-first counts per phase.
+5. Deploys and stack status; resources and grants added; whether Yahoo answered the Lambda.
+6. What you verified on the deployed API, and what still needs a person.
+7. Cleanup counts per table and bucket, and the dry-run result.
+8. Converge findings by severity; built vs TECH-13.
+9. Final analyze counts by severity, each HIGH in one line, the report path.
+10. Errors you could not resolve, and `git status --short`.
+````
+
+**Resume prompt** (the run above died on a network error in phase 6; this run finished phases 6 to 10, converge and the final analyze; logged after the run, from its session log)
+
+````text
+Resume the implementation of spec-kit feature 007 (Investments and net worth) of the CS3365 finance app. The previous run died on a network error ("Network unreachable calling Q") partway through Phase 6. The project is due TODAY (Dec 4), so work steadily, keep each step small, and commit each phase the moment it is done.
+
+## Read the full rules first
+The previous run's full prompt is the first user message in `/Users/keisynf/.kiro/sessions/a4b05945f05da19d/sess_8a69a2c6-0250-4407-bf56-fc15f3fea0e5/messages.jsonl` (read it with a small script that prints only that message). Follow it exactly: the worktree, the commit formats from `docs/process.md`, tests first, `demo.md`, the Mermaid check, the AWS prefix and deploy rules, the data-safety rules (synthetic users `synthetic-p3-007<x>` only, exact-key deletes, never scan, never touch the one real user), no secrets, TECH-13 for LOW converge tasks, the final analyze report path, and what to report back. Everything below adds to it.
+
+## Where things stand
+- Worktree `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-007`, branch `feature/007-investments-and-net-worth`. Committed so far: phases 1–5 (`b8717b3`, `3038d1f`, `327fe19`, `6a8ad69`, `ed04933`) and two `revise(implement)` commits (`c12e5e5`, `a719c4b`).
+- Phase 6 (US4 07-S04, tasks T062–T074) was in progress and is NOT committed: about 20 modified files are in the working tree (`shared/fees.ts`, `shared/schemas/investment.ts`, `api/src/services/investment-service.ts`, `valuation-service.ts`, `holding-calculator.ts`, `aggregate-repository.ts`, `routers/investments.ts`, `app/actions/investments.ts`, `app/lib/portfolio-labels.ts`, and their tests). Its logs are in `~/tmp/p007/` (e.g. `us4-api.log`, `us4-app.log`, `us4-break.log`, `x.log`, and a `bak/` folder). In tasks.md, T062–T090 are still unchecked.
+- The three P3 stacks are `UPDATE_COMPLETE` (last deploy 2026-12-04 15:51 UTC, Phase 5). Synthetic users from phases 3–5 may still have data on AWS; clean them all up at the end.
+
+## Steps
+1. Inspect the uncommitted Phase 6 work: `git diff --stat`, the logs above, and which of T062–T068's tests exist and whether they were recorded failing first (check `us4-api.log`, `us4-app.log` and `us4-break.log`, and the Phase 6 section of `specs/007-investments-and-net-worth/demo.md` if any). Keep the work that is sound. If the failing-first record for a test is missing, prove the test can fail with a scratch break of the code it guards, as the earlier phases did, and record it.
+2. Finish Phase 6 (T069–T074): tests pass, typecheck clean, deploy, verify on the deployed API with synthetic users, update `demo.md`, check the tasks, and commit `speckit(implement): generated phase 6 (US4 07-S04) for 007-investments-and-net-worth`.
+3. Phases 7 (US5), 8 (US6) and 9 (Polish), one commit each, the same way.
+4. Converge, the convergence phase, TECH-13, cleanup of all synthetic data with the dry run, the final `revise(implement): record the cleanup and what still needs a person in demo.md`, and the final analyze, all as the original prompt says.
+5. If time or the network gets short, the order of importance is: commit what is done and working, then cleanup of synthetic data, then the remaining phases. Never leave a half-finished phase uncommitted if you can help it; if you must stop, say exactly where.
+
+## Report back
+As the original prompt says, plus which parts of the Phase 6 work you kept, changed or redid.
+````
+
+#### converge — 2026-12-04 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.converge
+
+**Context**
+
+- None. The command read the active feature's artifacts, the code, and the constitution; it ran as a read-only sub-agent in a fresh context, and its proposed Phase 10 was appended to `tasks.md` as it returned it
+
+#### analyze, fix of final analyze C3 and C4, and re-run — 2026-12-04 12:46 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+Docs-only fix for feature 007 (Investments and net worth) of the CS3365 finance app, then one more `speckit.analyze`. The project is due today; keep it tight (aim for 20–30 minutes).
+
+## Where
+- Worktree `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-007`, branch `feature/007-investments-and-net-worth`, HEAD `92d4020`, tree clean. 007 is implemented, converged and deployed. Work only here. Do NOT change code or tests, do NOT deploy, and do NOT call AWS.
+- The latest analyze report is `.part3-notes/analyze/007-investments-and-net-worth-final3-2026-12-04.md`. Read its "Constitution I pass" table (rows 19–32) and findings C3 and C4. They are spec rules that 1-pager 07 (`docs/one-pagers/07-investments-and-net-worth.md`) does not state and that have no row in `docs/requirements-changes.md`, which constitution I requires (`.specify/memory/constitution.md`).
+
+## Steps
+1. Read `docs/requirements-changes.md`, its column format, and the rows that 007 already added (lines ~32–62, including `1a6d6d7` and `92d4020`, which fixed C1 and C2 the same way). Read the spec passages each finding cites (`specs/007-investments-and-net-worth/spec.md`) and the clarify answers.
+2. Add one row per rule for C3 (rows 19–24 of the table: amounts in US dollars only; unpriced or over-30-day-old holdings left out of totals and named with a reason; fee limits and blank fee = 0; concurrent edits refused with "reload and try again"; investment transactions never count as spending, income or budget; what a correction may change, and that type, broker or ticker change by remove and record again). Write each row from what the spec already decided; do not invent or change any rule. Commit as `revise(analyze): record six more of feature 007's rules in requirements-changes.md`, with a body that names finding C3 and why (constitution I).
+3. Do the same for C4 (rows 25–32: realized gain of a sale; the months chart limits; ticker normalization and lookup frequency; the bounded wait on the price source; the reason texts; "Prices as of" is the oldest market time; no broker deletion; the page states). Group smaller rules into fewer rows where the file's style allows. For "no broker deletion", the row records that brokers cannot be deleted in this feature; also add a short item to `docs/backlog.md` for deleting a broker, in the "Ready for refinement" section, following the form of the other items there (and the ranked table and "Where the items come from" table if every item is listed there). Commit as `revise(analyze): record the rest of feature 007's rules, and add broker deletion to the backlog`, with a body naming C4.
+4. Run `.kiro/prompts/speckit.analyze.md` on `specs/007-investments-and-net-worth/` again, and save it as `.part3-notes/analyze/007-investments-and-net-worth-final4-2026-12-04.md`. Ask it, as final3 did, to check every spec rule against the 1-pager. If it reports a new CRITICAL that is again a missing row, fix it the same way once and save a `-final5-` report; if it needs a code change or a scope decision, stop and report it. Do not fix HIGH, MEDIUM or LOW findings.
+5. Run the Mermaid check `node ~/tmp/p002-mmcheck/check.mjs docs/diagrams/*.md docs/diagrams/sequences/*.md` (expect 64 blocks, 0 failures).
+
+## Rules
+- Follow `docs/process.md` §3 for commit format. Author `Keisy Nunez <keisy.nf@gmail.com>`; no AI or co-author trailers; never push; leave `git status --short` empty.
+
+## Report back
+Commits (hash, subject), the rows added (one line each), the backlog item, the final report's counts by severity with each CRITICAL and HIGH in one line, the report path, and `git status --short`.
+````
+
+**Context**
+
+- `.part3-notes/analyze/007-investments-and-net-worth-final3-2026-12-04.md` findings C3 and C4 — spec rules with no row in `docs/requirements-changes.md` (constitution I)
+- `docs/requirements-changes.md` and the rows of `1a6d6d7` and `92d4020` — the form to follow
+- Text only, no code or deploy; one more analyze run saved as final4
+- Logged after the run, from its session log
+
+#### implement, fix of analyze findings I1, E1 and C5, and re-run — 2026-12-04 16:23 CST — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+````text
+Fix three findings of feature 007's final analyze (Investments and net worth) in the CS3365 finance app, redeploy, and re-run the analyze. The project is due TODAY: keep it tight (aim for under 45 minutes) and commit each fix as soon as it is done.
+
+## Where
+- Worktree `/Users/keisynf/Documents/SoftwareEngineering/Project2/review-007`, branch `feature/007-investments-and-net-worth`, HEAD `ea500b0`, tree clean. 007 is implemented, converged and deployed; 136 files / 1,096 tests pass; typecheck clean. Work only here.
+- The report to fix is `.part3-notes/analyze/007-investments-and-net-worth-final4-2026-12-04.md`. Read findings I1, E1 and C5 there first.
+- Rules for everything below: `docs/process.md` (commit format: an artifact fix first, as `revise(implement): <what>` with a body giving the reason, then the code, tests first), `.specify/memory/constitution.md`, and the earlier 007 commits as examples (`git log e3af2eb..HEAD`). Author `Keisy Nunez <keisy.nf@gmail.com>`; no AI or co-author trailers; never push; never amend anything on origin.
+
+## 1. I1 (HIGH): the buy form's price hint
+The buy form's price hint (`app/(app)/portfolio/InvestmentForm.tsx`, around line 293) shows a price with no market time or age, and since converge task T092 a lookup that loses the refresh claim, or falls within the 2-minute pause after an outage, can return a stored price up to 30 days old and show it as current. This conflicts with FR-015, FR-017 and SC-003 in `specs/007-investments-and-net-worth/spec.md`.
+- Fix the code, do not narrow the spec. The hint must show the price's market time, and when the price is older than the 15-minute freshness rule (FR-017) it must say so with its age, the way the Portfolio page already words a stale price (reuse its label function in `app/lib/portfolio-labels.ts` if there is one). Read what the quote route returns (`api/src/routers/investments.ts`, the price client, `contracts/api.md`); if it does not return the market time or the age, add the field.
+- First, if any artifact does not describe this (contracts/api.md for the quote response, the data model, research, the class diagram, or tasks.md), fix it in a `revise(implement)` commit before the code. Add a task for it under tasks.md's convergence phase (next free number after T093), as earlier fixes did.
+- Tests first: write the tests for the hint's label and for the quote response field, run them, record that they fail, then change the code. All tests pass, typecheck clean.
+- Deploy from `review-007/infra` as the earlier phases did (`~/tmp/p007/deploy.sh` or the same steps: `cdk synth`, check that no template has an `AWS::SSM::Parameter`, then `npx cdk deploy --all --require-approval never` in the background, read its log). AWS prefix: `AWS_CONFIG_FILE=/Users/keisynf/.finance-aws/config AWS_SHARED_CREDENTIALS_FILE=/Users/keisynf/.finance-aws/credentials AWS_PROFILE=finance-agent AWS_REGION=us-east-2` (plus `HOME=/Users/keisynf/.finance-aws` for the `aws` CLI). Only `FinanceAppP3*` stacks; never touch Part 2 stacks.
+- Check on the deployed API with one synthetic user (`synthetic-p3-007fix`, created through `ApiFn` invokes as `~/tmp/p007/verify-*.mjs` do): the quote route returns the market time for VT. Then delete that user's items by exact partition key in every P3 table (never scan) and dry-run to 0. Never touch the one real user.
+- Record it in `specs/007-investments-and-net-worth/demo.md` (failing-first counts, deploy, the check, cleanup) and commit as `speckit(implement): generated phase 11 (analyze fix I1) for 007-investments-and-net-worth`, or, if `docs/process.md` and earlier features name such a fix differently (look at how 001 committed its fix of analyze finding I6, `99381d0`), copy that form.
+
+## 2. E1 (HIGH): seven data-model fields cited by no task
+`InvestmentTransaction.name`, `Holding.name`, `Price.name`, `Price.provider`, and the investment month's `month`, `boughtCents`, `soldCents` (the report names tasks T028, T031, T032, T070). Add the field citations to the tasks that already build them, text only, in a `revise(implement): cite the investment fields that carry a rule in the tasks` commit (look at 001's `78a107f` for the same kind of fix).
+
+## 3. C5 (MEDIUM): one more missing requirements row
+A buy stores its gross value rather than the price the 1-pager names, and the ticker lookup pre-fills the name, asset class and gross value. Add one row to `docs/requirements-changes.md` in the same form as `03971e1` and `ea500b0`, from what the spec already decided. Commit as `revise(analyze): record how a buy is entered in requirements-changes.md`, body naming C5 and constitution I.
+
+## 4. Re-run the analyze
+Run `.kiro/prompts/speckit.analyze.md` on `specs/007-investments-and-net-worth/` and save `.part3-notes/analyze/007-investments-and-net-worth-final5-2026-12-04.md`. Do not fix anything further unless it is a CRITICAL that is text only; then fix it once and save `-final6-`. Run the Mermaid check `node ~/tmp/p002-mmcheck/check.mjs docs/diagrams/*.md docs/diagrams/sequences/*.md` (expect 64 blocks, 0 failures). Leave `git status --short` empty.
+
+## Stop and report instead of working around it
+A permission denied, a stack not `UPDATE_COMPLETE` before you start, a deploy failing twice, or a fix that needs a scope decision.
+
+## Report back
+Commits (hash, subject), what the hint now shows (an example), tests vs 1,096, the deploy and the deployed check, cleanup counts, the final5 counts by severity with each CRITICAL and HIGH in one line, and `git status --short`.
+````
+
+**Context**
+
+- `.part3-notes/analyze/007-investments-and-net-worth-final4-2026-12-04.md` findings I1 (HIGH, the buy form showed a stored price as current), E1 (HIGH, uncited fields) and C5 (MEDIUM, a missing row)
+- The owner chose to fix I1 in the code rather than narrow the spec; artifacts first, tests first, a redeploy, and one synthetic user on the deployed API
+- Logged after the run, from its session log

@@ -18,6 +18,7 @@ export function buildApp(app = new App()): App {
     transactionsTable: data.transactionsTable,
     ingestionTable: data.ingestionTable,
     aggregatesTable: data.aggregatesTable,
+    investmentTxTable: data.investmentTxTable,
   });
   new WebStack(app, 'FinanceAppP3Web', {
     env,

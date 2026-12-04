@@ -337,3 +337,198 @@ export interface PurgeResult {
   /** Objects and UNPARSED# entries that could not be deleted; null when they could not be counted. */
   left: number | null;
 }
+
+// 007 Investments and net worth (data-model.md). Money in USD cents, units in hundred-millionths
+// (`quantityE8`), prices in millionths of a dollar (`priceMicros`), percentages in basis points.
+
+export type AssetClass = 'SECURITY' | 'CRYPTO';
+export type InvestmentType = 'DEPOSIT' | 'WITHDRAWAL' | 'BUY' | 'SELL';
+export type CommissionSource = 'rule' | 'manual';
+
+/** A flat amount plus a percentage (data-model.md Broker.fees). */
+export interface Fee {
+  flatCents: number;
+  percentBps: number;
+}
+
+export interface FeeSchedule {
+  deposit: Fee;
+  withdrawal: Fee;
+  buy: { security: Fee; crypto: Fee };
+  sell: { security: Fee; crypto: Fee };
+}
+
+export interface Broker {
+  id: string;
+  name: string;
+  fees: FeeSchedule;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+/** One deposit, buy, sell, or withdrawal (data-model.md InvestmentTransaction). */
+export interface InvestmentTransaction {
+  id: string;
+  brokerId: string;
+  type: InvestmentType;
+  localDate: string;
+  /** DEPOSIT (the amount sent) and WITHDRAWAL (the amount taken out) only. */
+  amountCents?: number;
+  /** BUY and SELL only. */
+  ticker?: string;
+  assetClass?: AssetClass;
+  quantityE8?: number;
+  grossCents?: number;
+  commissionCents: number;
+  commissionSource: CommissionSource;
+  name?: string;
+  createdAt: string;
+  updatedAt: string;
+  version: number;
+}
+
+/** One holding per broker and ticker, written as a whole from a replay (research R3). */
+export interface Holding {
+  brokerId: string;
+  ticker: string;
+  assetClass: AssetClass;
+  name?: string;
+  quantityE8: number;
+  costBasisCents: number;
+  realizedGainCents: number;
+  version: number;
+}
+
+/** The `MONTH#<yyyy-mm>#INV` sums (research R4); no realized gain. */
+export interface InvestmentMonth {
+  month: string;
+  depositedCents: number;
+  withdrawnCents: number;
+  boughtCents: number;
+  soldCents: number;
+  commissionsCents: number;
+}
+
+export type PriceErrorCode = 'NOT_FOUND' | 'UNAVAILABLE' | 'UNSUPPORTED_CURRENCY';
+
+/** The global `PRICE#<ticker>` / `LATEST` item (data-model.md Price); holds no user data. */
+export interface StoredPrice {
+  ticker: string;
+  priceMicros?: number;
+  nativePrice?: string;
+  nativeCurrency?: string;
+  fxRate?: string;
+  instrumentType?: string;
+  name?: string;
+  provider?: string;
+  marketTime?: string;
+  retrievedAt?: string;
+  lastAttemptAt?: string;
+  lastError?: PriceErrorCode;
+  ttl?: number;
+}
+
+/** A ticker looked up for the form (data-model.md Quote). */
+export interface Quote {
+  symbol: string;
+  name?: string;
+  instrumentType: string;
+  assetClass: AssetClass;
+  currency: string;
+  priceMicros: number;
+  marketTime: string;
+  /** Its `retrievedAt` is over 15 minutes old: a lost refresh claim or the outage pause (R7). */
+  stale: boolean;
+  /** The age of a stale price, otherwise `null` (FR-017). */
+  staleAgeMinutes: number | null;
+}
+
+/** One trade of a holding's replay, as its breakdown shows it (research R10). */
+export interface HoldingStep {
+  transactionId: string;
+  localDate: string;
+  type: 'BUY' | 'SELL';
+  quantityE8: number;
+  grossCents: number;
+  commissionCents: number;
+  commissionSource: CommissionSource;
+  feeExplained?: string;
+  costChangeCents: number;
+  realizedGainCents?: number;
+  quantityAfterE8: number;
+  costBasisAfterCents: number;
+}
+
+export interface HoldingValue {
+  holding: Holding;
+  brokerName: string;
+  price: { priceMicros: number; marketTime: string; retrievedAt: string } | null;
+  marketValueCents: number | null;
+  unrealizedGainCents: number | null;
+  gainBps: number | null;
+  shareBps: number | null;
+  priceTime: string | null;
+  stale: boolean;
+  staleAgeMinutes: number | null;
+  unpricedReason: PriceErrorCode | 'MISSING' | null;
+  trades: HoldingStep[];
+}
+
+export interface CashBalance {
+  brokerId: string;
+  brokerName: string;
+  balanceCents: number;
+}
+
+export interface Valuation {
+  holdings: HoldingValue[];
+  cash: CashBalance[];
+  totalValueCents: number;
+  totalCostBasisCents: number;
+  unrealizedGainCents: number;
+  gainBps: number;
+  priceTime: string | null;
+  /** `currency` names the quote's currency for UNSUPPORTED_CURRENCY (FR-019). */
+  unpriced: { ticker: string; brokerId: string; reason: PriceErrorCode | 'MISSING'; currency?: string }[];
+}
+
+/** One holding in the selling estimate (data-model.md HoldingExit). */
+export interface HoldingExit {
+  ticker: string;
+  marketValueCents: number;
+  sellFeeCents: number;
+  sellFeeExplained: string;
+  netCents: number;
+  unrealizedGainCents: number;
+}
+
+/** One broker in the selling estimate; `grossCents = netToBankCents + sellFeesCents + withdrawalFeeCents` (data-model.md BrokerExit). */
+export interface BrokerExit {
+  brokerId: string;
+  brokerName: string;
+  holdings: HoldingExit[];
+  cashCents: number;
+  grossCents: number;
+  sellFeesCents: number;
+  proceedsCents: number;
+  withdrawalFeeCents: number;
+  withdrawalFeeExplained: string;
+  netToBankCents: number;
+  negativeCash: boolean;
+}
+
+/** What selling everything today would bring to the bank (data-model.md Liquidation; 07-S05). */
+export interface Liquidation {
+  brokers: BrokerExit[];
+  totalCents: number;
+  priceTime: string | null;
+  unpriced: Valuation['unpriced'];
+}
+
+/** What a record, correction, or removal returns (data-model.md InvestmentWriteResult). */
+export interface InvestmentWriteResult {
+  transaction: InvestmentTransaction;
+  holding?: Holding | null;
+  cashCents?: number;
+}

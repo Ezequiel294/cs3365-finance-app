@@ -9,7 +9,7 @@ flowchart LR
     browser["User browser<br/>server-rendered pages, lists, and SVG charts<br/>client components: nav menu, dialogs, forms,<br/>their buttons, toasts, import wizard"]
     gmail["Gmail inbox + Apps Script<br/>(runs every 5 min)"]
     bccr["BCCR exchange-rate API<br/>(external)"]
-    prices["Market price APIs (external)<br/>Yahoo Finance chart API, no key<br/>Twelve Data, optional fallback"]
+    prices["Market price APIs (external)<br/>Yahoo Finance chart API, no key"]
     dns["Public DNS (external)<br/>the banks' DKIM keys"]
 
     subgraph aws["AWS Cloud"]
@@ -32,7 +32,7 @@ flowchart LR
                 apifn["Lambda: ApiFn<br/>router → services → repositories<br/>+ IngestPipeline (email)"]
                 s3raw[("S3: raw-ingest<br/>emails + CSVs<br/>private, SSE-S3 (AES-256)<br/>expire after 30 days<br/>CORS: POST from app origin")]
                 worker["Lambda: ImportWorkerFn<br/>CSV statements, 3,008 MB, 60 s<br/>(same code bundle)"]
-                ssm["SSM Parameter Store<br/>BCCR token, optional<br/>Twelve Data key (SecureString)"]
+                ssm["SSM Parameter Store<br/>BCCR token, optional"]
                 cognito["Cognito<br/>user pool + app client"]
             end
 
@@ -89,8 +89,10 @@ never waits more than 2 seconds.
 All stack, table, function, and role names start with `FinanceApp`; Part 3 uses the
 prefix `FinanceAppP3`. Feature 001 deploys the `Transactions`, `Reference`, and `Ingestion`
 tables. Feature 002 adds `Aggregates`, which from then on holds the category and tag
-rollups (per month and currency); its holdings, budget, and FX items, and the
-`InvestmentTransactions` table, arrive with the features that use them.
+rollups (per month and currency); its holdings, budget, and FX items arrive with the
+features that use them. Feature 007 adds the `InvestmentTransactions` table (without an
+index: a holding's trades are read with a consistent query of the user's `INV#` items) and
+DynamoDB TTL on `Aggregates` (`ttl`, set only on `PRICE#` items).
 
 ## Layers
 
@@ -121,9 +123,11 @@ components from the same specification instead of each choosing its own.
 **Notes for the runtime elements added or tightened in this iteration**
 
 - **Market price APIs.** `ApiFn` calls the Yahoo Finance chart API
-  (`query1.finance.yahoo.com/v8/finance/chart/{symbol}`) with a browser `User-Agent`, and
-  Twelve Data only when its key exists in SSM. Lambdas run outside a VPC, so both are reached
-  over the internet like BCCR. Quotes are cached in `Aggregates` as `PRICE#<ticker>`.
+  (`query1.finance.yahoo.com/v8/finance/chart/{symbol}`) with a browser `User-Agent`. It
+  needs no key and no SSM parameter. Lambdas run outside a VPC, so it is reached over the
+  internet like BCCR. Quotes are cached in `Aggregates` as `PRICE#<ticker>` (`SK = LATEST`).
+  The refreshes of one request share a 7-second budget, and after a failed refresh a ticker
+  is not asked again for 2 minutes.
 - **Statement uploads.** The presigned POST limits the object key to
   `imports/<userId>/<importId>.csv` and the size to 1 byte to 1 MiB, and expires after 5
   minutes. The `raw-ingest` bucket has a CORS rule that allows `POST` from the CloudFront

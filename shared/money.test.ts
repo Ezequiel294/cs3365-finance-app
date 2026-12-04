@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { flow, formatMoney } from "./money";
+import { flow, formatMoney, roundHalfEven } from "./money";
 
 describe("formatMoney (class diagram 2b Money)", () => {
   it("formats CRC with no decimals", () => {
@@ -35,5 +35,31 @@ describe("flow (data-model.md Flow)", () => {
     expect(flow("sinpe_received")).toBe("income");
     expect(flow("transfer")).toBe("excluded");
     expect(flow("card_payment")).toBe("excluded");
+  });
+});
+
+// 007 T008: half to even, once (FR-024, SC-002; research R5).
+describe("roundHalfEven", () => {
+  it("rounds a number's halves to the even neighbour", () => {
+    expect(roundHalfEven(2.5)).toBe(2);
+    expect(roundHalfEven(3.5)).toBe(4);
+    expect(roundHalfEven(2.4)).toBe(2);
+    expect(roundHalfEven(2.6)).toBe(3);
+    expect(roundHalfEven(-2.5)).toBe(-2);
+    expect(roundHalfEven(-3.5)).toBe(-4);
+    expect(roundHalfEven(-2.6)).toBe(-3);
+    expect(roundHalfEven(7)).toBe(7);
+  });
+
+  it("divides BigInts with the quotient rounded half to even", () => {
+    expect(roundHalfEven(BigInt(5), BigInt(2))).toBe(BigInt(2));
+    expect(roundHalfEven(BigInt(7), BigInt(2))).toBe(BigInt(4));
+    expect(roundHalfEven(-BigInt(5), BigInt(2))).toBe(-BigInt(2));
+    expect(roundHalfEven(-BigInt(7), BigInt(2))).toBe(-BigInt(4));
+    expect(roundHalfEven(BigInt(10), BigInt(3))).toBe(BigInt(3));
+    expect(roundHalfEven(BigInt(11), BigInt(3))).toBe(BigInt(4));
+    expect(roundHalfEven(-BigInt(11), BigInt(3))).toBe(-BigInt(4));
+    // Past 2^53: a cost of $100,000 times 1,000 units in hundred-millionths.
+    expect(roundHalfEven(BigInt(10_000_000) * BigInt(100_000_000_000), BigInt(300_000_000_000))).toBe(BigInt(3_333_333));
   });
 });

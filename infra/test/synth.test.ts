@@ -299,3 +299,48 @@ describe('encryption at rest and the ways in (006 research R8)', () => {
     expect(routes.find((r) => r.RouteKey === 'ANY /api/{proxy+}').AuthorizationType).toBe('JWT');
   });
 });
+
+// 007 T020: the InvestmentTransactions table, the TTL on Aggregates, and ApiFn's grant
+// (research R1, R6, R7).
+describe('investments (007 research R1, R6, R7)', () => {
+  const data = () => templates.FinanceAppP3Data;
+  const api = () => templates.FinanceAppP3Api;
+  const table = (prefix: string): any => {
+    const found = resources(data()).filter(([id, r]) => r.Type === 'AWS::DynamoDB::Table' && id.startsWith(prefix));
+    expect(found, prefix).toHaveLength(1);
+    return found[0][1];
+  };
+
+  it('adds InvestmentTransactions: PK/SK, on-demand, PITR, RETAIN, no physical name, no secondary index', () => {
+    const t = table('InvestmentTransactions');
+    expect(t.Properties.KeySchema).toEqual([{ AttributeName: 'PK', KeyType: 'HASH' }, { AttributeName: 'SK', KeyType: 'RANGE' }]);
+    expect(t.Properties.BillingMode).toBe('PAY_PER_REQUEST');
+    expect(t.Properties.PointInTimeRecoverySpecification).toEqual({ PointInTimeRecoveryEnabled: true });
+    expect(t.DeletionPolicy).toBe('Retain');
+    expect(t.Properties.TableName).toBeUndefined();
+    expect(t.Properties.GlobalSecondaryIndexes).toBeUndefined();
+    expect(t.Properties.LocalSecondaryIndexes).toBeUndefined();
+  });
+
+  it("turns on TTL for Aggregates on 'ttl'", () => {
+    expect(table('Aggregates').Properties.TimeToLiveSpecification).toEqual({ AttributeName: 'ttl', Enabled: true });
+  });
+
+  it('names the table to ApiFn as INVESTMENT_TX_TABLE and lets ApiFn read and write it', () => {
+    const fn = resources(api()).find(([id, r]) => r.Type === 'AWS::Lambda::Function' && id.startsWith('ApiFn'))![1];
+    expect(JSON.stringify(fn.Properties.Environment.Variables.INVESTMENT_TX_TABLE)).toContain('InvestmentTransactions');
+    const statements = resources(api())
+      .filter(([id, r]) => r.Type === 'AWS::IAM::Policy' && id.startsWith('ApiFn'))
+      .flatMap(([, r]) => r.Properties.PolicyDocument.Statement as any[])
+      .filter((s) => JSON.stringify(s.Resource).includes('InvestmentTransactions'));
+    const actions = statements.flatMap((s) => [s.Action].flat());
+    for (const a of ['dynamodb:Query', 'dynamodb:GetItem', 'dynamodb:PutItem', 'dynamodb:DeleteItem', 'dynamodb:UpdateItem']) expect(actions).toContain(a);
+  });
+
+  it('gives ImportWorkerFn no access to InvestmentTransactions', () => {
+    const fn = resources(api()).find(([id, r]) => r.Type === 'AWS::Lambda::Function' && id.startsWith('ImportWorkerFn'))![1];
+    expect(fn.Properties.Environment.Variables.INVESTMENT_TX_TABLE).toBeUndefined();
+    const text = JSON.stringify(resources(api()).filter(([id, r]) => r.Type === 'AWS::IAM::Policy' && id.startsWith('ImportWorkerFn')));
+    expect(text).not.toContain('InvestmentTransactions');
+  });
+});

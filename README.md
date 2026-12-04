@@ -13,7 +13,7 @@ the 1-pagers and the Part 2 diagrams ([assignment brief](docs/assignment/part3.m
 |---|---|
 | Part 1: vision, personas, 1-pagers, sizing | [`docs/`](docs/) |
 | Part 2: diagrams, one-shot builds, report | Tag [`part2-final`](https://github.com/Ezequiel294/cs3365-finance-app/tree/part2-final), branches `attempt1`–`attempt3` |
-| Part 3: spec-kit | This branch: [`.specify/`](.specify/), [`specs/`](specs/) |
+| Part 3: spec-kit | This branch: [`.specify/`](.specify/), [`specs/`](specs/), report [`docs/report.md`](docs/report.md) |
 
 ## Repository layout
 

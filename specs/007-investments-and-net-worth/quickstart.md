@@ -90,7 +90,18 @@ withdrawal $25.00 flat, buy and sell stocks and ETFs $0.15 flat, buy and sell cr
 | 18 | Remove the VTX buy | Confirmation names it; after it the holding is gone and the banner too, without a reload | 07-S07 sc. 1, 4, 5 |
 | 19 | Try a date tomorrow | "The date can't be after today." | FR-002 |
 | 20 | Open Portfolio twice within 15 minutes; check the `ApiFn` logs | One refresh per ticker; the logs carry tickers and codes, no amounts | SC-004, research R18 |
+| 21 | Wait more than 15 minutes and open Portfolio again; check the logs | Each price refreshed without asking, and shown as current with its market time | 07-S02 sc. 3 |
+| 22 | Record a buy of SHOP.TO | Its price and value are in US dollars, converted from Canadian dollars | 07-S02 sc. 6 |
+| 23 | Open Portfolio on a slow connection (browser network throttling) | A placeholder in the page's shape, with no figures, until the page arrives | 07-S02 sc. 10 |
+| 24 | On Hapi's fees, enter 100% for the crypto sell fee and save | Refused with a message naming that fee; nothing saved | 07-S03 sc. 4 |
+| 25 | Open Hapi's fees in two tabs; save in the first, then in the second | The second is refused with "reload and try again"; the first edit is kept | 07-S03 sc. 5 |
+| 26 | On the Transactions tab, read the VT buy and compare its fee with row 6's suggestion | Date, units, and amount shown; the stored fee equals the suggested $0.15 | 07-S04 sc. 3, 8 |
+| 27 | Record a withdrawal of $500.00 from Hapi | Cash at Hapi down by $500.00; toast "Withdrawal saved: $500.00 taken out, $25.00 fee, $475.00 to your bank" | 07-S04 sc. 7 |
+| 28 | Record deposits dated in two earlier months, then one in a third | With two months, the sentence "You deposited … A chart appears after three months."; with three, "Deposits and withdrawals by month" with "Fees paid in this period" | 07-S04 sc. 10 |
+| 29 | Add a broker "Test" with only a $5.00 withdrawal fee and no deposit; record a buy of 0.5 VT with a gross value of $150.00, above what it is worth | The warning "Cash at Test is −$150.00. Record the deposits that paid for these buys."; in the selling estimate Test's holding and cash add up to less than zero, so no withdrawal fee is charged, and its lines show without a bar | 07-S01 sc. 11, 07-S05 sc. 5, 6 |
+| 30 | Record a second VT buy dated before the first, record a sale smaller than both, then remove the earlier buy | The removal is accepted; in VT's breakdown the sale's cost removed and its gain change | 07-S07 sc. 2 |
 
-The stale price, the unreachable price source (SC-005), and the page error state are shown
-by the unit tests with mocked responses rather than on the deployment, since the deployed
-app cannot make Yahoo fail on demand.
+Three scenarios are shown by the unit tests with mocked responses rather than on the
+deployment, since the deployed app cannot make Yahoo fail or answer slowly on demand: a stale
+price that could not be refreshed (07-S02 sc. 4, SC-005), the page's error state (07-S02 sc.
+11), and recording while the price source is down (07-S01 sc. 10).

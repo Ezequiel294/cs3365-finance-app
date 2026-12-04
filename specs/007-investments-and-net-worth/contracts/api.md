@@ -87,6 +87,8 @@ additions and changes:
 | Breakdown total | "Value {value} − paid {cost} = {gain}" |
 | Remove confirm | "Remove this {type}?" · "{Type} of {amount} on {date} at {broker}. Your holdings, cash, and figures will no longer count it." · "Remove" |
 | Removed | "Transaction removed" |
+| Withdrawal saved | "Withdrawal saved: {amount} taken out, {fee} fee, {net} to your bank" |
+| Sale saved | "{ticker}: sold {units} units for {gross}, {fee} fee" |
 | Sale too large | "This would leave the sale of {units} on {date} larger than what you held on that date." |
 | Future date | "The date can't be after today." |
 | Asset class fixed | "{ticker} at {broker} is held as {class}." |

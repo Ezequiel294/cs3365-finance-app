@@ -674,3 +674,41 @@ Run before any code (`~/tmp/p007/conv-red.log`): 4 of 4 files failed, 8 of the 8
 | T092 | Two simultaneous lookups of VXUS (not cached before): both `200` with the same price; the `ApiFn` log shows one "price refresh" for VXUS. Lambda 275 ms and 216 ms, the second including its wait for the first ✅ |
 
 Needs a person: nothing beyond what earlier phases list.
+
+## Synthetic data cleanup
+
+`~/tmp/p007/cleanup.mjs` deleted only this run's synthetic data: each exact
+`USER#synthetic-p3-007a` … `USER#synthetic-p3-007z` partition in the five FinanceAppP3
+tables (with 007's `InvestmentTransactions`), by a `Query` on the exact `PK`, never a scan;
+the global `TOKEN#<hash>` items of those users' connections, by exact key (they had none); and
+the objects under `raw/<user>/` and `imports/<user>/` in `raw-ingest`. It ran twice: after
+Phase 9, for users `007a` to `007n`, and after the convergence phase, for `007o`.
+
+| Where | Deleted |
+|---|---|
+| Reference | 17 (one or two brokers of each of `007a`–`007o`) |
+| Transactions | 0 |
+| Ingestion | 0 (and 0 `TOKEN#` items) |
+| Aggregates | 68 (holdings, cash, and investment months) |
+| InvestmentTransactions | 57 |
+| `raw-ingest` `raw/<user>/` and `imports/<user>/` | 0 |
+
+`synthetic-p3-007z` (Phase 3's check that another user sees nothing) and `007p` to `007y`
+wrote nothing. A dry run afterwards found 0 items and 0 objects left everywhere. The global
+`PRICE#<ticker>` items (VT, VTX, BTC-USD, SHOP.TO, VXUS, and `USDCAD=X`) hold public prices
+and stay, as planned; they expire through the table's `ttl` after 30 days. The real user's
+data was never read or changed. No backfill or migration is needed: 007's items are new item
+types in a new table and new `Aggregates` keys, written only by its own routes, and the real
+user had no investment data.
+
+## Still needs a person
+
+- Every story's browser half, in a signed-in browser: the forms, toasts, tiles, charts,
+  disclosures, and confirmations listed under "Needs a person" in Phases 3 to 8, and
+  quickstart.md §3 rows 1, 5, 9, and 23 (T090).
+- Timing one buy of a known ticker from opening the form to the toast, under one minute
+  (SC-001, T090).
+- `/portfolio` at 360 × 640 px on each tab in the five states of T089, with contrast 4.5:1 and
+  the loading and error states.
+- That the tiles, holdings, and selling estimate change after a record, correction, or
+  removal without a reload (SC-009, FR-040); the API side is verified (Phases 8 and 10).

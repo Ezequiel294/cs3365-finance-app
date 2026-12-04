@@ -32,7 +32,7 @@ async function code(p: Promise<unknown>) {
 describe("PriceClient.quote", () => {
   it("uses a cached price under 15 minutes old without a call", async () => {
     store.seed({ ticker: "VT", priceMicros: 155_120_000, nativePrice: "155.12", nativeCurrency: "USD", instrumentType: "ETF", name: "Vanguard", provider: "yahoo", marketTime: ago(60), retrievedAt: ago(14), lastAttemptAt: ago(14) });
-    expect(await client.quote("VT")).toEqual({ symbol: "VT", name: "Vanguard", instrumentType: "ETF", assetClass: "SECURITY", currency: "USD", priceMicros: 155_120_000, marketTime: ago(60) });
+    expect(await client.quote("VT")).toEqual({ symbol: "VT", name: "Vanguard", instrumentType: "ETF", assetClass: "SECURITY", currency: "USD", priceMicros: 155_120_000, marketTime: ago(60), stale: false, staleAgeMinutes: null });
     expect(provider.calls).toEqual([]);
   });
 
@@ -129,6 +129,31 @@ describe("PriceClient.quote claims its refresh (T092)", () => {
     expect(await code(client.quote("VXUS"))).toBe("UNAVAILABLE");
     store.seed({ ticker: "VT", priceMicros: 150_000_000, nativePrice: "150", nativeCurrency: "USD", instrumentType: "ETF", provider: "yahoo", marketTime: ago(60), retrievedAt: ago(30), lastAttemptAt: ago(1), lastError: "UNAVAILABLE" });
     expect((await client.quote("VT")).priceMicros).toBe(150_000_000);
+    expect(provider.calls).toEqual([]);
+  });
+});
+
+// 007 T094 (analyze 2026-12-04 finding I1): the quote says when its price is over 15 minutes
+// old, and how old, as HoldingValue does (FR-015, FR-017, SC-003; data-model.md Quote).
+describe("PriceClient.quote marks a stale price with its age (T094)", () => {
+  const seed = (retrieved: number, extra: Record<string, unknown> = {}) =>
+    store.seed({ ticker: "VT", priceMicros: 150_000_000, nativePrice: "150", nativeCurrency: "USD", instrumentType: "ETF", provider: "yahoo", marketTime: ago(retrieved + 60), retrievedAt: ago(retrieved), lastAttemptAt: ago(retrieved), ...extra });
+
+  it("a refreshed price is fresh and keeps its market time", async () => {
+    provider.set("VT", { price: 155.12 });
+    expect(await client.quote("VT")).toMatchObject({ marketTime: "2026-12-01T21:00:00.000Z", stale: false, staleAgeMinutes: null });
+  });
+
+  it("a lost claim returns the stored price as stale, with its age in minutes", async () => {
+    seed(180);
+    store.claimAnswer = () => false;
+    expect(await client.quote("VT")).toMatchObject({ priceMicros: 150_000_000, marketTime: ago(240), stale: true, staleAgeMinutes: 180 });
+    expect(provider.calls).toEqual([]);
+  });
+
+  it("within the 2-minute pause after an outage, the stored price is stale, with its age", async () => {
+    seed(20, { lastAttemptAt: ago(1), lastError: "UNAVAILABLE" });
+    expect(await client.quote("VT")).toMatchObject({ stale: true, staleAgeMinutes: 20 });
     expect(provider.calls).toEqual([]);
   });
 });

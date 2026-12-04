@@ -115,6 +115,15 @@ export function shareText(bps: number): string {
   return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
 }
 
+/**
+ * The buy form's hint for a ticker it found: "{name} · {type} · {price} at {market time}", and
+ * " · from {age} ago" when the price is stale (FR-015, FR-017; task T094).
+ */
+export function quoteHint(q: { symbol: string; name?: string; instrumentType: string; priceMicros: number; marketTime: string; stale: boolean; staleAgeMinutes: number | null }): string {
+  const base = `${q.name ?? q.symbol} · ${q.instrumentType} · ${priceText(q.priceMicros)} at ${marketTimeText(q.marketTime)}`;
+  return q.stale && q.staleAgeMinutes !== null ? `${base} · ${staleAge(q.staleAgeMinutes)}` : base;
+}
+
 // US3 (07-S03): the broker's six fees.
 
 export const FEE_LABEL = "Fee (USD)";

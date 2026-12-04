@@ -36,6 +36,7 @@ import {
   onlyHolding,
   priceText,
   pricesAsOf,
+  quoteHint,
   reasonText,
   staleAge,
   unpricedBanner,
@@ -243,5 +244,24 @@ describe("portfolio labels, US6", () => {
     expect(removeConfirm({ type: "SELL", amountCents: 5_000, localDate: "2026-11-20", brokerName: "Hapi" }).title).toBe("Remove this sale?");
     expect(removeConfirm({ type: "BUY", amountCents: 10_122, localDate: "2026-11-20", brokerName: "Hapi" }).consequence).toMatch(/^Buy of \$101\.22 on /);
     expect(TRANSACTION_REMOVED).toBe("Transaction removed");
+  });
+});
+
+// 007 T094 (analyze 2026-12-04 finding I1): the buy form's ticker hint carries the price's
+// market time, and a stale price its age (FR-015, FR-017, SC-003).
+describe("portfolio labels, the buy form's ticker hint (T094)", () => {
+  const q = { symbol: "VT", name: "Vanguard Total World Stock ETF", instrumentType: "ETF", priceMicros: 154_940_000, marketTime: "2026-12-01T21:00:00.000Z" };
+
+  it("a fresh price shows its market time with its date", () => {
+    expect(quoteHint({ ...q, stale: false, staleAgeMinutes: null })).toBe("Vanguard Total World Stock ETF · ETF · $154.94 at Dec 1, 3:00 PM");
+  });
+
+  it("a stale price also shows its age, worded as on the Portfolio page", () => {
+    expect(quoteHint({ ...q, stale: true, staleAgeMinutes: 200 })).toBe("Vanguard Total World Stock ETF · ETF · $154.94 at Dec 1, 3:00 PM · from 3 h ago");
+    expect(quoteHint({ ...q, stale: true, staleAgeMinutes: 3 * 24 * 60 })).toBe("Vanguard Total World Stock ETF · ETF · $154.94 at Dec 1, 3:00 PM · from 3 days ago");
+  });
+
+  it("without a name, the symbol; under $1, the price to the millionth", () => {
+    expect(quoteHint({ symbol: "SHIB-USD", instrumentType: "CRYPTOCURRENCY", priceMicros: 4_321, marketTime: "2026-12-02T05:30:00.000Z", stale: false, staleAgeMinutes: null })).toBe("SHIB-USD · CRYPTOCURRENCY · $0.004321 at Dec 1, 11:30 PM");
   });
 });

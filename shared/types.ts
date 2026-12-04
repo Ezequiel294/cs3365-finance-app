@@ -438,6 +438,10 @@ export interface Quote {
   currency: string;
   priceMicros: number;
   marketTime: string;
+  /** Its `retrievedAt` is over 15 minutes old: a lost refresh claim or the outage pause (R7). */
+  stale: boolean;
+  /** The age of a stale price, otherwise `null` (FR-017). */
+  staleAgeMinutes: number | null;
 }
 
 /** One trade of a holding's replay, as its breakdown shows it (research R10). */

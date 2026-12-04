@@ -56,6 +56,9 @@ export class PriceClient {
   async quote(ticker: string): Promise<Quote> {
     const stored = await this.deps.store.getPrice(ticker);
     const price = await this.fresh(ticker, stored);
+    // As ValuationService does for a holding: over 15 minutes old is stale, shown with its age.
+    const ageMs = age(price.retrievedAt, this.deps.clock.now());
+    const stale = ageMs > FRESH_MS;
     return {
       symbol: ticker,
       ...(price.name ? { name: price.name } : {}),
@@ -64,6 +67,8 @@ export class PriceClient {
       currency: price.nativeCurrency ?? "USD",
       priceMicros: price.priceMicros!,
       marketTime: price.marketTime!,
+      stale,
+      staleAgeMinutes: stale ? Math.floor(ageMs / 60_000) : null,
     };
   }
 

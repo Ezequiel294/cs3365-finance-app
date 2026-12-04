@@ -675,6 +675,45 @@ Run before any code (`~/tmp/p007/conv-red.log`): 4 of 4 files failed, 8 of the 8
 
 Needs a person: nothing beyond what earlier phases list.
 
+## Phase 11: Convergence (analyze fix I1)
+
+### T094: the buy form's price with its market time and age
+
+Added after the final `speckit.analyze` run of 2026-12-04 (finding I1, HIGH): the buy form's
+ticker hint showed "{name} · {type} · {price}" with no market time, and since T092 a lookup that
+loses the refresh claim, or falls within the 2-minute pause after an outage, returns the stored
+price, which can be up to 30 days old, shown as if it were current (FR-015, FR-017, SC-003).
+
+| Task | Test that failed first | Fix |
+|---|---|---|
+| T094 | `prices/price-client.quote.test.ts`: a fresh cached quote had no `stale: false, staleAgeMinutes: null`; a refreshed quote, a lost claim on a 3-hour-old price (180 minutes), and the 2-minute pause on a 20-minute-old price were not marked. `portfolio-router.test.ts`: the `200` quote body had neither field. `app/lib/portfolio-labels.test.ts`: `quoteHint` did not exist (fresh, 3 h and 3 days stale, a nameless crypto under $1) | `Quote` gains `stale` and `staleAgeMinutes`, set by `PriceClient.quote` from the price's `retrievedAt` as `ValuationService` sets them on `HoldingValue`. `InvestmentForm` shows `quoteHint(found)`: "{name} · {type} · {price} at {market time}", and " · from {age} ago" (the Portfolio page's `staleAge`) for a stale price |
+
+Run before any code (`~/tmp/p007/i1-red.log`): 3 of 3 files failed, 8 tests (the 6 new ones
+and the 2 existing ones whose expected quote gained the two fields). After the fix
+(`~/tmp/p007/i1-all.log`): `npx vitest run`, 136 files, 1102 tests, all pass.
+`npm run typecheck`: clean.
+
+### Deploy
+
+`~/tmp/p007/deploy.sh i1`: synth with no `AWS::SSM::Parameter` in the 3 templates; Data no
+changes; `FinanceAppP3Api` and `FinanceAppP3Web` `UPDATE_COMPLETE`. No resource or grant added.
+
+### Verified on the deployed app
+
+`~/tmp/p007/verify-i1.mjs`, user `synthetic-p3-007fix`: 3 of 3.
+
+| Task | Result |
+|---|---|
+| T094 | `GET /api/portfolio/quote?ticker=VT`: `200` (Lambda 417 ms) with `marketTime` `2026-12-04T21:00:00.000Z`, `stale: false`, `staleAgeMinutes: null`; the form shows it as "Vanguard Total World Stock Index Fund ETF Shares · ETF · $150.86 at Dec 4, 3:00 PM" ✅ |
+
+A stale quote on the deployed app needs the price source down or a lost claim, so it is
+checked by the unit tests only. Needs a person: the hint in a signed-in browser.
+
+The lookup wrote nothing under the user's partition (only the global `PRICE#VT` item, which
+stays). `~/tmp/p007/cleanup-fix.mjs` (the cleanup below, for `synthetic-p3-007fix` only, by a
+`Query` on the exact `PK`, never a scan): 0 items in each of the five FinanceAppP3 tables and 0
+objects; a dry run afterwards found 0 left.
+
 ## Synthetic data cleanup
 
 `~/tmp/p007/cleanup.mjs` deleted only this run's synthetic data: each exact
@@ -710,5 +749,6 @@ user had no investment data.
   (SC-001, T090).
 - `/portfolio` at 360 × 640 px on each tab in the five states of T089, with contrast 4.5:1 and
   the loading and error states.
+- The buy form's ticker hint with its market time, and its age for a stale price (T094).
 - That the tiles, holdings, and selling estimate change after a record, correction, or
   removal without a reload (SC-009, FR-040); the API side is verified (Phases 8 and 10).

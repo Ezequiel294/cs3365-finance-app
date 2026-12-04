@@ -8,7 +8,7 @@ import { parseUnits } from "@shared/units";
 import { useState, useTransition } from "react";
 import { correctInvestment, quote as lookUp, recordInvestment } from "@/app/actions/investments";
 import { centsInput, grossFromPrice, parseCents } from "@/app/lib/investment-form";
-import { ASSET_CLASS_NAMES, FEE_LABEL, TICKER_HINT, assetClassFixed, buySaved, depositChoices, depositSaved, netArrives, saleSaved, unitsText, usd, withdrawalSaved } from "@/app/lib/portfolio-labels";
+import { ASSET_CLASS_NAMES, FEE_LABEL, TICKER_HINT, assetClassFixed, buySaved, depositChoices, depositSaved, netArrives, quoteHint, saleSaved, unitsText, usd, withdrawalSaved } from "@/app/lib/portfolio-labels";
 import { Button } from "@/app/ui/Button";
 import { Dialog } from "@/app/ui/Dialog";
 import { fieldAria, FormField, inputClass } from "@/app/ui/FormField";
@@ -290,7 +290,7 @@ export function InvestmentForm({ brokers, holdings, today, correcting, onClose }
           </>
         ) : (
           <>
-            <FormField id="inv-ticker" label="Ticker" hint={lookup ?? (found ? `${found.name ?? found.symbol} · ${found.instrumentType} · ${usd(Math.round(found.priceMicros / 10_000))}` : TICKER_HINT)} error={errors.ticker}>
+            <FormField id="inv-ticker" label="Ticker" hint={lookup ?? (found ? quoteHint(found) : TICKER_HINT)} error={errors.ticker}>
               <input {...fieldAria("inv-ticker", TICKER_HINT, errors.ticker)} value={ticker} onChange={(e) => setTicker(e.target.value)} onBlur={onTickerBlur} disabled={Boolean(correcting)} className={`${inputClass} uppercase`} placeholder="VT" autoCapitalize="characters" />
             </FormField>
             {type === "BUY" ? (

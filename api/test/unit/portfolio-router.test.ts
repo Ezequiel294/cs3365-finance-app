@@ -43,7 +43,7 @@ describe("GET /api/portfolio/quote", () => {
     provider.set("VT", { price: 155.12, name: "Vanguard Total World", instrumentType: "ETF" });
     const r = await call({ method: "GET", path: "/api/portfolio/quote", query: { ticker: " vt " } });
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ symbol: "VT", name: "Vanguard Total World", instrumentType: "ETF", assetClass: "SECURITY", currency: "USD", priceMicros: 155_120_000, marketTime: "2026-12-01T21:00:00.000Z" });
+    expect(r.body).toEqual({ symbol: "VT", name: "Vanguard Total World", instrumentType: "ETF", assetClass: "SECURITY", currency: "USD", priceMicros: 155_120_000, marketTime: "2026-12-01T21:00:00.000Z", stale: false, staleAgeMinutes: null });
   });
 
   it("400 without a ticker", async () => {

@@ -46,6 +46,7 @@ The backlog follows Sommerville, *Engineering Software Products* (chapters 2 and
 | Source | Items |
 |---|---|
 | In-scope stories whose acceptance criteria the design does not meet | `01-S10` and `07-S07` (no route to delete a transaction or an investment transaction), `03-S15` (no route to delete a budget), `01-S11` (both statement samples are USD exports) |
+| Rules feature 007's spec left out (`specs/007-investments-and-net-worth/spec.md`, Assumptions, "No broker deletion") | `07-S08` (a broker cannot be deleted) |
 | Stories removed from the design | `01-S06`, `07-S06`, `04-S04`, `05-S03`, `03-S13`, `02-S04`, `06-S04` |
 | Feature 002's convergence review (`specs/002-categorization-and-rules/tasks.md`, Phase 9) | `TECH-09` (seven LOW findings, T096 to T102, moved here instead of being built in 002); feature 003's LOW finding T072 is the same as T096 and is folded into it) |
 | Feature 004's convergence review (`specs/004-dashboard-and-insights/tasks.md`, Phase 8) | `TECH-10` (two LOW findings, T065 and T066, moved here instead of being built in 004) |
@@ -81,8 +82,9 @@ confirmed, ranked with the rest.
 | 18 | [TECH-11](#tech-11--multi-currency-follow-ups-from-convergence) | Engineering improvement | Multi-currency follow-ups from convergence | Team | 2 | Implementation | — |
 | 19 | [TECH-12](#tech-12--data-control-follow-ups-from-convergence) | Engineering improvement | Data-control follow-ups from convergence | Team | 2 | Implementation | — |
 | 20 | [TECH-13](#tech-13--investment-follow-ups-from-convergence) | Engineering improvement | Investment follow-ups from convergence | Team | 1 | Implementation | — |
+| 21 | [07-S08](#07-s08--delete-a-broker) | Feature | Delete a broker | Ezequiel | 2 | Refinement | — |
 
-**20 items, 65 points:** 7 features, 4 feature changes, and 9 engineering improvements.
+**21 items, 67 points:** 8 features, 4 feature changes, and 9 engineering improvements.
 "State" is shortened to the last word. Rank and state are separate: `TECH-08` and `01-S11`
 rank high while still being refined.
 
@@ -427,6 +429,19 @@ with a missing price) or happens always.
 - Golden tests run each new sample through its template.
 
 *Missing:* redacted real samples of both exports, with their expected results.
+
+#### 07-S08 — Delete a broker
+
+**As** Ezequiel, **I want to** delete a broker I no longer use **so that I can** keep it
+out of the Portfolio page and the selling estimate.
+
+- A broker can be deleted after a confirmation that names it.
+- The portfolio's value, cost, cash, and "if I sold today" figures change at once.
+
+Numbered as the next unused 07 story; no story of 1-pager 07 asks for it, and feature 007
+left it out (spec Assumptions, "No broker deletion"). *Missing:* what happens to the
+broker's transactions, holdings, and cash: they are removed with it, or a broker that still
+has any cannot be deleted.
 
 ## 6. First sprint
 

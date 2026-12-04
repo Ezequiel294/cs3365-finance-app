@@ -5,7 +5,8 @@ import type { ConnectionView } from "@/app/actions/connections";
  * the email data is; individual figures carry no age of their own.
  */
 export function staleNotice(connections: ConnectionView[]): string | null {
-  const stale = connections.find((c) => c.stale);
+  // A disconnected connection has nothing left to stop (006 edge case).
+  const stale = connections.find((c) => c.stale && c.connection.status !== "revoked");
   if (!stale || !stale.connection.lastSeenAt) return null;
   const date = new Date(stale.connection.lastSeenAt).toLocaleDateString("en-US", {
     month: "short",

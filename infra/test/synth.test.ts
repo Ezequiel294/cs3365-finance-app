@@ -253,3 +253,49 @@ describe('BCCR parameters (005 research R1, R10)', () => {
     expect(Object.keys(env).filter((k) => /TOKEN|ENDPOINT|SECRET/i.test(k))).toEqual([]);
   });
 });
+
+// 006 T015: encryption at rest and the only ways in (research R8, FR-013, SC-003).
+describe('encryption at rest and the ways in (006 research R8)', () => {
+  const api = () => templates.FinanceAppP3Api;
+  const rawBucket = () => resources(api()).find(([, r]) => r.Type === 'AWS::S3::Bucket' && JSON.stringify(r).includes('imports/'));
+
+  it('gives the raw-ingest bucket an AES256 default encryption rule', () => {
+    const found = rawBucket();
+    expect(found, 'raw-ingest bucket').toBeTruthy();
+    const rules = found![1].Properties.BucketEncryption?.ServerSideEncryptionConfiguration ?? [];
+    expect(rules.map((r: any) => r.ServerSideEncryptionByDefault?.SSEAlgorithm)).toContain('AES256');
+  });
+
+  it('has no table that sets SSESpecification.SSEEnabled to false, and creates no KMS key', () => {
+    for (const [stack, template] of Object.entries(templates)) {
+      for (const [id, r] of resources(template)) {
+        if (r.Type === 'AWS::DynamoDB::Table' || r.Type === 'AWS::DynamoDB::GlobalTable') {
+          expect(r.Properties?.SSESpecification?.SSEEnabled, `${stack}/${id}`).not.toBe(false);
+        }
+        expect(r.Type, `${stack}/${id}`).not.toBe('AWS::KMS::Key');
+      }
+    }
+  });
+
+  it("allows ApiFn s3:List* on the raw-ingest bucket and s3:DeleteObject* on its objects", () => {
+    const [bucketId] = rawBucket()!;
+    const statements = resources(api())
+      .filter(([id, r]) => r.Type === 'AWS::IAM::Policy' && id.startsWith('ApiFn'))
+      .flatMap(([, r]) => r.Properties.PolicyDocument.Statement as any[])
+      .filter((s) => s.Effect === 'Allow' && JSON.stringify(s.Resource).includes(bucketId));
+    const allows = (action: string, objects: boolean) =>
+      statements.some((s) => {
+        const actions = ([] as string[]).concat(s.Action);
+        const targets = ([] as any[]).concat(s.Resource).map((r) => JSON.stringify(r));
+        return actions.includes(action) && targets.some((t) => t.includes(bucketId) && t.includes('/*') === objects);
+      });
+    expect(allows('s3:List*', false)).toBe(true);
+    expect(allows('s3:DeleteObject*', true)).toBe(true);
+  });
+
+  it('has exactly two HTTP API routes: ANY /api/{proxy+} with the Cognito authorizer and ANY /ingest/{proxy+}', () => {
+    const routes = resources(api()).filter(([, r]) => r.Type === 'AWS::ApiGatewayV2::Route').map(([, r]) => r.Properties);
+    expect(routes.map((r) => r.RouteKey).sort()).toEqual(['ANY /api/{proxy+}', 'ANY /ingest/{proxy+}']);
+    expect(routes.find((r) => r.RouteKey === 'ANY /api/{proxy+}').AuthorizationType).toBe('JWT');
+  });
+});

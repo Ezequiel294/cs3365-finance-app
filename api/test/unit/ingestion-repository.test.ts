@@ -19,6 +19,8 @@ class RecordingStore {
   async get(...args: unknown[]) { this.calls.push({ op: "get", args }); return { importId: "old" }; }
   async query(...args: unknown[]) { this.calls.push({ op: "query", args }); return this.queryItems; }
   async transactWrite(...args: unknown[]) { this.calls.push({ op: "transactWrite", args }); }
+  batchLeft: { PK: string; SK: string }[] = [];
+  async batchDelete(...args: unknown[]) { this.calls.push({ op: "batchDelete", args }); return this.batchLeft; }
 }
 
 const NOW = new Date("2026-12-02T12:00:00.000Z");
@@ -104,5 +106,60 @@ describe("IngestionRepository.writeConnections (T174, research R8)", () => {
     ]);
     expect(store.calls.map((c) => c.op)).toEqual(["transactWrite"]);
     expect((store.calls[0].args[0] as unknown[]).length).toBe(4);
+  });
+});
+
+describe("IngestionRepository.getToken (006 research R5, S1.6, FR-008, SC-001)", () => {
+  it("reads TOKEN#<hash> with ConsistentRead", async () => {
+    const { store, repo: r } = repo();
+    await r.getToken("h1");
+    expect(store.calls[0].op).toBe("get");
+    expect(store.calls[0].args.slice(0, 3)).toEqual(["Ingestion", { PK: "TOKEN#h1", SK: "TOKEN" }, { consistent: true }]);
+  });
+});
+
+describe("IngestionRepository.deleteUnparsedAll (006 research R2, S1.5, FR-007)", () => {
+  it("queries every UNPARSED# item of the user, with or without a reason, and deletes them through batchDelete", async () => {
+    const { store, repo: r } = repo();
+    store.queryItems = [
+      { PK: "USER#u1", SK: "UNPARSED#2026-11-04T10:00:00.000Z#a", messageId: "a", reason: "NO_TEMPLATE", receivedAt: "2026-11-04T10:00:00.000Z" },
+      { PK: "USER#u1", SK: "UNPARSED#2026-10-01T10:00:00.000Z#b", messageId: "b", receivedAt: "2026-10-01T10:00:00.000Z" },
+    ];
+    await expect(r.deleteUnparsedAll("u1")).resolves.toBe(0);
+    const query = store.calls.find((c) => c.op === "query")!;
+    expect(query.args[0]).toBe("Ingestion");
+    expect(query.args[1]).toBe("PK = :pk AND begins_with(SK, :sk)");
+    expect(query.args[2]).toMatchObject({ values: { ":pk": "USER#u1", ":sk": "UNPARSED#" }, all: true });
+    const del = store.calls.find((c) => c.op === "batchDelete")!;
+    expect(del.args).toEqual(["Ingestion", [
+      { PK: "USER#u1", SK: "UNPARSED#2026-11-04T10:00:00.000Z#a" },
+      { PK: "USER#u1", SK: "UNPARSED#2026-10-01T10:00:00.000Z#b" },
+    ]]);
+  });
+
+  it("returns how many entries are left", async () => {
+    const { store, repo: r } = repo();
+    store.queryItems = [{ PK: "USER#u1", SK: "UNPARSED#x#a" }, { PK: "USER#u1", SK: "UNPARSED#x#b" }];
+    store.batchLeft = [{ PK: "USER#u1", SK: "UNPARSED#x#b" }];
+    await expect(r.deleteUnparsedAll("u1")).resolves.toBe(1);
+  });
+
+  it("never deletes a MSG# item or another partition's item, even if the query returned one", async () => {
+    const { store, repo: r } = repo();
+    store.queryItems = [
+      { PK: "USER#u1", SK: "UNPARSED#x#a" },
+      { PK: "USER#u1", SK: "MSG#a" },
+      { PK: "USER#u2", SK: "UNPARSED#x#c" },
+    ];
+    await r.deleteUnparsedAll("u1");
+    const del = store.calls.find((c) => c.op === "batchDelete")!;
+    expect(del.args[1]).toEqual([{ PK: "USER#u1", SK: "UNPARSED#x#a" }]);
+    expect(store.calls.some((c) => c.op === "delete")).toBe(false);
+  });
+
+  it("sends no delete when the user has no entry", async () => {
+    const { store, repo: r } = repo();
+    await expect(r.deleteUnparsedAll("u1")).resolves.toBe(0);
+    expect(store.calls.some((c) => c.op === "batchDelete")).toBe(false);
   });
 });

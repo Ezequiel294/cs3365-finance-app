@@ -1,6 +1,7 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   BatchGetCommand,
+  BatchWriteCommand,
   DeleteCommand,
   DynamoDBDocumentClient,
   GetCommand,
@@ -52,8 +53,9 @@ export function strip<T>(item: Item | undefined): T | undefined {
 export class DynamoStore {
   constructor(private readonly client: DynamoDBDocumentClient = documentClient()) {}
 
-  async get(table: string, key: Key): Promise<Item | undefined> {
-    const out = await this.client.send(new GetCommand({ TableName: table, Key: key }));
+  /** `consistent` reads with `ConsistentRead` (006 research R5); every other read is eventual. */
+  async get(table: string, key: Key, options: { consistent?: boolean } = {}): Promise<Item | undefined> {
+    const out = await this.client.send(new GetCommand({ TableName: table, Key: key, ...(options.consistent ? { ConsistentRead: true } : {}) }));
     return out.Item;
   }
 
@@ -155,6 +157,28 @@ export class DynamoStore {
       yield out.Items ?? [];
       start = out.LastEvaluatedKey;
     } while (start);
+  }
+
+  /**
+   * Deletes the keys with `BatchWriteItem`, 25 a call, retrying the unprocessed ones once.
+   * Returns the keys still not deleted, including those of a call that failed (006 research R2).
+   */
+  async batchDelete(table: string, keys: Key[]): Promise<Key[]> {
+    const left: Key[] = [];
+    for (let i = 0; i < keys.length; i += 25) {
+      let pending: Key[] = keys.slice(i, i + 25);
+      for (let attempt = 0; attempt < 2 && pending.length; attempt++) {
+        if (attempt > 0) await new Promise((r) => setTimeout(r, 50));
+        try {
+          const out = await this.client.send(new BatchWriteCommand({ RequestItems: { [table]: pending.map((Key) => ({ DeleteRequest: { Key } })) } }));
+          pending = (out.UnprocessedItems?.[table] ?? []).map((r) => r.DeleteRequest!.Key as Key);
+        } catch {
+          break;
+        }
+      }
+      left.push(...pending);
+    }
+    return left;
   }
 
   async transactWrite(items: TransactItem[]): Promise<void> {

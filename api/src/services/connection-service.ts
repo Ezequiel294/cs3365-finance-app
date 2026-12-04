@@ -1,6 +1,8 @@
 import { randomBytes, createHash } from "node:crypto";
+import type { HeldEmails, PurgeResult } from "@shared/types";
 import type { Clock } from "../clock";
 import { ConflictError, NotFoundError, UnauthorizedError } from "../errors";
+import { logger as defaultLogger, type AppLogger } from "../logger";
 
 export interface Connection {
   id: string;
@@ -22,6 +24,15 @@ export interface ConnectionStore {
   /** Several connection writes in one TransactWriteItems (research R8). */
   writeConnections(userId: string, writes: ConnectionWrite[]): Promise<void>;
   touchConnection(userId: string, connectionId: string, at: string): Promise<void>;
+  /** Deletes every UNPARSED# entry of the user; returns how many are left (006 research R2). */
+  deleteUnparsedAll(userId: string): Promise<number>;
+}
+
+/** The user's held alert emails in the raw-ingest bucket (006 research R1, R2). */
+export interface HeldEmailStore {
+  listRawEmails(userId: string): Promise<{ key: string; lastModified: string }[]>;
+  /** Returns the keys that could not be deleted. */
+  deleteObjects(keys: string[]): Promise<string[]>;
 }
 
 export interface ConnectionWrite {
@@ -53,6 +64,9 @@ function publicView(c: Connection): PublicConnection {
 
 export interface ConnectionServiceDeps {
   ingestion: ConnectionStore;
+  /** The raw-ingest bucket (006). */
+  raw: HeldEmailStore;
+  logger?: AppLogger;
   senders: () => string[];
   clock: Clock;
   script?: (apiBase: string) => string;
@@ -62,6 +76,8 @@ export interface ConnectionServiceDeps {
 }
 
 const STALE_MS = 24 * 60 * 60 * 1000;
+/** Held emails are those stored in the last 30 days; lifecycle expiry may lag (006 research R1). */
+const HELD_MS = 30 * 24 * 60 * 60 * 1000;
 
 /** Gmail connection lifecycle (01-S08, 01-S09, research R8). */
 export class ConnectionService {
@@ -131,10 +147,56 @@ export class ConnectionService {
     return { connectionId, token, script: this.script(token) };
   }
 
-  async revoke(userId: string, connectionId: string): Promise<void> {
+  /**
+   * Disconnect (006 research R2, R4): first the key is deleted and the connection marked
+   * revoked in one write, which fails the call if it fails; then every held email is deleted.
+   * A failure of the second step never fails the call: the result says what is left.
+   */
+  async revoke(userId: string, connectionId: string): Promise<PurgeResult> {
     const connection = (await this.deps.ingestion.listConnections(userId)).find((c) => c.id === connectionId);
     if (!connection) throw new NotFoundError("That connection no longer exists.");
+    if (connection.status === "revoked") throw new ConflictError("That connection is already disconnected.");
     await this.deps.ingestion.writeConnection({ ...connection, status: "revoked", revokedAt: this.deps.clock.now().toISOString() }, undefined, connection.tokenHash);
+    this.log().info("connection revoked", { connectionId });
+    return this.purgeHeldEmails(userId, connectionId);
+  }
+
+  /** The alert emails held now: the last 30 days of raw/<userId>/ (006 research R1). */
+  async heldEmails(userId: string): Promise<HeldEmails> {
+    const cutoff = this.deps.clock.now().getTime() - HELD_MS;
+    const recent = (await this.deps.raw.listRawEmails(userId)).map((o) => o.lastModified).filter((at) => new Date(at).getTime() >= cutoff).sort();
+    return recent.length ? { count: recent.length, oldestReceivedAt: recent[0] } : { count: 0 };
+  }
+
+  /**
+   * Deletes every held email of the user, whatever its age, then the UNPARSED# entries
+   * ("Delete them now", and step 2 of revoke). `deleted` counts only the last 30 days, the
+   * ones `heldEmails` counts; `left` is null when the objects or entries could not be listed.
+   */
+  async purgeHeldEmails(userId: string, connectionId?: string): Promise<PurgeResult> {
+    const cutoff = this.deps.clock.now().getTime() - HELD_MS;
+    let deleted = 0;
+    let left: number | null = 0;
+    try {
+      const objects = await this.deps.raw.listRawEmails(userId);
+      const failed = new Set(objects.length ? await this.deps.raw.deleteObjects(objects.map((o) => o.key)) : []);
+      deleted = objects.filter((o) => !failed.has(o.key) && new Date(o.lastModified).getTime() >= cutoff).length;
+      left = failed.size;
+    } catch {
+      left = null;
+    }
+    try {
+      const entriesLeft = await this.deps.ingestion.deleteUnparsedAll(userId);
+      if (left !== null) left += entriesLeft;
+    } catch {
+      left = null;
+    }
+    this.log().info("held emails deleted", { ...(connectionId ? { connectionId } : {}), deleted, left });
+    return { deleted, left };
+  }
+
+  private log(): AppLogger {
+    return this.deps.logger ?? defaultLogger;
   }
 }
 

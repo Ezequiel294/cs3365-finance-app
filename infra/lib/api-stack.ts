@@ -7,7 +7,7 @@ import type { ITable } from 'aws-cdk-lib/aws-dynamodb';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Architecture, Runtime } from 'aws-cdk-lib/aws-lambda';
 import { NodejsFunction, OutputFormat } from 'aws-cdk-lib/aws-lambda-nodejs';
-import { Bucket, BlockPublicAccess, EventType } from 'aws-cdk-lib/aws-s3';
+import { Bucket, BlockPublicAccess, BucketEncryption, EventType } from 'aws-cdk-lib/aws-s3';
 import { LambdaDestination } from 'aws-cdk-lib/aws-s3-notifications';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import type { Construct } from 'constructs';
@@ -78,6 +78,8 @@ export class ApiStack extends Stack {
     // under raw/ and imports/ expire after 30 days.
     this.rawBucket = new Bucket(this, 'RawIngest', {
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
+      // 006 research R8 (FR-013): SSE-S3, AES-256, stated so the synth test can hold it; no KMS key.
+      encryption: BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       removalPolicy: RemovalPolicy.RETAIN,
       lifecycleRules: [
@@ -85,6 +87,8 @@ export class ApiStack extends Stack {
         { prefix: 'imports/', expiration: Duration.days(30) },
       ],
     });
+    // Includes s3:List* on the bucket and s3:DeleteObject* on its objects, which the held-email
+    // count and Disconnect's purge of raw/<userId>/ need (006 research R8).
     this.rawBucket.grantReadWrite(this.apiFn);
     this.apiFn.addEnvironment('RAW_BUCKET', this.rawBucket.bucketName);
 

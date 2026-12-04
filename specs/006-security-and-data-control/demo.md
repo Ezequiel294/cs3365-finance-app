@@ -46,3 +46,137 @@ What it shows: feature 005 is done, so 006 starts from a working app (T006).
 - The stacks are deployed in `us-east-2`: `FinanceAppP3Data` (`UPDATE_COMPLETE`, last
   updated 2026-12-02 17:05 UTC), `FinanceAppP3Api` and `FinanceAppP3Web`
   (`UPDATE_COMPLETE`, 2026-12-03 16:41 UTC, by 005's convergence deploy).
+
+## Phase 3: US1 (06-S02) See what the product can access and withdraw it
+
+What it shows: one Connections page lists the Gmail connection, statement import, manual
+entry, and what the app doesn't have, with what each reads and keeps and how many alert
+emails are held; Disconnect refuses the key first, then deletes every held email and its
+"Emails not understood" entry, and says what is left; "Delete them now" deletes them without
+touching the connection; and the data-protection checks of FR-013 and FR-014 are tests.
+
+### Demo steps (in a browser, as a person would)
+
+1. Sign in with a working Gmail connection, one imported statement, and an alert under
+   "Emails not understood". Open More → Connections: "Gmail connection" shows "Working",
+   "Key •••• {prefix}", the last contact, "Reads only the BAC and Banco Nacional alert
+   emails…", "Holds 2 alert emails, the oldest from Dec 3.", and the 30-day retention line;
+   then "Statement import" (with "Import a statement"), "Manual entry", "What the app
+   doesn't have", and "Past connections".
+2. Choose Disconnect: "Disconnect Gmail?" says new bank emails stop, "2 alert emails the app
+   holds will be deleted, including any waiting under Emails not understood", and that
+   transactions, statement import, and manual entry stay. Confirm.
+3. The toast reads "Disconnected. 2 alert emails deleted."; the page offers "Connect Gmail";
+   Past connections lists "•••• {prefix} · Disconnected Dec 3"; Review no longer lists the
+   email. The script's next run gets `401` and stops its trigger.
+4. Connect Gmail again, let the script forward one alert, choose "Delete them now" ("Delete
+   held emails?" says the connection keeps working), confirm: "Holds no alert emails.", and
+   the next alert is still recorded.
+
+### Tests first (T007–T015)
+
+New files `api/test/unit/dynamo-store.test.ts`, `api/test/unit/raw-object-store.test.ts`,
+`api/test/unit/outbound-calls.test.ts`, and `app/lib/access-labels.test.ts`; extensions of
+`connection-service`, `connections-router`, `ingestion-repository`, `review-service.retry`,
+`ingest/process-csv`, `ingest-router`, `stale-banner`, and `infra/test/synth.test.ts`. Run
+before any code (`~/tmp/p006/us1-red.log`): 9 of 12 files failed.
+
+| Test file | Seen failing first |
+|---|---|
+| `dynamo-store` (new) | 5 of 5 failed (no `{consistent}`, no `batchDelete`) |
+| `raw-object-store` (new) | 8 of 8 failed (no `listRawEmails`, `deleteObjects`, `MissingObjectError`) |
+| `ingestion-repository` | 5 of 13 failed (all 5 new: `getToken` eventual, no `deleteUnparsedAll`) |
+| `connection-service` | 11 of 27 failed (11 of the 15 new) |
+| `connections-router` | 8 of 12 failed (8 of the 9 new) |
+| `review-service.retry` | 1 of 13 failed (the new one: the missing email answered a 500, its entry stayed) |
+| `access-labels` (new) | the file failed: `./access-labels` did not exist (11 tests) |
+| `stale-banner` | 1 of 4 failed (a revoked connection still flagged stale gave the notice) |
+| `synth` | first run: the synth failed (the web build type-checks the app, and `access-labels.ts` was missing); run again once the app code existed and before T023: 1 of 26 failed (no AES256 rule on `raw-ingest`) |
+| `outbound-calls` (new), `process-csv`, `ingest-router` | passed at once (the code already met them), so proved below |
+
+The tests that passed at once, each on a code path 001 already met, were proved able to fail
+with a scratch break of the code they guard (`~/tmp/p006/breaks-us1.py`, outside the
+repository; each file restored from a copy taken before the break, and the full suite run
+green afterwards):
+
+| Scratch break | Test file | Result |
+|---|---|---|
+| a `fetch` added to `connection-service.ts` | `outbound-calls` | 1 failed, 3 passed |
+| `left-pad` added to `api/package.json` dependencies | `outbound-calls` | 1 failed, 3 passed |
+| `localStorage` used in `GmailActions.tsx` | `outbound-calls` | 1 failed, 3 passed |
+| `processCsv` rethrows `MissingObjectError` | `ingest/process-csv` | 1 failed, 23 passed |
+| `processEmail` keeps the claim when the stored email is missing | `ingest-router` | 1 failed, 4 passed |
+| `revoke` purges before the token write | `connection-service` | 2 failed, 25 passed |
+| `revoke` skips the token delete | `connection-service` | 3 failed, 24 passed |
+| `createGmail` purges the held emails | `connection-service` | 3 failed, 24 passed |
+| `DELETE /api/connections/{id}` answers 200 to a conflict | `connections-router` | 1 failed, 11 passed |
+| a scratch write to Transactions on Disconnect | `connections-router` | 4 failed, 8 passed |
+| a scratch write to Aggregates on "Delete them now" | `connections-router` | 2 failed, 10 passed |
+| `ApiFn` gets `grantRead` and `grantPut` instead of `grantReadWrite` | `synth` | 1 failed, 25 passed |
+| a third HTTP API route `ANY /public/{proxy+}` | `synth` | 1 failed, 25 passed |
+| the Ingestion table with `SSESpecification.SSEEnabled: false` | `synth` | 1 failed, 25 passed |
+
+### Implementation (T016–T027)
+
+`HeldEmails` and `PurgeResult` in `shared/types.ts`; `DynamoStore.get(table, key,
+{consistent})` and `batchDelete` (25 a call, one retry, a failed call's keys returned as
+left); `MissingObjectError` and `RawObjectStore.listRawEmails`, `deleteObjects` (1,000 a call,
+`Quiet`), and `getObject` mapping `NoSuchKey`; `IngestionRepository.getToken` with
+`ConsistentRead` and `deleteUnparsedAll`; `ConnectionService.heldEmails`, `purgeHeldEmails`,
+and the two-step `revoke` with `409` (logs: "connection revoked" with the connection id, and
+"held emails deleted" with `deleted` and `left`); `ReviewService.retry` turning a missing
+email into `410` and deleting its entry (the message goes back to `unparsed`, as one past 30
+days stays, and a retry answers `410` again); the two routes and `200 PurgeResult`; SSE-S3 on
+`raw-ingest`; `app/lib/access-labels.ts`; `getHeldEmails`, `deleteHeldEmails`, and
+`revokeConnection` returning `PurgeResult` (each revalidating `/connections`, `/review`, and
+the layout; a `409` revalidates too, so the page shows the current state); the page's seven
+sections; and `GmailActions` with the held count, the toasts, and "Delete them now". One
+guard beyond the listed files: `staleNotice` skips a `revoked` connection (the stale-banner
+test of T013).
+
+`npx vitest run`: 115 files, 884 tests, all pass (baseline 111 / 821). `npm run typecheck`:
+clean.
+
+### Deploy
+
+`~/tmp/p006/deploy.sh us1` (`cdk synth --quiet`, a check that no template contains
+`AWS::SSM::Parameter`, then `cdk deploy --all --require-approval never`): Data no changes;
+`FinanceAppP3Api` `UPDATE_COMPLETE` (the `raw-ingest` bucket updated in place with its
+encryption rule, and `ApiFn`'s code); `FinanceAppP3Web` `UPDATE_COMPLETE`; 139 s in all.
+`aws s3api get-bucket-encryption` on `raw-ingest`: one rule, `SSEAlgorithm` `AES256`. No
+grant was added: `grantReadWrite` already gave `ApiFn` `s3:List*` and `s3:DeleteObject*` on
+the bucket, which the synth test now holds.
+
+### Verified on the deployed app (quickstart.md §3 rows 1–9a)
+
+`~/tmp/p006/verify-us1.mts`, user `synthetic-p3-006a`: "BAC colones" (card `1111`), "BAC
+dólares" with `bac-statement-usd.csv` imported (65 rows), a manual entry, and a budget; Connect
+Gmail through `ApiFn`; the script's calls sent to the real HTTP API with the key that call
+returned (a test value, kept in the script's memory only). Two emails were held: the redacted
+`docs/samples/bac-card-alert.eml`, which is stored and then rejected at DKIM (as in 001), and
+a synthetic message from BAC's sender whose subject matches no template, which is recorded as
+not understood (`NO_TEMPLATE`) before any DKIM check. 35 of 35 checks passed:
+
+| Row | Result |
+|---|---|
+| 1 | `GET /api/connections`: `active` with a last contact; `GET /api/connections/gmail/emails`: `{count: 2, oldestReceivedAt: today}`; the review inbox lists the not-understood email; neither response contains the key or its hash ✅ |
+| 2 | The dialog's text is `disconnectConsequence(2)` (unit-tested); needs a person to see it |
+| 3 | `DELETE /api/connections/{id}` → `200 {deleted: 2, left: 0}`; then "Holds no alert emails" (`{count: 0}`), the connection `revoked` with today's `revokedAt`, nothing active, the review inbox empty ✅ |
+| 4, SC-001 | The first request with the old key after the Disconnect returned, 272 ms later (as seen from this machine): `401`; an alert with the old key: `401`, nothing recorded ✅ |
+| 5 | `aws s3api list-objects-v2 --prefix raw/<sub>/`: 2 objects before, 0 after ✅ |
+| 6, SC-004 | Every one of the 66 transactions (id, amount, currency, version), the spending totals, and the budgets' progress are identical before and after; `bn-statement-usd.csv` imports `DONE` (5 rows) and a manual entry answers `201` ✅ |
+| 7, FR-009 | Connect Gmail gives a new key; the old key is still `401`; the new one `204`; the same not-understood email sent again through it is `duplicate` (the `MSG#` record kept) ✅ |
+| 8, R4 | `DELETE` of the old connection again: `409` "That connection is already disconnected.", `revokedAt` unchanged ✅ |
+| 9 | The new connection's last contact moved back two days on its own item: `stale: true`; after Disconnect, no connection is stale, so no page shows the notice ✅ |
+| 9a | One more alert forwarded: 2 held (the re-sent duplicate's content is stored again before its claim is checked, a 001 behavior, so it counts too); `DELETE /api/connections/gmail/emails` → `200 {deleted: 2, left: 0}`, `{count: 0}`, the connection still `active`; the next alert is recorded (1 held) ✅ |
+
+Lambda times (`REPORT` `Duration`): `GET /api/connections` 11 ms, `GET
+/api/connections/gmail/emails` 39 ms, `DELETE /api/connections/{id}` 125 ms, `DELETE
+/api/connections/gmail/emails` 79 ms. `ApiFn`'s log group
+(`FinanceAppP3Api-ApiFnLogsADB874AE-t8wFVwPa7IED`) for the run has "connection revoked" with
+the connection id only and "held emails deleted" with `deleted` and `left` (and the
+connection id on Disconnect); no line contains the synthetic user's id or `.eml`.
+
+Needs a person (Cognito sign-in, a real Gmail script): the page and its dialogs and toasts in
+a browser (rows 1–3, 8, 9a), the script's trigger stopping after the `401` (row 4), and the
+stopped banner disappearing from the pages (row 9).

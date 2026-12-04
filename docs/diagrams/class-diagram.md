@@ -43,7 +43,7 @@ without touching the connection ([section 5b](#5b-gmail-connection-and-review-in
 ## Conventions
 
 - **Money is integer minor units.** `amountMinor` is in the original currency. Fields ending
-  in `Cents` are USD cents. Quantities are `quantityMicro` (millionths of a unit) and market
+  in `Cents` are USD cents. Quantities are `quantityE8` (hundred-millionths of a unit) and market
   prices are `priceMicros` (millionths of a dollar). Percentages are `percentBps` (basis
   points, 1.55% = 155). No floating point is used for money; products that can exceed
   `2^53` use `BigInt`.
@@ -380,12 +380,13 @@ classDiagram
         +string localDate
         +string ticker
         +AssetClass assetClass
-        +number quantityMicro
+        +number quantityE8
         +number grossCents
         +number amountCents
         +number commissionCents
         +CommissionSource commissionSource
         +string name
+        +string createdAt
         +number version
     }
     class Broker {
@@ -414,7 +415,7 @@ classDiagram
         +string ticker
         +AssetClass assetClass
         +string name
-        +number quantityMicro
+        +number quantityE8
         +number costBasisCents
         +number realizedGainCents
         +number version
@@ -430,7 +431,6 @@ classDiagram
         +number boughtCents
         +number soldCents
         +number commissionsCents
-        +number realizedGainCents
     }
     class Price {
         +string ticker
@@ -560,7 +560,7 @@ instead, which is resolved to an account. `direction` is `out` or `in`.
 
 **Investment fields per type.** `DEPOSIT` and `WITHDRAWAL` use `amountCents` (the gross amount
 sent to, or taken from, the broker). `BUY` and `SELL` use `ticker`, `assetClass`,
-`quantityMicro`, and `grossCents` (units × price, before fees). Every type stores
+`quantityE8` (8 decimals), and `grossCents` (units × price, before fees). Every type stores
 `commissionCents`; `commissionSource` says whether it was derived from the broker's fee
 schedule (`rule`) or typed by the user (`manual`).
 
@@ -570,7 +570,7 @@ percentage: `percentBps` is basis points, so 1.55% is `155` (0 to 9999). Both de
 `Broker.feeFor(type, assetClass)` picks the entry; `FeeCalculator` (section 10) does the
 arithmetic.
 
-**Prices.** `Price` is the shared `PRICE#<ticker>` item. `priceMicros` is the USD price ×
+**Prices.** `Price` is the shared item with `PK = PRICE#<ticker>`, `SK = LATEST`. `priceMicros` is the USD price ×
 10⁶, so assets worth less than a cent are still exact. `nativePrice` and `nativeCurrency`
 are what the provider quoted, and `fxRate` is the conversion used when that currency is not
 USD. `isFresh(now)` is true when `retrievedAt` is under 15 minutes old; an older price is
@@ -703,6 +703,7 @@ classDiagram
         <<Server Actions>>
         +recordInvestment(input) InvestmentTransaction
         +correctInvestment(id, changes) InvestmentTransaction
+        +removeInvestment(id, version) void
         +listInvestments() InvestmentTransaction[]
         +listBrokers() Broker[]
         +createBroker(name, fees) Broker
@@ -1299,12 +1300,28 @@ classDiagram
     class HoldingsTable {
         +HoldingValue[] holdings
         +BrokerCash[] cash
+        +breakdown(holding) Disclosure
     }
     class LiquidationSection {
         +Liquidation liquidation
     }
     class InvestmentTable {
         +InvestmentTransaction[] transactions
+    }
+    class RecordInvestmentButton {
+        <<client component>>
+        +open() void
+    }
+    class BrokerButton {
+        <<client component>>
+        +Broker broker
+        +open() void
+    }
+    class InvestmentRowActions {
+        <<client component>>
+        +InvestmentTransaction transaction
+        +edit() void
+        +remove() void
     }
     class InvestmentForm {
         <<client component>>
@@ -1399,6 +1416,14 @@ classDiagram
     PortfolioPage *-- InvestmentTable
     PortfolioPage *-- InvestmentForm
     PortfolioPage *-- BrokerFeesForm
+    PortfolioPage *-- RecordInvestmentButton
+    PortfolioPage *-- BrokerButton
+    InvestmentTable *-- InvestmentRowActions
+    RecordInvestmentButton *-- InvestmentForm : opens
+    BrokerButton *-- BrokerFeesForm : opens, empty or for one broker
+    InvestmentRowActions --> InvestmentForm : Edit
+    InvestmentRowActions --> ConfirmDialog : Remove
+    InvestmentRowActions --> InvestmentActions : removeInvestment
     PortfolioOverview *-- HoldingsTable
     PortfolioOverview *-- LiquidationSection
     InvestmentForm --> FeeCalculator : live fee suggestion
@@ -1428,7 +1453,8 @@ the browser in a small client component (a row's own content is rendered on the 
 passed in as its children):
 `TransactionRow` (opens the detail), `ReviewRow` ("Try again"), `PairActions` (the keep
 choice and the two decisions), `GmailActions` (Connect, Replace the key, Disconnect, their
-confirmations, and the one-time key), and `AccountButton` ("Add an account", "Edit")
+confirmations, and the one-time key), `AccountButton` ("Add an account", "Edit"), and the Portfolio's
+`RecordInvestmentButton`, `BrokerButton`, and `InvestmentRowActions`
 (constitution III; feature 001 T163, T178). Feature 02's "To categorize" rows follow the same
 pattern: `UncategorizedRow` holds the row's category select. Each page below has the same four
 parts: the question it answers, a wireframe (blocks are in reading order; a row of blocks
@@ -1649,8 +1675,9 @@ setting is not on this page; it is in Settings.
 
 **Question:** what are my investments worth, what did they cost me, and what would reach
 my bank if I sold them?
-**Data (Overview):** `getValuation()`, `getLiquidation()`, `getFlows(12)`, and
-`listBrokers()`, requested in parallel (07-S02a).
+**Data (Overview):** `getValuation()` followed by `getLiquidation()`, with `listBrokers()`
+and `getFlows(12)` requested in parallel with both (07-S02a). Only the valuation refreshes
+prices, and the liquidation reads the prices it has just stored.
 
 The page has three tabs, so the figures, the history, and the set-up are not stacked on
 one screen: "Overview" (`?tab=overview`, the default), "Transactions" (`?tab=transactions`),
@@ -1673,29 +1700,38 @@ block-beta
 | 3 | Tiles | 4 × `StatTile` | Market value = `totalValueCents`; Paid, fees included = `totalCostBasisCents`; Gain or loss = `Delta(unrealizedGainCents, gainBps)`; If sold today = `Liquidation.totalCents` |
 | 4 | What I hold | `ChartFrame` + `SegmentedBar` (tall) | One part per priced holding by `marketValueCents`; legend rows show ticker, name, value, and `shareBps` |
 | 5 | Value against what I paid | `ChartFrame` + `BarList` | One row per priced holding: bar = `marketValueCents`, `markerCents = costBasisCents` ("Paid {amount}"), and the row's `Delta` at the right |
-| 6 | Holdings | `HoldingsTable` (`DataTable`) | Holding (ticker, name under it), broker, units, paid, price (with its time; a stale price shows a warning `StatusBadge` "from 3 h ago"; no price shows the reason), value, gain (`Delta`). One "Cash at {broker}" row per broker |
+| 6 | Holdings | `HoldingsTable` (`DataTable`) | Holding (ticker, name under it), broker, units, paid, price (with its time; a stale price shows a warning `StatusBadge` "from 3 h ago"; no price shows the reason), value, gain (`Delta`). One "Cash at {broker}" row per broker. Each holding has a `Disclosure` "How this is worked out" listing its `trades` (`HoldingStep`: date, type, units, gross value, fee with its explanation or "edited", cost added or removed, gain realized by a sale), then "Value {value} − paid {cost} = {gain}" (07-S04) |
 | 7 | If I sold everything today | `LiquidationSection` → `SegmentedBar` (tall) | Headline amount; per broker a bar that splits what the holdings and cash are worth (`grossCents`) into "To your bank" (`netToBankCents`), "Selling fees" (`sellFeesCents`), and "Withdrawal fee" (`withdrawalFeeCents`). The `Disclosure` lists every holding's value, fee with its explanation, and net, then cash, the withdrawal fee with its explanation, and the total (07-S05). A broker with negative cash shows its lines without a bar |
 | 8 | What I have put in | `ChartFrame` + `ColumnChart` | `depositedCents` (slot 1) and `withdrawnCents` (slot 2) per month from the first month with activity; caption sums `commissionsCents` |
 
 "Transactions" tab: `InvestmentTable` lists every investment transaction, newest first:
 date, type (`Badge`), broker, holding, units, amount, fee (with an "edited" `Badge` when
-`commissionSource` is `manual`), and "Edit", which opens `InvestmentForm` to correct it
-(07-S01). "Brokers and fees" tab: one `Section` per broker with its six fees in a read-only
+`commissionSource` is `manual`), and `InvestmentRowActions`: "Edit", which opens
+`InvestmentForm` to correct it (07-S01), and "Remove", which opens a `ConfirmDialog` and then
+calls `removeInvestment(id, version)` (07-S07). "Brokers and fees" tab: one `Section` per broker with its six fees in a read-only
 table (rows deposit, withdrawal, buy stocks and ETFs, buy crypto, sell stocks and ETFs, sell
 crypto; columns flat amount and percent) and "Edit fees", which opens `BrokerFeesForm` in a
-`Dialog`; the tab's "Add a broker" button opens the same form empty (07-S03).
+`Dialog`; the tab's "Add a broker" button opens the same form empty (07-S03). `BrokerButton`
+and `RecordInvestmentButton` are the client components that open the forms from the
+server-rendered page.
+
+**Error state.** `/portfolio` has its own `loading.tsx` (a skeleton in the page's shape) and
+`error.tsx`: "The portfolio could not load." with "Try again". The navigation stays.
 
 **`InvestmentForm`** (in a `Dialog`, tabs Deposit / Buy / Sell / Withdrawal) shows only the
 fields of the chosen type (section 10, table "What each type records"). It imports
 `FeeCalculator` from `shared/`, the same code the API runs, and recalculates on every change
-of broker, type, asset class, or amount: the fee field is filled with the suggestion and
+of broker, type, asset class, or amount (on a correction, only when the amount or gross value
+changes and the fee was not typed): the fee field is filled with the suggestion and
 the line under it explains it, for example "Hapi deposit fee: 1.55% of $300.00 = $4.65". If
 the user edits the fee, `feeEdited` is set and the suggestion stops overwriting it; the
 request then sends `commissionCents`, and otherwise omits it so the API derives it. On the
 Buy tab, leaving the ticker field calls `quote(ticker)`: the form shows the instrument's
 name, type, and live price, pre-selects the asset class (`CRYPTOCURRENCY` → crypto, anything
 else → stocks and ETFs), and pre-fills the gross value with units × price, all editable.
-After saving, the dialog closes and a `Toast` says what was saved for that type.
+Units accept up to 8 decimals. Once broker and ticker match a holding, the asset class is
+shown and disabled ("{ticker} at {broker} is held as {class}."). The date defaults to today
+(Costa Rica) and cannot be later. After saving, the dialog closes and a `Toast` says what was saved for that type.
 
 | Where | Text |
 |---|---|
@@ -1714,7 +1750,11 @@ After saving, the dialog closes and a `Toast` says what was saved for that type.
 | Deposit amount choice | "I know" is not used. Two radio options: "The amount I sent from my bank" · "The amount that arrived at {broker}" |
 | Fee field | Label "Fee (USD)" · hint is the calculator's explanation |
 | Ticker hint | "As shown on Yahoo Finance, for example VT, BTC-USD, VWRA.L" |
-| Saved toasts | "Deposit saved: {sent} sent, {fee} fee, {net} now in cash at {broker}" · "{ticker}: {units} units, cost {cost} including {fee} in fees" |
+| Saved toasts | "Deposit saved: {sent} sent, {fee} fee, {net} now in cash at {broker}" · "{ticker}: {units} units, cost {cost} including {fee} in fees" · "Withdrawal saved: {amount} taken out, {fee} fee, {net} to your bank" · "{ticker}: sold {units} units for {gross}, {fee} fee" |
+| How a holding is worked out | Title "How this is worked out" · "Bought {units} for {gross} + {fee} fee: cost + {added}" · "Sold {units} for {gross} − {fee} fee: cost − {removed}, gain {gain}" · total "Value {value} − paid {cost} = {gain}" |
+| Remove | Title "Remove this {type}?" · "{Type} of {amount} on {date} at {broker}. Your holdings, cash, and figures will no longer count it." · button "Remove" · toast "Transaction removed" |
+| Refusals | "This would leave the sale of {units} on {date} larger than what you held on that date." · "The date can't be after today." · "{ticker} at {broker} is held as {class}." |
+| Page error | "The portfolio could not load." · "Try again" |
 | No brokers | "Start with your broker" · "1. Add your broker and the fees it charges. 2. Record a deposit. 3. Record what you bought." · button "Add a broker" |
 | Brokers, no transactions | "No investments recorded yet" · button "Record a transaction" |
 
@@ -1879,6 +1919,7 @@ classDiagram
     class UnauthorizedError
     class NotFoundError
     class ConflictError
+    class SaleTooLargeError
     class GoneError
     class ServiceUnavailableError
     class PriceUnavailableError
@@ -1950,7 +1991,7 @@ Every router uses `AuthContext` and `RequestSchemas` the way `TransactionsRouter
 that pair of edges is drawn. `IngestRouter` is the exception: it has no Cognito claims and
 authenticates the Gmail ingest token through `ConnectionService` instead.
 `ErrorHandler` maps `ValidationError` to 400, `UnauthorizedError` to 401, `NotFoundError` to
-404, `ConflictError` to 409, `GoneError` to 410 (an email no longer stored, 01-S08c),
+404, `ConflictError` to 409, `SaleTooLargeError` (a `ConflictError`, `code: SALE_TOO_LARGE`, with `extra.sale: {id, localDate, quantityE8}`) to 409, `GoneError` to 410 (an email no longer stored, 01-S08c),
 `ServiceUnavailableError` to 503 `UNAVAILABLE` (the bank's DKIM key could not be looked up
 right now, so the Gmail script sends the alert again), `PriceUnavailableError` to 503, and
 anything else to 500, always as `{code, message}`. `MissingObjectError` (feature 06) is not
@@ -1971,7 +2012,7 @@ rate (feature 05): `GET /api/fx/rate` answers `200` with the stored rate or `nul
 | `IngestRouter` | `GET /ingest/gmail/config`, `POST /ingest/gmail`, `POST /ingest/gmail/heartbeat` | `ConnectionService`, `IngestPipeline` |
 | `BudgetsRouter` | `POST /api/budgets`, `PATCH /api/budgets/{id}`, `DELETE /api/budgets/{id}?version=n` | `BudgetService` |
 | `AnalyticsRouter` | `GET /api/analytics/budgets`, `GET /api/analytics/budgets/{id}?view=burndown` (feature 03); `GET /api/analytics/spending` in two shapes (feature 04): `?from=yyyy-mm&to=yyyy-mm` (at most 12 months) returns a `SpendingSummary` with both currencies, and `?month=yyyy-mm&currency=CRC\|USD&groupBy=category\|tag` a `CategoryBreakdown` or `TagBreakdown` | `BudgetAnalyticsService`, `SpendingAnalyticsService` |
-| `InvestmentsRouter` | `POST /api/investments/transactions`, `GET /api/investments/transactions`, `PATCH /api/investments/transactions/{id}`, `GET /api/investments/flows?months=` | `InvestmentService` |
+| `InvestmentsRouter` | `POST /api/investments/transactions`, `GET /api/investments/transactions`, `PATCH /api/investments/transactions/{id}`, `DELETE /api/investments/transactions/{id}?version=n`, `GET /api/investments/flows?months=` | `InvestmentService` |
 | `BrokersRouter` | `GET /api/brokers`, `POST /api/brokers`, `PUT /api/brokers/{id}` | `BrokerService` |
 | `PortfolioRouter` | `GET /api/portfolio/valuation`, `GET /api/portfolio/liquidation`, `GET /api/portfolio/quote?ticker=` | `ValuationService` |
 | `CatalogRouter` | `GET /api/catalog`, `POST /api/categories`, `POST /api/tags` | `CatalogService` |
@@ -1982,7 +2023,12 @@ rate (feature 05): `GET /api/fx/rate` answers `200` with the stored rate or `nul
 cardLast4s[]}`; `iban` is `CR` plus 20 digits (spaces removed, upper-cased) and each card entry
 is exactly four digits. `NewInvestmentTransaction` is
 `{type, brokerId, localDate, name?}` plus, for `DEPOSIT` and `WITHDRAWAL`, `amountCents`, and
-for `BUY` and `SELL`, `ticker`, `assetClass`, `quantityMicro`, and `grossCents`.
+for `BUY` and `SELL`, `ticker`, `assetClass`, `quantityE8` (an integer from 1 to 9 × 10¹⁵), and `grossCents`.
+`InvestmentChanges` is `{localDate?, amountCents?, quantityE8?, grossCents?, commissionCents?,
+version}` with at least one field besides `version`; only the fields of the transaction's type
+are accepted, and type, broker, and ticker cannot change. The date cannot be after today in
+Costa Rica, and a buy cannot change the asset class of an existing holding (`ValidationError`
+with `fields.localDate` or `fields.assetClass`).
 `commissionCents` is **optional**: when it is missing the API derives it from the broker's fee
 schedule. `NewBroker` is `{name, fees}` and `BrokerFees` is `{fees, version}`, where `fees` has
 the `FeeSchedule` shape with every `flatCents` ≥ 0 and every `percentBps` from 0 to 9999.
@@ -2020,7 +2066,6 @@ classDiagram
         +string ingestionTable
         +string rawBucket
         +string bccrParamPrefix
-        +string twelveDataKeyParam
     }
     class ServiceFactory {
         <<singletons per Lambda container>>
@@ -2056,9 +2101,7 @@ classDiagram
 `Config.getRequired` throws at start-up if an environment variable is missing, so a
 misconfigured Lambda fails on its first request instead of part way through one. Environment
 variables hold table names, the bucket name, and SSM parameter names, never secret values.
-`twelveDataKeyParam` (`/FinanceApp/prices/twelvedata-api-key`) is read with `getOptional`:
-the primary price provider needs no key, and the fallback provider is only built when that
-parameter exists in SSM.
+The price provider needs no key, so no price parameter is read.
 
 ### 3c. Repositories (database handlers)
 
@@ -2123,9 +2166,11 @@ classDiagram
     }
     class InvestmentTxRepository {
         +get(userId, id) InvestmentTransaction
-        +listByTicker(userId, ticker) InvestmentTransaction[]
+        +listTrades(userId, brokerId, ticker) InvestmentTransaction[]
+        +listAll(userId) InvestmentTransaction[]
         +putItem(tx) TransactItem
-        +update(tx, expectedVersion) void
+        +updateItem(tx, expectedVersion) TransactItem
+        +deleteItem(tx, expectedVersion) TransactItem
     }
     class AggregateRepository {
         +getMonth(userId, month, dimension) SpendingRollup[]
@@ -2136,13 +2181,18 @@ classDiagram
         +addItems(deltas) TransactItem[]
         +getHoldings(userId) Holding[]
         +getCash(userId) BrokerCash[]
-        +putHolding(userId, holding, expectedVersion) void
+        +holdingItem(userId, holding, expectedVersion) TransactItem
+        +deleteHoldingItem(userId, brokerId, ticker, expectedVersion) TransactItem
+        +cashDelta(userId, brokerId, deltaCents) TransactItem
+        +investMonthDelta(userId, month, delta) TransactItem
         +getFxLatest() FxRate
         +putFxLatest(rate) void
         +markFxFailure(at) void
         +getCurrencyCounts(userId) CurrencyCount[]
         +getPrices(tickers) Price[]
         +putPrice(price) void
+        +markPriceFailure(ticker, error, at) void
+        +claimPriceRefresh(ticker, now) boolean
     }
     class ReferenceRepository {
         +getSettings(userId) UserSettings
@@ -2241,7 +2291,21 @@ Feature 05 adds the global rate item: `getFxLatest` reads `FX#USD-CRC` / `LATEST
 `putFxLatest` puts it unless the stored `rateDate` is newer, and `markFxFailure` sets
 `failedAt`; `getCurrencyCounts` is one `BatchGetItem` of the user's two `CURRENCY#` items.
 `getInvestmentMonths` is one `BatchGet` of the
-`MONTH#<yyyy-mm>#INV` items for the months asked for. Repositories strip `PK` and `SK` before
+`MONTH#<yyyy-mm>#INV` items for the months asked for.
+Feature 07 adds the `InvestmentTransactions` table without a secondary index. `Keys.inv`
+builds `INV#<localDate>#<id>`. `InvestmentTxRepository.listTrades(userId, brokerId, ticker)`
+queries the user's `INV#` items with `DynamoStore.query(..., {consistent: true})` (the new
+`consistent` option, `ConsistentRead`) and filters them to the broker and ticker, so a replay
+always sees every committed trade; `get` is the same consistent query filtered on `id`, and
+`listAll(userId)` is the unfiltered query. `putItem`, `updateItem`, and `deleteItem` return
+`TransactItem`s, so a correction that moves the date deletes the old item and puts the new one
+in the same `TransactWriteItems`. `AggregateRepository.holdingItem` is a whole `Put` of the
+`HOLDING#` item conditioned on its `version`, `deleteHoldingItem` removes it when no trade is
+left, and `cashDelta` and `investMonthDelta` are `ADD` updates of `CASH#<brokerId>` and
+`MONTH#<yyyy-mm>#INV`. `PRICE#<ticker>` / `LATEST` items are read by `getPrices` (a
+`BatchGet`), written whole by `putPrice` (with `ttl` 30 days ahead), `markPriceFailure` sets
+only `lastError`, `lastAttemptAt`, and `ttl`, and `claimPriceRefresh` is the conditional
+update of `lastAttemptAt` that lets one request refresh a ticker. Repositories strip `PK` and `SK` before
 returning items, so services never see key strings.
 Feature 06 adds the deletion of held emails. `DynamoStore.get(table, key, {consistent})`
 reads with `ConsistentRead` when asked; `getToken` is its one caller that asks, so a revoked
@@ -3167,21 +3231,37 @@ classDiagram
     class InvestmentService {
         +record(userId, input) InvestmentTransaction
         +correct(userId, id, changes) InvestmentTransaction
+        +remove(userId, id, version) void
         +list(userId) InvestmentTransaction[]
         +monthlyFlows(userId, months) InvestmentMonthRollup[]
         -deriveCommission(broker, input) number
     }
     class HoldingCalculator {
-        +applyBuy(holding, tx) Holding
-        +applySell(holding, tx) SellResult
-        +replay(trades) Holding
+        +replay(trades) ReplayResult
         +cashDelta(tx) number
+        +monthDelta(tx) InvestmentMonthRollup
+        -applyBuy(holding, tx) HoldingStep
+        -applySell(holding, tx) HoldingStep
     }
-    class SellResult {
+    class ReplayResult {
         +Holding holding
-        +number costRemovedCents
-        +number realizedGainCents
+        +HoldingStep[] steps
     }
+    class HoldingStep {
+        +string transactionId
+        +string localDate
+        +InvestmentType type
+        +number quantityE8
+        +number grossCents
+        +number commissionCents
+        +CommissionSource commissionSource
+        +string feeExplained
+        +number costChangeCents
+        +number realizedGainCents
+        +number quantityAfterE8
+        +number costBasisAfterCents
+    }
+    class SaleTooLargeError
     class FeeCalculator {
         <<shared/ pure functions>>
         +fee(fee, baseCents)$ number
@@ -3208,11 +3288,13 @@ classDiagram
     InvestmentService ..> InvestmentMonthRollup : returns
     InvestmentService --> ReferenceRepository : broker and its fees
     InvestmentService --> FeeCalculator : commission when omitted
-    InvestmentService --> InvestmentTxRepository : INV# items, ticker GSI
+    InvestmentService --> InvestmentTxRepository : INV# items, consistent query
     InvestmentService --> AggregateRepository : HOLDING#, CASH#, MONTH#INV
     InvestmentService --> HoldingCalculator
     InvestmentService --> DynamoStore : transactWrite
-    HoldingCalculator ..> SellResult : returns
+    HoldingCalculator ..> ReplayResult : returns
+    ReplayResult *-- HoldingStep
+    HoldingCalculator ..> SaleTooLargeError : throws
     FeeCalculator ..> Broker : reads fees
     FeeCalculator ..> FeeSuggestion : returns
     BrokerService --> ReferenceRepository : BROKER#
@@ -3247,18 +3329,34 @@ by `InvestmentService` when `commissionCents` is omitted, so both always agree:
 manual`, or derives it with `deriveCommission` and stores `commissionSource = rule`. Editing a
 broker's fees never changes commissions already stored on past transactions.
 
-- **Average cost.** `HoldingCalculator.applySell` removes
-  `costBasis × soldQuantity ÷ quantity` and records `realizedGain = gross − commission −
-  costRemoved`. The write is conditioned on `version` and on `quantityMicro ≥ sold`, so a
-  sale larger than the holding is rejected with `ConflictError`.
-- **Corrections.** `correct` updates the investment transaction, then `replay` rebuilds the
-  holding from every trade for that ticker in date order, because an edited old trade changes
-  the cost of every later sale.
+- **Average cost.** `replay` applies each sale through the private `applySell`, which removes
+  `roundHalfEven(costBasis × soldQuantity ÷ quantity)` (computed with `BigInt`) and records
+  `realizedGain = gross − commission − costRemoved`. Each buy goes through `applyBuy`, which
+  adds its units and `gross + commission` of cost. Each applied trade is one `HoldingStep`
+  (its cost change and, for a sale, its realized gain).
+- **The replay rule.** Every write that touches a buy or a sell (`record`, `correct`,
+  `remove`) reads the holding's trades with the consistent query of `InvestmentTxRepository.listTrades`,
+  applies the change (add, replace, or drop the trade), and rebuilds the holding with
+  `replay(trades)`, in date order, buys before sells on one date, then by id. A sale larger
+  than the units held on its date stops the replay with `SaleTooLargeError` (409, naming the
+  sale), and nothing is written. The result is written in one `TransactWriteItems`: the
+  transaction item, the `HOLDING#` item as a whole `Put` conditioned on `version` (or a
+  `Delete` when no trade is left), and the `CASH#` and `MONTH#…#INV` deltas (`cashDelta(tx)`
+  and `monthDelta(tx)`, reversed for the old values on a correction or removal). If the
+  `version` condition fails, the service replays once more, and a second failure is `409`.
+  Deposits and withdrawals touch no holding.
+- **Corrections.** `correct` replays with the changed trade, because an edited old trade
+  changes the cost of every later sale. The fee on a correction (research R5): an omitted
+  `commissionCents` on a `rule` transaction whose amount or gross value changed is derived
+  again from the broker's current fees. An omitted one whose amounts did not change, or on a
+  `manual` transaction, keeps the stored fee.
+- **Removal.** `remove(userId, id, version)` is the same replay without the trade (07-S07).
+  Removing a deposit or withdrawal only reverses its cash and month deltas.
 - **Negative cash is allowed.** Buys recorded without the deposits that funded them leave
   `CASH#` below zero. Nothing is rejected; the portfolio shows the warning "Cash at Hapi is
   −$52.30. Record the deposits that paid for these buys."
 - **Monthly flows.** `monthlyFlows(userId, months)` reads the `MONTH#<yyyy-mm>#INV` rollups
-  that `record` already writes, for the last `months` months ending with the current one
+  that every write already keeps (without a realized gain), for the last `months` months ending with the current one
   (`AggregateRepository.getInvestmentMonths`), and returns one `InvestmentMonthRollup` per
   month in date order, with a month that has no item as all zeros. It is read-only and is
   the data of the portfolio's "What I have put in" chart (07-S02a).
@@ -3292,6 +3390,7 @@ classDiagram
         +number shareBps
         +string priceTime
         +boolean stale
+        +HoldingStep[] trades
     }
     class Liquidation {
         +BrokerExit[] brokers
@@ -3321,6 +3420,7 @@ classDiagram
     }
     class PriceClient {
         +prices(tickers) Price[]
+        +cached(tickers) Price[]
         +quote(ticker) Quote
         -refresh(ticker) Price
         -toUsd(quote) Price
@@ -3342,15 +3442,6 @@ classDiagram
         -string userAgent
         +quote(symbol) Quote
     }
-    class TwelveDataPriceProvider {
-        -string apiKey
-        +supports(symbol) boolean
-        +quote(symbol) Quote
-    }
-    class FallbackPriceProvider {
-        -MarketPriceProvider[] providers
-        +quote(symbol) Quote
-    }
     class PriceError {
         +string code
         +string provider
@@ -3359,23 +3450,20 @@ classDiagram
     class FeeCalculator
     class AggregateRepository
     class ReferenceRepository
-    class ParameterStore
+    class HoldingStep
     ValuationService --> AggregateRepository : HOLDING#, CASH#
     ValuationService --> ReferenceRepository : broker fees
-    ValuationService --> PriceClient
+    ValuationService --> PriceClient : value uses prices, liquidation uses cached
     ValuationService --> FeeCalculator : sell and withdrawal fees
     ValuationService ..> Valuation : returns
     ValuationService ..> Liquidation : returns
     Valuation *-- HoldingValue
+    HoldingValue *-- HoldingStep
     Liquidation *-- BrokerExit
     BrokerExit *-- HoldingExit
     PriceClient --> AggregateRepository : PRICE# cache
     PriceClient --> MarketPriceProvider
     MarketPriceProvider <|.. YahooChartPriceProvider
-    MarketPriceProvider <|.. TwelveDataPriceProvider
-    MarketPriceProvider <|.. FallbackPriceProvider
-    FallbackPriceProvider o-- MarketPriceProvider : tries in order
-    TwelveDataPriceProvider --> ParameterStore : optional API key
     MarketPriceProvider ..> PriceError : throws
 ```
 
@@ -3384,7 +3472,7 @@ classDiagram
 `BTC-USD`. The only rewrite is `/` to `-`, so `BTC/USD` is stored as `BTC-USD`. The ticker
 field's hint says "as shown on Yahoo Finance, e.g. VT, BTC-USD, VWRA.L".
 
-**`YahooChartPriceProvider`** is the primary provider. It needs no key and covers stocks,
+**`YahooChartPriceProvider`** is the one `MarketPriceProvider`. It needs no key and covers stocks,
 ETFs, mutual funds, crypto, and exchanges outside the US.
 
 - Request: `GET https://query1.finance.yahoo.com/v8/finance/chart/{encodeURIComponent(symbol)}?range=1d&interval=1d`
@@ -3398,35 +3486,39 @@ ETFs, mutual funds, crypto, and exchanges outside the US.
   `PriceError` `NOT_FOUND`. A `429`, a `5xx`, a timeout, or a body without
   `regularMarketPrice` → `PriceError` `UNAVAILABLE`.
 
-**`TwelveDataPriceProvider`** is optional. `ServiceFactory` adds it only when the SSM
-parameter `/FinanceApp/prices/twelvedata-api-key` exists. `supports(symbol)` is true for US
-symbols (no `.` suffix) and for crypto pairs. Request:
-`GET https://api.twelvedata.com/price?symbol={symbol}&apikey={key}`, with crypto written
-`BTC/USD`. Success is `{"price":"348.63000"}`. Any body with `"status":"error"` (for example
-`{"code":401,"message":"...","status":"error"}`) is a failure, whatever the HTTP status. This
-endpoint returns no trade time, so a Twelve Data quote uses the time it was fetched as its
-`time`.
-`FallbackPriceProvider` asks Yahoo first and then each provider that supports the symbol,
-and returns the first quote. It throws `NOT_FOUND` only when every provider said so.
+The interface stays, so another provider could be added without touching `PriceClient`.
 
 **`PriceClient`**
 
-- `prices(tickers)` batch-reads the `PRICE#` items. A price that `isFresh` (under 15 minutes
-  old) is used as is. The others are refreshed, at most 4 at a time. A `NOT_FOUND` ticker is
-  asked again at most once an hour.
+- `prices(tickers)` batch-reads the `PRICE#<ticker>` / `LATEST` items. A price that `isFresh`
+  (under 15 minutes old) is used as is. The others are refreshed, at most 4 at a time, except
+  that a `NOT_FOUND` ticker is asked again at most once an hour, and a ticker is not asked
+  again for 2 minutes after an `UNAVAILABLE` failure.
+- **The claim.** Each refresh first claims the item with `claimPriceRefresh`, a conditional
+  update of `lastAttemptAt` (`attribute_not_exists(lastAttemptAt) OR lastAttemptAt < now −
+  20 s`). A request that loses the claim uses the stored price, so a price is fetched at most
+  once per 15 minutes per instrument even when two users open the page together.
+- **The budget.** The refreshes of one request share 7 seconds. A ticker not refreshed within
+  it keeps its stored price, shown with its age.
+- `cached(tickers)` reads the stored prices and never calls the provider. `liquidation` uses
+  it instead of `value`, so only the valuation refreshes prices, and the selling estimate
+  uses the prices and market times the valuation has just written.
 - `toUsd(quote)`: a `USD` quote is stored as is. For another currency, divide by 100 first for
   quotes in minor units (`GBp` → GBP, `ZAc` → ZAR, `ILA` → ILS), then fetch the pair
   `USD{CUR}=X` from the same provider (`USDCAD=X`, `USDJPY=X`) and divide the price by it. The
   pair is cached as its own `PRICE#` item. If the pair cannot be fetched, the price fails with
   `UNSUPPORTED_CURRENCY`.
-- `priceMicros = round(price × 10⁶)`. A holding's value is `quantityMicro × priceMicros ÷
-  10¹⁰` cents (the product is in millionths of a unit times millionths of a dollar, so
-  `÷ 10¹²` gives dollars and `÷ 10¹⁰` gives cents), computed with **`BigInt`** (half a
-  bitcoin is already beyond `2^53` in that product) and rounded half-to-even.
+- `priceMicros = round(price × 10⁶)`. A holding's value is `roundHalfEven(quantityE8 ×
+  priceMicros ÷ 10¹²)` cents (hundred-millionths of a unit times millionths of a dollar is
+  10¹⁴ per dollar, so `÷ 10¹²` gives cents), computed with **`BigInt`** (half a bitcoin is
+  already beyond `2^53` in that product).
 - A successful refresh writes `PRICE#<ticker>` with `marketTime` (the quote's
-  `regularMarketTime`), `retrievedAt`, and a **DynamoDB TTL of 30 days**. Freshness comes from `retrievedAt`, not from the TTL, so the last known price is
-  still there to be shown, marked stale with its age, when a refresh fails. A failed refresh
-  updates only `lastError` and `lastAttemptAt`.
+  `regularMarketTime`), `retrievedAt`, and a **DynamoDB TTL of 30 days** (`Aggregates` has
+  `timeToLiveAttribute: 'ttl'`). Freshness comes from `retrievedAt`, not from the TTL, so the
+  last known price is still there to be shown, marked stale with its age, when a refresh
+  fails. A failed refresh updates only `lastError`, `lastAttemptAt`, and `ttl`. A price whose
+  `retrievedAt` is more than 30 days old is treated as missing even before DynamoDB deletes
+  it (FR-018).
 - `quote(ticker)` is the Buy form's lookup (`GET /api/portfolio/quote`). It returns the
   `Quote` with the USD price and `assetClass` (`CRYPTO` when `instrumentType` is
   `CRYPTOCURRENCY`, otherwise `SECURITY`). `NOT_FOUND` becomes `NotFoundError` (404, "No
@@ -3438,6 +3530,12 @@ and returns the first quote. It throws `NOT_FOUND` only when every provider said
 the browser does no arithmetic. For each priced holding, `unrealizedGainCents =
 marketValueCents − costBasisCents`, `gainBps = round(unrealizedGain × 10000 ÷ costBasis)` (0
 when the cost basis is 0), and `shareBps = round(marketValue × 10000 ÷ totalValueCents)`.
+Each `HoldingValue` carries `trades`, the `HoldingStep`s of the holding's replay (one per
+buy or sale: date, type, units, gross value, fee, cost added or removed, gain realized),
+read in the same request with one query of the user's `INV#` items. They are the rows of the
+holding's "How this is worked out" disclosure (07-S04) and add up to the stored `HOLDING#`
+cost and realized gain.
+
 `totalValueCents` and `totalCostBasisCents` sum the priced holdings only, so the total gain
 (`unrealizedGainCents`, `gainBps`) compares like with like; an unpriced holding is in
 neither. `cash` is the `CASH#` balance of each broker, shown under the holdings and not part
@@ -3465,7 +3563,8 @@ broker's cash is added (`proceedsCents = Σ netCents + cashCents`), and the with
 applied once to the proceeds when they are positive (`netToBankCents = proceeds −
 withdrawalFee`). `totalCents` is the sum over brokers. Every deduction carries its
 explanation, so the page can show how each number was reached. It is a before-tax figure and
-never a recommendation. `grossCents` is `Σ marketValue + cashCents` and `sellFeesCents` is
+never a recommendation. It values the holdings with `cached` prices and never refreshes one.
+`grossCents` is `Σ marketValue + cashCents` and `sellFeesCents` is
 `Σ sellFeeCents`, so `grossCents = netToBankCents + sellFeesCents + withdrawalFeeCents`: the
 three parts of the broker's bar in "If I sold everything today" (section 2d).
 

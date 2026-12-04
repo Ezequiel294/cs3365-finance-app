@@ -1618,3 +1618,18 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/api.md`, `quickstart.md`, and the constitution, and followed the format of `specs/006-security-and-data-control/tasks.md`. The agent also used what it had read of the code during the plan step (the stacks, the factory, the repositories, the routers, the UI kit, and the navigation) and checked the Vitest projects in `vitest.config.ts` to place each test
+
+#### implement — 2026-12-03 — Keisy Núñez, Kiro CLI sub-agent (Claude Opus 5.5)
+
+**Prompt**
+
+    speckit.implement Implement every phase of specs/007-investments-and-net-worth/tasks.md in order, tests first, committing each phase as speckit(implement) and each artifact fix as revise(implement), and deploying with the FinanceAppP3 prefix as the tasks require; then run speckit.converge, implement its CRITICAL, HIGH, and MEDIUM tasks, move its LOW tasks to the backlog, and run a final speckit.analyze
+
+**Context**
+
+- `specs/007-investments-and-net-worth/` — the feature's spec, plan, research, data model, contracts, quickstart, and tasks
+- `specs/001-accounts-and-transaction-ingestion/` to `specs/006-security-and-data-control/` — the features 007 builds on, and their `demo.md` files (006's and 005's are the models for 007's)
+- `docs/process.md`, `.specify/memory/constitution.md` — the commit, test-first, and Definition of Done rules
+- `docs/aws-environment.md` — the AWS account's limits
+- `docs/diagrams/` — the design the code follows
+- Run by an autonomous sub-agent in a separate worktree, on the tip of 006 (implemented, converged, and deployed, merged into 007's branch but not yet into `main`); Phase 1's diagram edits were made by a second sub-agent it dispatched, limited to the five `docs/diagrams/` files of T001–T004

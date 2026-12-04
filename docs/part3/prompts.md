@@ -1583,3 +1583,13 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md` and the constitution. Without referenced files, the agent read on its own `docs/process.md`, `docs/aws-environment.md` (services allowed, no scheduler, no SSM parameter creation, the `/FinanceApp/prices/*` read permission), `docs/diagrams/architecture.md` (the fifth table, the market price APIs), `docs/diagrams/class-diagram.md` (§1b investment classes and notes, §2a `InvestmentActions`, §2c and §2d Portfolio, §3a routes and request bodies, §3c repositories, §10a and §10b), `docs/diagrams/sequences/07-investments-and-net-worth.md` and `docs/diagrams/sequences/README.md` (keys and indexes), the code of the Data and Api stacks, `ServiceFactory`, the API handler, `Config`, `Keys`, `DynamoStore`, `AggregateRepository`, `BccrRateProvider`, `FxService`, the errors, the clock, the budgets router and actions, the server API client, the navigation items, the UI kit and charts, and the plan, research, contracts, and quickstart of feature 006
+
+#### tasks — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-tasks
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/api.md`, `quickstart.md`, and the constitution, and followed the format of `specs/006-security-and-data-control/tasks.md`. The agent also used what it had read of the code during the plan step (the stacks, the factory, the repositories, the routers, the UI kit, and the navigation) and checked the Vitest projects in `vitest.config.ts` to place each test

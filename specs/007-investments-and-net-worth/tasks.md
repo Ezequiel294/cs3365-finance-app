@@ -254,15 +254,15 @@ rows 17, 18, 30).
 
 ### Tests for User Story 6 ⚠️
 
-- [ ] T082 [P] [US6] Extend `api/test/unit/investment-service.test.ts` with `remove`: a deposit or withdrawal reverses its cash and month deltas; a buy or sell is dropped and the holding replayed; the only trade's removal deletes the holding; a removal that leaves a later sale larger than the units on its date is `SaleTooLargeError` and changes nothing; a stale `version` is `ConflictError` (S6.1–S6.3, S6.5, FR-037, FR-038; research R9)
-- [ ] T083 [P] [US6] Extend `api/test/unit/investments-router.test.ts` with `DELETE /api/investments/transactions/{id}?version=n`: `204`, `400` without a version, `404`, `409`, `409 SALE_TOO_LARGE` with `sale`
-- [ ] T084 [P] [US6] Extend `app/lib/portfolio-labels.test.ts` for the Remove confirmation (title, consequence naming type, amount, date, and broker, button) and "Transaction removed" (S6.1)
+- [x] T082 [P] [US6] Extend `api/test/unit/investment-service.test.ts` with `remove`: a deposit or withdrawal reverses its cash and month deltas; a buy or sell is dropped and the holding replayed; the only trade's removal deletes the holding; a removal that leaves a later sale larger than the units on its date is `SaleTooLargeError` and changes nothing; a stale `version` is `ConflictError` (S6.1–S6.3, S6.5, FR-037, FR-038; research R9)
+- [x] T083 [P] [US6] Extend `api/test/unit/investments-router.test.ts` with `DELETE /api/investments/transactions/{id}?version=n`: `204`, `400` without a version, `404`, `409`, `409 SALE_TOO_LARGE` with `sale`
+- [x] T084 [P] [US6] Extend `app/lib/portfolio-labels.test.ts` for the Remove confirmation (title, consequence naming type, amount, date, and broker, button) and "Transaction removed" (S6.1)
 
 ### Implementation for User Story 6
 
-- [ ] T085 [US6] Add `remove` to `api/src/services/investment-service.ts` and the `DELETE` route to `api/src/routers/investments.ts` (research R9)
-- [ ] T086 [US6] Add `removeInvestment` to `app/actions/investments.ts`; add Remove to `InvestmentRowActions.tsx` through `ConfirmDialog`, with the toast or the refusal message; add the US6 functions to `app/lib/portfolio-labels.ts` (S6.1, S6.3, S6.4)
-- [ ] T087 [US6] Confirm every test of T082–T084 was seen to fail first; build, run all tests, deploy, run quickstart.md §3 rows 17, 18, and 30, checking that after each removal the tiles, the holdings, and the selling estimate change without reloading the page (SC-009, FR-040), and record the demo steps in `specs/007-investments-and-net-worth/demo.md`
+- [x] T085 [US6] Add `remove` to `api/src/services/investment-service.ts` and the `DELETE` route to `api/src/routers/investments.ts` (research R9)
+- [x] T086 [US6] Add `removeInvestment` to `app/actions/investments.ts`; add Remove to `InvestmentRowActions.tsx` through `ConfirmDialog`, with the toast or the refusal message; add the US6 functions to `app/lib/portfolio-labels.ts` (S6.1, S6.3, S6.4)
+- [x] T087 [US6] Confirm every test of T082–T084 was seen to fail first; build, run all tests, deploy, run quickstart.md §3 rows 17, 18, and 30, checking that after each removal the tiles, the holdings, and the selling estimate change without reloading the page (SC-009, FR-040), and record the demo steps in `specs/007-investments-and-net-worth/demo.md`
 
 **Checkpoint**: A transaction entered by mistake can be removed, and every figure it counted in changes
 

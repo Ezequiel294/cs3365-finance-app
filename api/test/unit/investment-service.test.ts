@@ -249,3 +249,55 @@ describe("deposits, withdrawals, and monthly flows", () => {
     expect((await svc.monthlyFlows("u1", 1)).map((m) => m.month)).toEqual(["2026-12"]);
   });
 });
+
+// 007 T082: removing an investment transaction (S6.1–S6.3, S6.5, FR-037, FR-038; research R9).
+describe("remove", () => {
+  const deposit = (over: Record<string, unknown> = {}) => ({ type: "DEPOSIT" as const, brokerId: "b1", localDate: "2026-11-02", amountCents: 30_000, commissionCents: 465, ...over });
+  const zeroMonth = (month: string) => ({ month, depositedCents: 0, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 0 });
+
+  it("a deposit or withdrawal: deletes it and reverses its cash and month deltas", async () => {
+    const d = (await svc.record("u1", deposit())).transaction;
+    const w = (await svc.record("u1", { type: "WITHDRAWAL", brokerId: "b1", localDate: "2026-11-03", amountCents: 10_000, commissionCents: 2_500 })).transaction;
+    await svc.remove("u1", w.id, 1);
+    expect(ops()).toEqual(["deleteTx", "cash", "month"]);
+    expect(db.cash.get("u1|b1")).toBe(29_535);
+    await svc.remove("u1", d.id, 1);
+    expect(db.cash.get("u1|b1")).toBe(0);
+    expect(db.months.get("u1|2026-11")).toEqual(zeroMonth("2026-11"));
+    expect(db.txs.size).toBe(0);
+  });
+
+  it("a buy or sell: drops it and replays the holding; the only trade's removal deletes the holding", async () => {
+    const b1 = (await svc.record("u1", buy())).transaction;
+    const b2 = (await svc.record("u1", buy({ localDate: "2026-11-05", quantityE8: 10_000_000, grossCents: 2_000 }))).transaction;
+    const r = await svc.remove("u1", b1.id, 1);
+    expect(ops()).toEqual(["deleteTx", "putHolding", "cash", "month"]);
+    expect(r.holding).toMatchObject({ quantityE8: 10_000_000, costBasisCents: 2_000 });
+    expect(db.cash.get("u1|b1")).toBe(-2_000);
+    const last = await svc.remove("u1", b2.id, 1);
+    expect(ops()).toEqual(["deleteTx", "deleteHolding", "cash", "month"]);
+    expect(last.holding).toBeNull();
+    expect(db.holdings.size).toBe(0);
+    expect(db.cash.get("u1|b1")).toBe(0);
+    expect(db.months.get("u1|2026-11")).toEqual(zeroMonth("2026-11"));
+  });
+
+  it("refuses a removal that leaves a later sale larger than the units on its date, and changes nothing", async () => {
+    const b = (await svc.record("u1", buy())).transaction;
+    await svc.record("u1", sell());
+    const writes = db.writeCalls;
+    const e = await rejects(svc.remove("u1", b.id, 1));
+    expect(e).toBeInstanceOf(SaleTooLargeError);
+    expect((e as SaleTooLargeError).extra).toEqual({ sale: { id: "01T002", localDate: "2026-11-20", quantityE8: 30_000_000 } });
+    expect(db.writeCalls).toBe(writes);
+    expect(db.txs.size).toBe(2);
+  });
+
+  it("a stale version is ConflictError; an unknown id is NotFoundError", async () => {
+    const b = (await svc.record("u1", buy())).transaction;
+    await svc.correct("u1", b.id, { grossCents: 10_000, version: 1 });
+    expect(await rejects(svc.remove("u1", b.id, 1))).toBeInstanceOf(ConflictError);
+    expect(await rejects(svc.remove("u1", "01NOPE", 1))).toBeInstanceOf(NotFoundError);
+    expect(db.txs.size).toBe(1);
+  });
+});

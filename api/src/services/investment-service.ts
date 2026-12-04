@@ -170,6 +170,33 @@ export class InvestmentService {
   }
 
   /**
+   * Removes a transaction (07-S07, research R9): a buy or sell is dropped and its holding
+   * replayed without it (deleted when no trade is left), refused when a later sale would then
+   * be larger than the units on its date; a deposit or withdrawal only reverses its deltas.
+   */
+  async remove(userId: string, id: string, version: number): Promise<InvestmentWriteResult> {
+    const result = await this.withRetry(async () => {
+      const before = await this.deps.investments.get(userId, id);
+      if (!before) throw new NotFoundError(MESSAGES.gone);
+      if (before.version !== version) throw new ConflictError(MESSAGES.changed);
+      const items: TransactItem[] = [this.deps.investments.deleteItem(userId, before, before.version)];
+      let holding: Holding | null | undefined;
+      if (before.type === "BUY" || before.type === "SELL") {
+        const current = await this.deps.holdings.getHolding(userId, before.brokerId, before.ticker!);
+        const trades = await this.deps.investments.listTrades(userId, before.brokerId, before.ticker!);
+        holding = this.replayed(trades.filter((t) => t.id !== id), before, current);
+        if (holding || current) items.push(this.holdingWrite(userId, holding, current));
+      }
+      items.push(this.deps.holdings.cashDelta(userId, before.brokerId, -HoldingCalculator.cashDelta(before)));
+      items.push(this.deps.holdings.investMonthDelta(userId, negate(HoldingCalculator.monthDelta(before))));
+      await this.deps.writer.transactWrite(items);
+      return { transaction: before, ...(holding !== undefined ? { holding } : {}) };
+    });
+    this.logger.info("investment removed", { transactionId: id, type: result.transaction.type });
+    return result;
+  }
+
+  /**
    * The investment sums of the last `months` months, ending with the current Costa Rica month,
    * oldest first; a month without activity is zeros (07-S04, research R4).
    */

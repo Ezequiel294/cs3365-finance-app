@@ -516,3 +516,63 @@ stale price, and the router test's count does not change).
 
 Needs a person: the headline, the statement, the bars and their legend, the disclosure's
 lines, and the negative-cash broker without a bar, in a browser.
+
+## Phase 8: US6 (07-S07) Remove an investment transaction
+
+What it shows: any investment transaction can be removed after a confirmation that names it;
+a buy or sell is dropped and its holding replayed (deleted when no trade is left); a removal
+that would leave a later sale larger than the units on its date is refused, naming that sale;
+a deposit or withdrawal reverses its cash and month sums; and the tiles, holdings, and selling
+estimate change at once.
+
+### Demo steps (in a browser, as a person would)
+
+1. On Transactions, record a sale of 0.3 VT, then choose Remove on the VT buy: "Remove this
+   buy?" with "Buy of $101.22 on Dec 4, 2026 at Hapi. Your holdings, cash, and figures will
+   no longer count it." Confirm: the toast "This would leave the sale of 0.3 units on Dec 4,
+   2026 larger than what you held on that date." and nothing changes.
+2. Record a second VT buy dated earlier in the month, then remove it: "Transaction removed";
+   VT's "How this is worked out" shows the sale's cost removed and gain changed.
+3. Remove the VTX buy: the holding and the "no price" banner disappear, and the tiles and "If
+   I sold everything today" change, without reloading the page.
+
+### Tests first (T082–T084)
+
+Extended: `investment-service.test.ts` (4, `remove`), `investments-router.test.ts` (2,
+`DELETE`), and `portfolio-labels.test.ts` (1). Run before any code
+(`~/tmp/p007/us6-red.log`): 3 of 3 files failed, 7 of the 7 new tests.
+
+### Implementation (T085–T086)
+
+`InvestmentService.remove` (the transaction deleted with a version condition, the holding
+replayed without it or deleted, the cash and month deltas reversed, all in one
+`TransactWriteItems`, with the correction's retry once on a condition failure);
+`DELETE /api/investments/transactions/{id}?version=n` (`204`; `400` without a whole version);
+`removeInvestment`, which revalidates `/portfolio`; Remove in `InvestmentRowActions` through
+`ConfirmDialog`, with "Transaction removed" or the refusal; and `removeConfirm` and
+`TRANSACTION_REMOVED` (a sale is named "sale").
+
+`npx vitest run`: 136 files, 1087 tests, all pass. `npm run typecheck`: clean.
+
+### Deploy
+
+`~/tmp/p007/deploy.sh us6`: Data no changes; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`. No resource or grant added.
+
+### Verified on the deployed app (quickstart.md §3 rows 17, 18, 30)
+
+`~/tmp/p007/verify-us6.mjs`, user `synthetic-p3-007h`: 9 of 9.
+
+| Row | Result |
+|---|---|
+| 17 | Sale of 0.3 VT saved: 0.3533 units, cost $54.82 ✅ |
+| 17 | Removing the only VT buy: `409 SALE_TOO_LARGE` naming the sale ("This would leave the sale of 0.3 units on Dec 4, 2026 larger than what you held on that date."); still 3 transactions ✅ |
+| — | No version: `400`; a stale version: `409` ✅ |
+| 30 | A VT buy dated Dec 1 removed: `204`; the sale's cost removed −$47.22 → −$46.55 and its gain $0.63 → $1.30 ✅ |
+| 18 | VTX held and unpriced (`NOT_FOUND`); after its removal the holding and the unpriced entry are gone, cash +$10.15, the selling estimate +$10.15 ✅ |
+| S6.1 | Removing the $1,000.00 deposit takes $984.50 from cash and its sums from the month ✅ |
+
+Lambda times: remove 3–208 ms (45 ms for a replayed trade; 208 ms for the VTX removal).
+
+Needs a person: the confirmation's wording, the toast or refusal, and that the tiles,
+holdings, and selling estimate change without a reload (SC-009, FR-040), in a browser.

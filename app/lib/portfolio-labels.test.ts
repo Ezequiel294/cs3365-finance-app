@@ -3,6 +3,8 @@ import {
   ASSET_CLASS_NAMES,
   BREAKDOWN_TITLE,
   CALC_TITLE,
+  TRANSACTION_REMOVED,
+  removeConfirm,
   LIQUIDATION_TITLE,
   SELL_LEGEND,
   cashLine,
@@ -227,5 +229,19 @@ describe("portfolio labels, US5", () => {
     expect(withdrawalLine({ withdrawalFeeCents: 2_500, withdrawalFeeExplained: "Hapi withdrawal fee: $25.00 flat" })).toBe("Withdrawal fee: −$25.00 (Hapi withdrawal fee: $25.00 flat)");
     expect(withdrawalLine({ withdrawalFeeCents: 0, withdrawalFeeExplained: "Test withdrawal fee: $5.00 flat" })).toBe("Withdrawal fee: none, since nothing would be left to withdraw");
     expect(toBankLine("Hapi", 4_992_485)).toBe("To your bank from Hapi: $49,924.85");
+  });
+});
+
+// 007 T084: the US6 lines (S6.1; contracts/api.md "Transactions tab").
+describe("portfolio labels, US6", () => {
+  it("the Remove confirmation and its toast", () => {
+    expect(removeConfirm({ type: "DEPOSIT", amountCents: 30_000, localDate: "2026-11-02", brokerName: "Hapi" })).toEqual({
+      title: "Remove this deposit?",
+      consequence: "Deposit of $300.00 on Nov 2, 2026 at Hapi. Your holdings, cash, and figures will no longer count it.",
+      confirmLabel: "Remove",
+    });
+    expect(removeConfirm({ type: "SELL", amountCents: 5_000, localDate: "2026-11-20", brokerName: "Hapi" }).title).toBe("Remove this sale?");
+    expect(removeConfirm({ type: "BUY", amountCents: 10_122, localDate: "2026-11-20", brokerName: "Hapi" }).consequence).toMatch(/^Buy of \$101\.22 on /);
+    expect(TRANSACTION_REMOVED).toBe("Transaction removed");
   });
 });

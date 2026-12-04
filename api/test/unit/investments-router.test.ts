@@ -116,3 +116,28 @@ describe("deposits, withdrawals, and GET /api/investments/flows", () => {
     expect((await call({ method: "GET", path: "/api/investments/flows", sub: null })).status).toBe(401);
   });
 });
+
+// 007 T083: DELETE /api/investments/transactions/{id}?version=n (contracts/api.md "Routes").
+describe("DELETE /api/investments/transactions/{id}", () => {
+  const sale = { type: "SELL", brokerId: "b1", localDate: "2026-11-20", ticker: "VT", quantityE8: 30_000_000, grossCents: 5_000 };
+
+  it("204, and the transaction is gone", async () => {
+    await call({ method: "POST", path: "/api/investments/transactions", body: buy });
+    const r = await call({ method: "DELETE", path: "/api/investments/transactions/01T001", query: { version: "1" } });
+    expect(r.status).toBe(204);
+    expect((await call({ method: "GET", path: "/api/investments/transactions" })).body).toEqual([]);
+  });
+
+  it("400 without a version, 404, 409, and 409 SALE_TOO_LARGE with the sale", async () => {
+    await call({ method: "POST", path: "/api/investments/transactions", body: buy });
+    await call({ method: "POST", path: "/api/investments/transactions", body: sale });
+    expect((await call({ method: "DELETE", path: "/api/investments/transactions/01T001" })).status).toBe(400);
+    expect((await call({ method: "DELETE", path: "/api/investments/transactions/01T001", query: { version: "x" } })).status).toBe(400);
+    expect((await call({ method: "DELETE", path: "/api/investments/transactions/nope", query: { version: "1" } })).status).toBe(404);
+    expect((await call({ method: "DELETE", path: "/api/investments/transactions/01T002", query: { version: "9" } })).status).toBe(409);
+    const tooLarge = await call({ method: "DELETE", path: "/api/investments/transactions/01T001", query: { version: "1" } });
+    expect(tooLarge.status).toBe(409);
+    expect(tooLarge.body).toMatchObject({ code: "SALE_TOO_LARGE", sale: { id: "01T002", localDate: "2026-11-20", quantityE8: 30_000_000 } });
+    expect((await call({ method: "DELETE", path: "/api/investments/transactions/01T001", query: { version: "1" }, sub: null })).status).toBe(401);
+  });
+});

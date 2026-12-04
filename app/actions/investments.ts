@@ -75,3 +75,11 @@ export async function getLiquidation(): Promise<Liquidation> {
   const { client, token } = await api();
   return loaded(await client.get<Liquidation>("/api/portfolio/liquidation", token));
 }
+
+/** Removes a transaction (07-S07); a later sale larger than what is left is refused, naming it. */
+export async function removeInvestment(id: string, version: number): Promise<ActionResult<null>> {
+  const { client, token } = await api();
+  const r = await client.delete<null>(`/api/investments/transactions/${encodeURIComponent(id)}?version=${version}`, token);
+  if (r.ok) revalidatePath("/portfolio");
+  return toResult(r);
+}

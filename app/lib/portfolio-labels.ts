@@ -1,4 +1,4 @@
-import { FUTURE_DATE_MESSAGE, assetClassFixedMessage, saleTooLargeMessage } from "@shared/investments";
+import { FUTURE_DATE_MESSAGE, assetClassFixedMessage, investmentDate, saleTooLargeMessage } from "@shared/investments";
 import { formatMoney } from "@shared/money";
 import { percentText } from "@shared/fees";
 import type { AssetClass, CommissionSource, Fee, FeeSchedule, InvestmentMonth } from "@shared/types";
@@ -245,3 +245,19 @@ export function withdrawalLine(b: { withdrawalFeeCents: number; withdrawalFeeExp
 }
 
 export const toBankLine = (brokerName: string, cents: number) => `To your bank from ${brokerName}: ${usd(cents)}`;
+
+// US6 (07-S07): removing a transaction (contracts/api.md "Transactions tab").
+
+const TYPE_NOUNS = { DEPOSIT: "deposit", BUY: "buy", SELL: "sale", WITHDRAWAL: "withdrawal" } as const;
+
+/** The Remove confirmation, naming the type, amount, date, and broker (S6.1). */
+export function removeConfirm(t: { type: keyof typeof TYPE_NOUNS; amountCents: number; localDate: string; brokerName: string }): { title: string; consequence: string; confirmLabel: string } {
+  const noun = TYPE_NOUNS[t.type];
+  return {
+    title: `Remove this ${noun}?`,
+    consequence: `${noun[0].toUpperCase()}${noun.slice(1)} of ${usd(t.amountCents)} on ${investmentDate(t.localDate)} at ${t.brokerName}. Your holdings, cash, and figures will no longer count it.`,
+    confirmLabel: "Remove",
+  };
+}
+
+export const TRANSACTION_REMOVED = "Transaction removed";

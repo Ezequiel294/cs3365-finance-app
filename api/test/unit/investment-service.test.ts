@@ -178,3 +178,27 @@ describe("list", () => {
     expect(await svc.list("u2")).toEqual([]);
   });
 });
+
+// 007 T054: fees from the broker's schedule, and the correction rule (S1.6, S3.2, S3.3, FR-009,
+// FR-025; research R5).
+describe("fees from the schedule", () => {
+  const HAPI_FEES = { deposit: { flatCents: 0, percentBps: 155 }, withdrawal: { flatCents: 2_500, percentBps: 0 }, buy: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } }, sell: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } } };
+  beforeEach(() => db.seedBroker("u1", broker("b1", "Hapi", HAPI_FEES)));
+
+  it("derives an omitted buy or sell fee for the type and asset class, stored as rule", async () => {
+    expect((await svc.record("u1", buy())).transaction).toMatchObject({ commissionCents: 15, commissionSource: "rule" });
+    expect((await svc.record("u1", buy({ ticker: "BTC-USD", assetClass: "CRYPTO", quantityE8: 271_234, grossCents: 20_000 }))).transaction).toMatchObject({ commissionCents: 200, commissionSource: "rule" });
+    expect(db.holdings.get("u1|b1|BTC-USD")).toMatchObject({ costBasisCents: 20_200 });
+    // A sale takes the holding's class, so its fee is the crypto sell fee.
+    expect((await svc.record("u1", sell({ ticker: "BTC-USD", quantityE8: 100_000, grossCents: 10_000 }))).transaction).toMatchObject({ commissionCents: 100, commissionSource: "rule" });
+  });
+
+  it("re-derives a rule fee from the current schedule when the gross changes, keeps it when it does not, and keeps a manual fee", async () => {
+    const { transaction: c } = await svc.record("u1", buy({ ticker: "BTC-USD", assetClass: "CRYPTO", quantityE8: 271_234, grossCents: 20_000 }));
+    db.brokers.get("u1|b1")!.fees.buy.crypto = { flatCents: 0, percentBps: 200 };
+    expect((await svc.correct("u1", c.id, { localDate: "2026-11-01", version: 1 })).transaction).toMatchObject({ commissionCents: 200, commissionSource: "rule" });
+    expect((await svc.correct("u1", c.id, { grossCents: 30_000, version: 2 })).transaction).toMatchObject({ commissionCents: 600, commissionSource: "rule" });
+    const { transaction: m } = await svc.record("u1", buy({ commissionCents: 300 }));
+    expect((await svc.correct("u1", m.id, { grossCents: 20_000, version: 1 })).transaction).toMatchObject({ commissionCents: 300, commissionSource: "manual" });
+  });
+});

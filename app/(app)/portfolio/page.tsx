@@ -7,6 +7,7 @@ import { PageHeader } from "@/app/ui/PageHeader";
 import { Section } from "@/app/ui/Section";
 import { Tabs } from "@/app/ui/Tabs";
 import { BrokerButton } from "./BrokerButton";
+import { BrokerFeesTable } from "./BrokerFeesTable";
 import { PortfolioOverview } from "./PortfolioOverview";
 import { InvestmentTable } from "./InvestmentTable";
 import { RecordInvestmentButton } from "./RecordInvestmentButton";
@@ -79,15 +80,12 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/portfo
         )
       ) : null}
       {tab === "brokers" ? (
-        <Section title="Brokers and fees" action={<BrokerButton variant="secondary">Add a broker</BrokerButton>}>
-          <ul className="text-sm">
-            {brokers.map((b) => (
-              <li key={b.id} className="py-1">
-                {b.name}
-              </li>
-            ))}
-          </ul>
-        </Section>
+        <div className="flex flex-col gap-4">
+          <div>
+            <BrokerButton variant="secondary">Add a broker</BrokerButton>
+          </div>
+          <BrokerFeesTable brokers={brokers} />
+        </div>
       ) : null}
     </>
   );

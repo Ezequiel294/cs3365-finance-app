@@ -256,3 +256,89 @@ Row 21 (a refresh after 15 minutes) is recorded with US3's run below, which read
 prices more than 15 minutes later. Rows 23 (the placeholder on a throttled connection) and the
 page itself need a person; 07-S02 scenario 4 (a stale price that could not be refreshed,
 SC-005) and scenario 11 (the error state) are shown by the unit tests, as quickstart.md says.
+
+## Phase 5: US3 (07-S03) Describe my broker's fees
+
+What it shows: each broker has six fees (a flat amount plus a percentage under 100%), shown
+in a table; every buy and sell fee is suggested from them with its explanation and stored as
+`rule` when left as suggested; a fee edit applies to every new suggestion at once and never
+changes a stored fee; a refused fee is named; and an edit against an older version is
+refused.
+
+### Demo steps (in a browser, as a person would)
+
+1. Add a broker "Hapi" with deposit 1.55%, withdrawal $25.00 flat, buy and sell stocks and
+   ETFs $0.15 flat, buy and sell crypto 1%. "Brokers and fees" shows the six fees as entered,
+   with "Edit fees".
+2. Record a buy of VT with a gross of $101.22: the fee field is filled with $0.15, and under
+   it "Hapi buy fee, stocks and ETFs: $0.15 flat". Buy BTC-USD for $200.00: $2.00, "Hapi buy
+   fee, crypto: 1% of $200.00 = $2.00".
+3. Edit Hapi's crypto buy fee to 2%: the earlier BTC-USD buy still shows $2.00 on
+   Transactions; a new crypto buy suggests 2%.
+4. Enter 100 for the crypto sell percentage and save: "Sell crypto: enter a percentage from 0
+   to 99.99."; nothing saved. Open the fees in two tabs, save in the first, then in the
+   second: "This broker changed since you opened it. Reload and try again."
+
+### Tests first (T051–T056)
+
+Extended: `shared/fees.test.ts` (`suggest`, `explain`, `parsePercent`),
+`shared/schemas/investment.test.ts` (`FeeSchedule`, `BrokerFees`), `broker-service.test.ts`,
+`investment-service.test.ts`, `brokers-router.test.ts`, and `portfolio-labels.test.ts`. Run
+before any code (`~/tmp/p007/us3-red.log`): 6 of 6 files failed, 12 tests.
+
+| Test file | Seen failing first |
+|---|---|
+| `fees` | 3 of 6 failed (the 3 new) |
+| `schemas/investment` | 2 of 11 failed (the 2 new: no `BrokerFees`) |
+| `broker-service` | 1 of 4 failed (`update`); "creates a broker with its fees" passed at once, since `create` already stored the fees it was given |
+| `investment-service` | 2 of 17 failed (the 2 new: fees were zero, and no correction rule) |
+| `brokers-router` | 2 of 6 failed (the 2 new: no `PUT`) |
+| `portfolio-labels` | 2 of 15 failed (the 2 new) |
+
+"creates a broker with its fees" was proved able to fail with a scratch break that made
+`create` store zero fees (2 failed, 2 passed; `~/tmp/p007/us3-break.log`), and the file was
+restored from a copy.
+
+### Implementation (T057–T060)
+
+`shared/fees.ts`: `feeFor`, `explain`, `suggest`, `parsePercent`, and `percentText`; the
+`BrokerFees` schema; `pathErrors` and a `fullPaths` option on the API's `parse`, so a refused
+fee comes back as `fields["fees.sell.crypto.percentBps"]`; `ReferenceRepository.updateBroker`
+(a version condition); `BrokerService.update`; `PUT /api/brokers/{id}`; the fee of a buy or
+sell derived from the broker's schedule for the type and the holding's asset class, and the
+correction rule of research R5 (a `rule` fee whose gross changed is derived again from the
+current schedule; otherwise the stored fee stays); `updateBroker` among the Server Actions;
+`BrokerFeesForm` with the six fees (flat and percent) and named field errors,
+`BrokerFeesTable` on "Brokers and fees" with "Add a broker" and "Edit fees"; and
+`InvestmentForm` suggesting the fee with its explanation on every change of broker, type,
+asset class, or gross until the user edits it, and on a correction only when the gross changed
+and the stored fee was suggested.
+
+`npx vitest run`: 134 files, 1049 tests, all pass. `npm run typecheck`: clean.
+
+### Deploy
+
+`~/tmp/p007/deploy.sh us3`: Data no changes; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`. No resource or grant added.
+
+### Verified on the deployed app (quickstart.md §3 rows 2, 6, 7, 13, 24, 25)
+
+`~/tmp/p007/verify-us3.mjs`. The first run (user `synthetic-p3-007d`) passed 7 of 9, both
+failures in the script: it compared the stored fees as JSON text (DynamoDB returns the map's
+keys in another order), and it expected 2% for the correction although row 25's first tab had
+just saved the original 1% back. With both checks fixed, user `synthetic-p3-007e`: 9 of 9.
+
+| Row | Result |
+|---|---|
+| 2 | Hapi added with its six fees, read back as entered ✅ |
+| 6 | VT, $101.22: fee $0.15 `rule`, cost $101.37 ✅ |
+| 7 | BTC-USD, 0.00271234 units, $200.00: fee $2.00, cost $202.00, units stored as 271234 ✅ |
+| 13 | Crypto buy fee edited to 2% (version 2): the earlier buy keeps $2.00; a new one is $4.00 ✅ |
+| 24 | 100% for the crypto sell fee: 400 `fields["fees.sell.crypto.percentBps"]`; the broker unchanged (version 2, 1%) ✅ |
+| 25 | Two saves from version 2: the first 200, the second 409 "This broker changed since you opened it. Reload and try again."; the first kept ✅ |
+| S1.6, Q2 | Correcting the BTC-USD buy's gross to $300.00 derives its fee again from the current schedule ($3.00 at 1%) ✅ |
+
+Lambda times: add a broker 8 ms, record a buy 39–40 ms, edit fees 10 ms.
+
+Needs a person: the form's suggestion and its sentence as the gross is typed, the fee table,
+and the named field error in a browser.

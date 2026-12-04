@@ -1,5 +1,6 @@
 "use client";
 
+import { suggest } from "@shared/fees";
 import { normalizeTicker } from "@shared/investments";
 import { InvestmentChanges, NewInvestmentTransaction } from "@shared/schemas/investment";
 import type { AssetClass, Broker, Holding, InvestmentTransaction, Quote } from "@shared/types";
@@ -7,7 +8,7 @@ import { parseUnits } from "@shared/units";
 import { useState, useTransition } from "react";
 import { correctInvestment, quote as lookUp, recordInvestment } from "@/app/actions/investments";
 import { centsInput, grossFromPrice, parseCents } from "@/app/lib/investment-form";
-import { ASSET_CLASS_NAMES, TICKER_HINT, assetClassFixed, buySaved, unitsText, usd } from "@/app/lib/portfolio-labels";
+import { ASSET_CLASS_NAMES, FEE_LABEL, TICKER_HINT, assetClassFixed, buySaved, unitsText, usd } from "@/app/lib/portfolio-labels";
 import { Button } from "@/app/ui/Button";
 import { Dialog } from "@/app/ui/Dialog";
 import { fieldAria, FormField, inputClass } from "@/app/ui/FormField";
@@ -43,7 +44,7 @@ export function InvestmentForm({ brokers, holdings, today, correcting, onClose }
   const [units, setUnits] = useState(correcting?.quantityE8 ? unitsText(correcting.quantityE8) : "");
   const [gross, setGross] = useState(correcting?.grossCents ? centsInput(correcting.grossCents) : "");
   const [date, setDate] = useState(correcting?.localDate ?? today);
-  const [fee, setFee] = useState(correcting ? centsInput(correcting.commissionCents) : "");
+  const [fee, setFee] = useState("");
   const [feeEdited, setFeeEdited] = useState(false);
   const [found, setFound] = useState<Quote | null>(null);
   const [lookup, setLookup] = useState<string | null>(null);
@@ -52,6 +53,14 @@ export function InvestmentForm({ brokers, holdings, today, correcting, onClose }
   const held = holdings.find((h) => h.brokerId === brokerId && h.ticker === normalizeTicker(ticker));
   const classFixed = Boolean(held) || Boolean(correcting);
   const shownClass = held?.assetClass ?? assetClass;
+
+  // The fee suggested from the broker's schedule, as the API derives it (FR-026, FR-029); on a
+  // correction only when the gross changed and the stored fee was suggested (research R5).
+  const typedGross = parseCents(gross);
+  const keepsStored = correcting && (correcting.commissionSource === "manual" || typedGross === correcting.grossCents);
+  const suggestion = broker && typedGross ? suggest(broker, type, shownClass, typedGross) : null;
+  const shownFee = feeEdited ? fee : keepsStored ? centsInput(correcting!.commissionCents) : suggestion ? centsInput(suggestion.commissionCents) : "";
+  const feeHint = feeEdited ? undefined : keepsStored ? (correcting!.commissionSource === "manual" ? "The fee you typed is kept." : "The stored fee is kept.") : suggestion?.explanation;
 
   async function onTickerBlur() {
     const t = normalizeTicker(ticker);
@@ -198,10 +207,10 @@ export function InvestmentForm({ brokers, holdings, today, correcting, onClose }
         <FormField id="inv-date" label="Date" error={errors.localDate}>
           <input {...fieldAria("inv-date", undefined, errors.localDate)} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} className={inputClass} />
         </FormField>
-        <FormField id="inv-fee" label="Fee (USD)" hint={feeEdited ? undefined : "Left empty, the broker's fee is used."} error={errors.commissionCents}>
+        <FormField id="inv-fee" label={FEE_LABEL} hint={feeHint} error={errors.commissionCents}>
           <input
-            {...fieldAria("inv-fee", undefined, errors.commissionCents)}
-            value={fee}
+            {...fieldAria("inv-fee", feeHint, errors.commissionCents)}
+            value={shownFee}
             onChange={(e) => {
               setFee(e.target.value);
               setFeeEdited(true);

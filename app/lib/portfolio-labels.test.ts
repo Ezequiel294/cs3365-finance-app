@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
   ASSET_CLASS_NAMES,
+  BROKER_ADDED,
+  FEE_COLUMNS,
+  FEE_LABEL,
+  FEES_SAVED,
+  feeError,
+  feeRows,
   SOME_PRICES_OLDER,
   TILES,
   holdingsCaption,
@@ -112,5 +118,30 @@ describe("portfolio labels, US2", () => {
     expect(priceText(155_120_000)).toBe("$155.12");
     expect(priceText(98_765_432_100)).toBe("$98,765.43");
     expect(priceText(4_321)).toBe("$0.004321");
+  });
+});
+
+// 007 T056: the US3 lines (S3.1, S3.4, S3.6).
+describe("portfolio labels, US3", () => {
+  const fees = { deposit: { flatCents: 0, percentBps: 155 }, withdrawal: { flatCents: 2_500, percentBps: 0 }, buy: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } }, sell: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } } };
+
+  it("the fee table's six rows and two columns", () => {
+    expect(FEE_COLUMNS).toEqual(["Flat amount", "Percent"]);
+    expect(feeRows(fees)).toEqual([
+      { key: "deposit", label: "Deposit", flat: "$0.00", percent: "1.55%" },
+      { key: "withdrawal", label: "Withdrawal", flat: "$25.00", percent: "0%" },
+      { key: "buy.security", label: "Buy stocks and ETFs", flat: "$0.15", percent: "0%" },
+      { key: "buy.crypto", label: "Buy crypto", flat: "$0.00", percent: "1%" },
+      { key: "sell.security", label: "Sell stocks and ETFs", flat: "$0.15", percent: "0%" },
+      { key: "sell.crypto", label: "Sell crypto", flat: "$0.00", percent: "1%" },
+    ]);
+  });
+
+  it("the fee field, the toasts, and the field error naming the fee", () => {
+    expect(FEE_LABEL).toBe("Fee (USD)");
+    expect(BROKER_ADDED).toBe("Broker added");
+    expect(FEES_SAVED).toBe("Fees saved");
+    expect(feeError("fees.sell.crypto.percentBps")).toBe("Sell crypto: enter a percentage from 0 to 99.99.");
+    expect(feeError("fees.withdrawal.flatCents")).toBe("Withdrawal: enter an amount of zero or more.");
   });
 });

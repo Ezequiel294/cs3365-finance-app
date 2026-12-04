@@ -1,5 +1,5 @@
 import { Router } from "@aws-lambda-powertools/event-handler/http";
-import { NewBroker } from "@shared/schemas/investment";
+import { BrokerFees, NewBroker } from "@shared/schemas/investment";
 import { AuthContext } from "../auth-context";
 import type { ServiceFactory } from "../factory";
 import { json, readJson } from "../http";
@@ -16,8 +16,14 @@ export function brokersRouter(factory: ServiceFactory): Router {
 
   r.post("/api/brokers", async ({ event, req }) => {
     const { userId } = AuthContext.fromEvent(event);
-    const input = parse(NewBroker, await readJson(req));
+    const input = parse(NewBroker, await readJson(req), { fullPaths: true });
     return json(201, await factory.brokerService().create(userId, input));
+  });
+
+  r.put("/api/brokers/:id", async ({ event, req, params }) => {
+    const { userId } = AuthContext.fromEvent(event);
+    const body = parse(BrokerFees, await readJson(req), { fullPaths: true });
+    return json(200, await factory.brokerService().update(userId, params.id, body.fees, body.version));
   });
 
   return r;

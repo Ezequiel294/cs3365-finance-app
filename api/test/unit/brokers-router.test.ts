@@ -51,3 +51,29 @@ describe("/api/brokers", () => {
     expect((await call({ method: "POST", path: "/api/brokers", body: { name: "Hapi" }, sub: null })).status).toBe(401);
   });
 });
+
+// 007 T055: PUT /api/brokers/{id} and POST with fees (contracts/api.md "Routes").
+describe("PUT /api/brokers/{id}", () => {
+  const fees = { deposit: { flatCents: 0, percentBps: 155 }, withdrawal: { flatCents: 2_500, percentBps: 0 }, buy: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } }, sell: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } } };
+
+  it("POST with fees, then PUT 200 with version 2", async () => {
+    const created = await call({ method: "POST", path: "/api/brokers", body: { name: "Hapi", fees } });
+    expect(created.body.fees).toEqual(fees);
+    const r = await call({ method: "PUT", path: "/api/brokers/01B1", body: { fees: { ...fees, buy: { ...fees.buy, crypto: { flatCents: 0, percentBps: 200 } } }, version: 1 } });
+    expect(r.status).toBe(200);
+    expect(r.body).toMatchObject({ id: "01B1", version: 2, fees: { buy: { crypto: { percentBps: 200 } } } });
+  });
+
+  it("400 naming the fee, 404, and 409", async () => {
+    await call({ method: "POST", path: "/api/brokers", body: { name: "Hapi", fees } });
+    const bad = await call({ method: "PUT", path: "/api/brokers/01B1", body: { fees: { ...fees, sell: { ...fees.sell, crypto: { flatCents: 0, percentBps: 10_000 } } }, version: 1 } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.fields).toEqual({ "fees.sell.crypto.percentBps": "Enter a percentage from 0 to 99.99." });
+    expect((await call({ method: "PUT", path: "/api/brokers/nope", body: { fees, version: 1 } })).status).toBe(404);
+    await call({ method: "PUT", path: "/api/brokers/01B1", body: { fees, version: 1 } });
+    const stale = await call({ method: "PUT", path: "/api/brokers/01B1", body: { fees, version: 1 } });
+    expect(stale.status).toBe(409);
+    expect(stale.body.message).toBe("This broker changed since you opened it. Reload and try again.");
+    expect((await call({ method: "PUT", path: "/api/brokers/01B1", body: { fees, version: 2 }, sub: null })).status).toBe(401);
+  });
+});

@@ -53,7 +53,7 @@ export class FakeInvestmentDb {
     const current = this.brokers.get(this.k(userId, broker.id));
     if (!current || current.version !== expectedVersion) {
       const { ConflictError } = await import("../../src/errors");
-      throw new ConflictError();
+      throw new ConflictError("This broker changed since you opened it. Reload and try again.");
     }
     this.brokers.set(this.k(userId, broker.id), structuredClone(broker));
   }

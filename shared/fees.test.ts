@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fee } from "./fees";
+import { explain, fee, parsePercent, suggest } from "./fees";
 
 // 007 T008: a fee is its flat part plus its percentage of the base, rounded half to even once
 // (FR-024, SC-002; research R5; data-model.md Broker.fees).
@@ -23,5 +23,47 @@ describe("fee", () => {
 
   it("is exact for a base past 2^53 ÷ 10,000", () => {
     expect(fee({ flatCents: 0, percentBps: 9_999 }, 9_000_000_000_000_000)).toBe(8_999_100_000_000_000);
+  });
+});
+
+// 007 T051: the suggestion, its explanation, and percentages typed as text
+// (S3.2, FR-023, FR-024, FR-026, SC-002; research R5).
+const zero = { flatCents: 0, percentBps: 0 };
+const HAPI = {
+  name: "Hapi",
+  fees: {
+    deposit: { flatCents: 0, percentBps: 155 },
+    withdrawal: { flatCents: 2_500, percentBps: 0 },
+    buy: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } },
+    sell: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } },
+  },
+};
+
+describe("suggest and explain", () => {
+  it("picks the fee for the type and asset class", () => {
+    expect(suggest(HAPI, "BUY", "CRYPTO", 20_000)).toEqual({ commissionCents: 200, explanation: "Hapi buy fee, crypto: 1% of $200.00 = $2.00" });
+    expect(suggest(HAPI, "BUY", "SECURITY", 10_122)).toEqual({ commissionCents: 15, explanation: "Hapi buy fee, stocks and ETFs: $0.15 flat" });
+    expect(suggest(HAPI, "SELL", "CRYPTO", 30_000)).toMatchObject({ commissionCents: 300 });
+    expect(suggest(HAPI, "DEPOSIT", undefined, 30_000)).toEqual({ commissionCents: 465, explanation: "Hapi deposit fee: 1.55% of $300.00 = $4.65" });
+    expect(suggest(HAPI, "WITHDRAWAL", undefined, 50_000)).toEqual({ commissionCents: 2_500, explanation: "Hapi withdrawal fee: $25.00 flat" });
+  });
+
+  it("explains a flat part plus a percentage, and no fee", () => {
+    expect(explain("Test", "WITHDRAWAL", undefined, { flatCents: 500, percentBps: 100 }, 10_000)).toBe("Test withdrawal fee: $5.00 flat + 1% of $100.00 = $6.00");
+    expect(explain("Test", "BUY", "SECURITY", zero, 10_000)).toBe("Test buy fee, stocks and ETFs: none");
+  });
+});
+
+describe("parsePercent", () => {
+  it("parses decimal text to basis points, at most two decimals, 0 to 99.99", () => {
+    expect(parsePercent("1.55")).toBe(155);
+    expect(parsePercent("1")).toBe(100);
+    expect(parsePercent("0")).toBe(0);
+    expect(parsePercent(" 99.99 ")).toBe(9_999);
+    expect(parsePercent("")).toBe(0);
+    expect(parsePercent("100")).toBeNull();
+    expect(parsePercent("1.555")).toBeNull();
+    expect(parsePercent("-1")).toBeNull();
+    expect(parsePercent("abc")).toBeNull();
   });
 });

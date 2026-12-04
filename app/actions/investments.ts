@@ -1,6 +1,6 @@
 "use server";
 
-import type { InvestmentChanges, NewBroker, NewInvestmentTransaction } from "@shared/schemas/investment";
+import type { FeeSchedule, InvestmentChanges, NewBroker, NewInvestmentTransaction } from "@shared/schemas/investment";
 import type { Broker, InvestmentTransaction, InvestmentWriteResult, Quote, Valuation } from "@shared/types";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
@@ -22,6 +22,14 @@ export async function listBrokers(): Promise<Broker[]> {
 export async function createBroker(input: NewBroker): Promise<ActionResult<Broker>> {
   const { client, token } = await api();
   const r = await client.post<Broker>("/api/brokers", input, token);
+  if (r.ok) revalidatePath("/portfolio");
+  return toResult(r);
+}
+
+/** Replaces a broker's six fees; a stale version is refused with "reload and try again". */
+export async function updateBroker(id: string, fees: FeeSchedule, version: number): Promise<ActionResult<Broker>> {
+  const { client, token } = await api();
+  const r = await client.put<Broker>(`/api/brokers/${encodeURIComponent(id)}`, { fees, version }, token);
   if (r.ok) revalidatePath("/portfolio");
   return toResult(r);
 }

@@ -49,6 +49,7 @@ export interface BrokerStore {
   listBrokers(userId: string): Promise<Broker[]>;
   getBroker(userId: string, id: string): Promise<Broker | undefined>;
   putBroker(userId: string, broker: Broker): Promise<void>;
+  updateBroker(userId: string, broker: Broker, expectedVersion: number): Promise<void>;
 }
 
 /** The trimmed, lower-cased name two budgets may not share (003 data-model.md Budget.nameKey). */
@@ -249,5 +250,15 @@ export class ReferenceRepository implements ReferenceStore, CatalogStore, RuleSt
 
   async putBroker(userId: string, broker: Broker): Promise<void> {
     await this.store.put(this.table, { PK: Keys.user(userId), SK: Keys.broker(broker.id), ...broker }, { expression: 'attribute_not_exists(SK)' });
+  }
+
+  /** The fees and version, if the stored broker still has the version the user read (FR-013). */
+  async updateBroker(userId: string, broker: Broker, expectedVersion: number): Promise<void> {
+    try {
+      await this.store.update(this.table, { PK: Keys.user(userId), SK: Keys.broker(broker.id) }, 'SET #f = :f, #u = :u, #v = :v', { names: { '#f': 'fees', '#u': 'updatedAt', '#v': 'version' }, values: { ':f': broker.fees, ':u': broker.updatedAt, ':v': broker.version, ':expected': expectedVersion } }, '#v = :expected');
+    } catch (e) {
+      if (isConditionFailure(e)) throw new ConflictError('This broker changed since you opened it. Reload and try again.');
+      throw e;
+    }
   }
 }

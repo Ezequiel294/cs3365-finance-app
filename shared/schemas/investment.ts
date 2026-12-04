@@ -56,6 +56,13 @@ export const NewBroker = z.object({
 });
 export type NewBroker = z.infer<typeof NewBroker>;
 
+/** A fee edit: the six fees and the version the user read (contracts/api.md). */
+export const BrokerFees = z.object({
+  fees: FeeSchedule,
+  version: z.number({ error: MESSAGES.version }).int({ error: MESSAGES.version }).min(1, { error: MESSAGES.version }),
+});
+export type BrokerFees = z.infer<typeof BrokerFees>;
+
 const common = { brokerId: BrokerId, localDate: LocalDate, commissionCents: Cents(MESSAGES.fee, 0).optional() };
 
 export const NewBuy = z.object({

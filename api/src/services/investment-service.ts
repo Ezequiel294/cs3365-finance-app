@@ -1,3 +1,4 @@
+import { fee, feeFor } from "@shared/fees";
 import { FUTURE_DATE_MESSAGE, assetClassFixedMessage } from "@shared/investments";
 import type { InvestmentChanges, NewInvestmentTransaction } from "@shared/schemas/investment";
 import type { Holding, InvestmentMonth, InvestmentTransaction, InvestmentWriteResult } from "@shared/types";
@@ -51,6 +52,9 @@ function negate(m: InvestmentMonth): InvestmentMonth {
   return monthMinus({ month: m.month, depositedCents: 0, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 0 }, m);
 }
 
+/** What a type's fee is a percentage of: the gross of a trade, the amount of a deposit or withdrawal. */
+const feeBase = (tx: InvestmentTransaction) => (tx.type === "BUY" || tx.type === "SELL" ? (tx.grossCents ?? 0) : (tx.amountCents ?? 0));
+
 const isZero = (m: InvestmentMonth) => !m.depositedCents && !m.withdrawnCents && !m.boughtCents && !m.soldCents && !m.commissionsCents;
 
 /**
@@ -103,6 +107,8 @@ export class InvestmentService {
         if (current) tx.assetClass = current.assetClass;
         else delete tx.assetClass;
       }
+      // An omitted fee is the broker's fee for the type and asset class (research R5).
+      if (!typed) tx.commissionCents = fee(feeFor(broker.fees, tx.type, tx.assetClass), feeBase(tx));
       const trades = await this.deps.investments.listTrades(userId, tx.brokerId, tx.ticker!);
       const holding = this.replayed(trades.concat(tx), tx, current);
       const items: TransactItem[] = [this.deps.investments.putItem(userId, tx), this.holdingWrite(userId, holding, current)];
@@ -124,6 +130,8 @@ export class InvestmentService {
       if (wrong.length) throw new ValidationError("Check the highlighted fields.", Object.fromEntries(wrong.map((k) => [k, MESSAGES.notForType])));
       if (changes.localDate !== undefined) this.assertDate(changes.localDate);
       const typed = changes.commissionCents !== undefined;
+      const broker = await this.deps.brokers.getBroker(userId, before.brokerId);
+      if (!broker) throw new NotFoundError(MESSAGES.broker);
       const after: InvestmentTransaction = {
         ...before,
         ...(changes.localDate !== undefined ? { localDate: changes.localDate } : {}),
@@ -134,6 +142,9 @@ export class InvestmentService {
         updatedAt: this.deps.clock.now().toISOString(),
         version: before.version + 1,
       };
+      // Clarification Q2: a suggested fee whose amount changed is suggested again from the
+      // broker's current fees; an unchanged amount, or a typed fee, keeps the stored one (R5).
+      if (!typed && before.commissionSource === "rule" && feeBase(after) !== feeBase(before)) after.commissionCents = fee(feeFor(broker.fees, after.type, after.assetClass), feeBase(after));
       const items: TransactItem[] = after.localDate === before.localDate ? [this.deps.investments.updateItem(userId, after, before.version)] : this.deps.investments.moveItems(userId, before, after, before.version);
       let holding: Holding | null | undefined;
       if (before.type === "BUY" || before.type === "SELL") {

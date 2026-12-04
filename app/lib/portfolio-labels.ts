@@ -1,6 +1,7 @@
 import { FUTURE_DATE_MESSAGE, assetClassFixedMessage, saleTooLargeMessage } from "@shared/investments";
 import { formatMoney } from "@shared/money";
-import type { AssetClass, CommissionSource } from "@shared/types";
+import { percentText } from "@shared/fees";
+import type { AssetClass, CommissionSource, Fee, FeeSchedule } from "@shared/types";
 import { formatUnits } from "@shared/units";
 
 /**
@@ -112,4 +113,45 @@ export function priceText(priceMicros: number): string {
 export function shareText(bps: number): string {
   const pct = bps / 100;
   return `${Number.isInteger(pct) ? pct : pct.toFixed(1)}%`;
+}
+
+// US3 (07-S03): the broker's six fees.
+
+export const FEE_LABEL = "Fee (USD)";
+export const BROKER_ADDED = "Broker added";
+export const FEES_SAVED = "Fees saved";
+export const FEE_COLUMNS = ["Flat amount", "Percent"];
+
+/** The six fees in the order of the table and the form (class diagram §2d "Brokers and fees"). */
+export const FEE_KINDS = [
+  { key: "deposit", label: "Deposit" },
+  { key: "withdrawal", label: "Withdrawal" },
+  { key: "buy.security", label: "Buy stocks and ETFs" },
+  { key: "buy.crypto", label: "Buy crypto" },
+  { key: "sell.security", label: "Sell stocks and ETFs" },
+  { key: "sell.crypto", label: "Sell crypto" },
+] as const;
+
+export type FeeKey = (typeof FEE_KINDS)[number]["key"];
+
+/** The fee at a key of the schedule ("buy.crypto"). */
+export function feeAt(fees: FeeSchedule, key: FeeKey): Fee {
+  const [a, b] = key.split(".") as [keyof FeeSchedule, ("security" | "crypto")?];
+  const v = fees[a] as Fee | { security: Fee; crypto: Fee };
+  return b ? (v as { security: Fee; crypto: Fee })[b] : (v as Fee);
+}
+
+/** The read-only fee table of one broker. */
+export function feeRows(fees: FeeSchedule): { key: FeeKey; label: string; flat: string; percent: string }[] {
+  return FEE_KINDS.map(({ key, label }) => {
+    const f = feeAt(fees, key);
+    return { key, label, flat: usd(f.flatCents), percent: percentText(f.percentBps) };
+  });
+}
+
+/** A refused fee, named: "Sell crypto: enter a percentage from 0 to 99.99." (S3.4). */
+export function feeError(path: string): string {
+  const key = path.replace(/^fees\./, "").replace(/\.(flatCents|percentBps)$/, "");
+  const label = FEE_KINDS.find((k) => k.key === key)?.label ?? "This fee";
+  return path.endsWith("percentBps") ? `${label}: enter a percentage from 0 to 99.99.` : `${label}: enter an amount of zero or more.`;
 }

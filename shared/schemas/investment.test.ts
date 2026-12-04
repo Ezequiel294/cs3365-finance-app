@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { InvestmentChanges, NewBroker, NewInvestmentTransaction } from "./investment";
+import { BrokerFees, FeeSchedule, InvestmentChanges, NewBroker, NewInvestmentTransaction } from "./investment";
 
 // 007 T009: request schemas of contracts/api.md (FR-001, FR-002, FR-009).
 const buy = { type: "BUY", brokerId: "b1", localDate: "2026-12-01", ticker: "vt", assetClass: "SECURITY", quantityE8: 65_330_000, grossCents: 10_122 };
@@ -71,5 +71,26 @@ describe("NewBroker", () => {
     expect(fields(NewBroker.safeParse({ name: "  " }))).toEqual({ name: "Enter a name of 1 to 40 characters." });
     expect(fields(NewBroker.safeParse({ name: "x".repeat(41) }))).toEqual({ name: "Enter a name of 1 to 40 characters." });
     expect(NewBroker.safeParse({ name: "x".repeat(40) }).success).toBe(true);
+  });
+});
+
+// 007 T052: the fee schedule, each fee refused by its own path (S3.4, FR-023).
+describe("FeeSchedule and BrokerFees", () => {
+  const zero = { flatCents: 0, percentBps: 0 };
+  const fees = { deposit: { flatCents: 0, percentBps: 155 }, withdrawal: { flatCents: 2_500, percentBps: 0 }, buy: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } }, sell: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } } };
+
+  it("accepts the six fees, a missing one as zero", () => {
+    expect(FeeSchedule.parse(fees)).toEqual(fees);
+    expect(FeeSchedule.parse({ deposit: { flatCents: 0, percentBps: 155 } }).sell.crypto).toEqual(zero);
+    expect(BrokerFees.parse({ fees, version: 2 })).toEqual({ fees, version: 2 });
+  });
+
+  it("refuses a negative flat amount or a percentage of 100% or more with that fee's path", () => {
+    const hundred = FeeSchedule.safeParse({ ...fees, sell: { ...fees.sell, crypto: { flatCents: 0, percentBps: 10_000 } } });
+    expect(hundred.success).toBe(false);
+    expect(hundred.error!.issues[0].path).toEqual(["sell", "crypto", "percentBps"]);
+    const negative = BrokerFees.safeParse({ fees: { ...fees, withdrawal: { flatCents: -1, percentBps: 0 } }, version: 1 });
+    expect(negative.error!.issues[0].path).toEqual(["fees", "withdrawal", "flatCents"]);
+    expect(BrokerFees.safeParse({ fees }).success).toBe(false);
   });
 });

@@ -50,6 +50,7 @@ The backlog follows Sommerville, *Engineering Software Products* (chapters 2 and
 | Feature 002's convergence review (`specs/002-categorization-and-rules/tasks.md`, Phase 9) | `TECH-09` (seven LOW findings, T096 to T102, moved here instead of being built in 002); feature 003's LOW finding T072 is the same as T096 and is folded into it) |
 | Feature 004's convergence review (`specs/004-dashboard-and-insights/tasks.md`, Phase 8) | `TECH-10` (two LOW findings, T065 and T066, moved here instead of being built in 004) |
 | Feature 005's convergence review (`specs/005-multi-currency-and-fx/tasks.md`, Phase 7) | `TECH-11` (two LOW findings, T050 and T051, moved here instead of being built in 005) |
+| Feature 006's convergence review (`specs/006-security-and-data-control/tasks.md`, Phase 5) | `TECH-12` (two LOW findings, T033 and T034, moved here instead of being built in 006) |
 | What the three iterations showed | `TECH-01` (two Mermaid syntax errors reached `main`), `TECH-02` (signed-in flows were only checked by hand), `TECH-07` (agent B's web stack failed twice on the SSM parameter that `cdk-nextjs` creates), `TECH-08` (the Portfolio page, which lists brokers and holdings, shows "This page could not load" with minified React error #441) |
 
 Gaps found in the review of iteration 3's generated application are added as they are
@@ -77,8 +78,9 @@ confirmed, ranked with the rest.
 | 16 | [TECH-09](#tech-09--categorization-follow-ups-from-convergence) | Engineering improvement | Categorization follow-ups from convergence | Team | 3 | Implementation | — |
 | 17 | [TECH-10](#tech-10--dashboard-follow-ups-from-convergence) | Engineering improvement | Dashboard follow-ups from convergence | Team | 2 | Implementation | — |
 | 18 | [TECH-11](#tech-11--multi-currency-follow-ups-from-convergence) | Engineering improvement | Multi-currency follow-ups from convergence | Team | 2 | Implementation | — |
+| 19 | [TECH-12](#tech-12--data-control-follow-ups-from-convergence) | Engineering improvement | Data-control follow-ups from convergence | Team | 2 | Implementation | — |
 
-**18 items, 62 points:** 7 features, 4 feature changes, and 7 engineering improvements.
+**19 items, 64 points:** 7 features, 4 feature changes, and 8 engineering improvements.
 "State" is shortened to the last word. Rank and state are separate: `TECH-08` and `01-S11`
 rank high while still being refined.
 
@@ -352,6 +354,28 @@ before it moved here.
 
 **Size.** 2 points: two small, independent changes, each one file and one test or one
 artifact revision.
+
+#### TECH-12 — Data-control follow-ups from convergence
+
+**As** the team, **we want** the two LOW findings of feature 006's `speckit.converge` run
+fixed **so that** a Disconnect stays final even when two requests race, and the stopped
+notice's guard is recorded or removed. They were left out of 006 to keep the deadline, and
+each was a task (T033 and T034) in `specs/006-security-and-data-control/tasks.md` before it
+moved here.
+
+- T033: `revoke` and `rotate` check the connection's status from an eventually consistent
+  query, and the connection is written with no condition, so a second Disconnect inside the
+  replication window moves `revokedAt` instead of answering `409`, and a "Replace the key"
+  racing a Disconnect can bring the connection back to `pending` with a new key. The
+  connection write of `revoke` and `rotate` gets the condition that it is not `revoked`, and
+  a failed condition is `409`, with repository and service tests (006 research R4, FR-009).
+- T034: `staleNotice` in `app/lib/stale-banner.ts` skips a `revoked` connection, a guard no
+  task or plan entry names and `GET /api/connections` already makes redundant; the file is
+  added to 006's plan and T013, or the guard is removed and its test fed what the API
+  returns for a revoked connection.
+
+**Size.** 2 points: two small, independent changes, one with a conditional write and its
+tests, the other one file and one test or one artifact revision.
 
 ### Ready for refinement
 

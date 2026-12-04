@@ -8,8 +8,8 @@ item has `PK = USER#<sub>`; repositories strip `PK` and `SK` before returning it
 ## New table: `InvestmentTransactions`
 
 Data stack, as the other tables: `PK`/`SK` strings, on-demand, PITR, `RETAIN`, no physical
-name. GSI **ticker** (`tickerPK`, `tickerSK`, projection all), sparse: set on buys and sells
-only (research R1).
+name. No secondary index: a holding's trades are read with a strongly consistent query of
+the user's `INV#` items (research R1).
 
 ### InvestmentTransaction — `SK = INV#<localDate>#<id>`
 
@@ -27,8 +27,6 @@ only (research R1).
 | `commissionCents` | integer ≥ 0 | Every type |
 | `commissionSource` | `rule` \| `manual` | `manual` when the user typed the fee (R5) |
 | `name` | string? | The instrument's name from the quote, for a buy |
-| `tickerPK` | string | `USER#<sub>#<ticker>`, buys and sells only |
-| `tickerSK` | string | `<localDate>#<id>`, buys and sells only |
 | `createdAt`, `updatedAt` | ISO time | |
 | `version` | integer ≥ 1 | Incremented on each correction |
 

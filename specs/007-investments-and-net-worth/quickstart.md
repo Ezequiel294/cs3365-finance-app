@@ -24,6 +24,7 @@ Expected (every external call mocked; constitution IV):
   sentences (SC-002).
 - `shared/units.ts`: "0.00271234" → 271234 exactly, a 9th decimal refused, `formatUnits`
   drops trailing zeros (SC-008).
+- `InvestmentTxRepository.listTrades` and `get` send `ConsistentRead: true` (R1).
 - `HoldingCalculator.replay`: average cost on a sale; buys before sells on one date; a
   back-dated sale larger than the units held on its date refused with that sale named; the
   steps add up to the cost and realized gain (research R3, R10).
@@ -49,7 +50,7 @@ Expected (every external call mocked; constitution IV):
 - Routers: each route of the contract, including `409 SALE_TOO_LARGE` with its `sale` and the
   `DELETE` without a version.
 - `portfolio-labels.ts`: every line of the wording table.
-- The `infra` synth test finds the `InvestmentTransactions` table with its **ticker** index,
+- The `infra` synth test finds the `InvestmentTransactions` table with no secondary index,
   `Aggregates` with TTL on `ttl`, `ApiFn` allowed to read and write the new table and to call
   `ssm:GetParameter` on `/FinanceApp/prices/twelvedata-api-key` only, and still no
   `AWS::SSM::Parameter`.

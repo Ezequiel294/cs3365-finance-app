@@ -38,7 +38,7 @@ Powertools event handler and logger, AWS SDK v3 `lib-dynamodb` and `client-ssm`,
 with an abort deadline, as `BccrRateProvider` does, and `GetParameterCommand` comes from
 `@aws-sdk/client-ssm`, already a dependency.
 
-**Storage**: A new `InvestmentTransactions` table with a sparse **ticker** index (R1). New
+**Storage**: A new `InvestmentTransactions` table, with no secondary index (R1). New
 items in existing tables: `BROKER#` in `Reference`; `HOLDING#`, `CASH#`, `MONTH#…#INV`, and
 the global `PRICE#` in `Aggregates`, which gains a TTL attribute for the prices
 ([data-model.md](data-model.md)).
@@ -95,10 +95,10 @@ every changed Mermaid block must render (process §8, as each feature's T006 che
 
 | Diagram | Change | Source |
 |---|---|---|
-| `class-diagram.md` | §1b: `quantityMicro` → `quantityE8` on `InvestmentTransaction` and `Holding`; `InvestmentTransaction` gains `createdAt`; `InvestmentMonthRollup` loses `realizedGainCents`; the "Prices" note says `PK = PRICE#<ticker>`, `SK = LATEST`. §2a: `InvestmentActions` gains `removeInvestment(id, version)`. §2c: `HoldingsTable` gains the per-holding breakdown, and a `InvestmentRowActions` client component (Edit, Remove). §2d Portfolio: the reads (valuation, then liquidation), the holding breakdown and its wording, Remove and its confirmation on the Transactions tab, the asset class fixed on the form, the date limit, the error state. §3a: `InvestmentsRouter` gains `DELETE /api/investments/transactions/{id}?version=n`; `SaleTooLargeError` in the error hierarchy; request bodies use `quantityE8` and define `InvestmentChanges`. §3c: `InvestmentTxRepository` gains `listAll(userId)`, `deleteItem`, and the moved-date put/delete; `AggregateRepository` gains `holdingItem`, `deleteHoldingItem`, `cashDelta`, `investMonthDelta`, `getPrices`, `putPrice`, `markPriceFailure`, `claimPriceRefresh`; `getInvestmentMonths` stays. §10a: `InvestmentService.remove`; every buy or sell write replays the holding (buys before sells on one date) and refuses a sale larger than the units held on its date; the fee on a correction (R5). §10b: the value formula with `quantityE8 ÷ 10¹²`; the refresh claim, 7-second budget, and 2-minute pause; a price over 30 days old is missing; `HoldingValue.trades`; the Twelve Data key read with `GetParameter` | R2–R5, R7, R9–R11, R14 |
-| `sequences/07-investments-and-net-worth.md` | Intro: `quantityE8` (8 decimals); holdings written as a whole from a replay; `MONTH#…#INV` without realized gain. 07-S01: quantities in `quantityE8` (`65330000`), the replay on the first save as well as on the correction, a back-dated sale refused. 07-S02: the value formula, the claim and budget. 07-S02a: valuation then liquidation, brokers and flows in parallel with both; the page's error state. 07-S04: `quantityE8 271234` for the BTC buy. A new **07-S07 — Remove an investment transaction** diagram, with the confirmation, the replay, the refused removal naming the sale, and the success | R2–R4, R7, R9 |
-| `sequences/README.md` | Index: 07-S07 "Remove an investment transaction (backlog feature change on 07-S01)". Keys: `InvestmentTx` GSI **ticker** `tickerPK = USER#<id>#<ticker>`, `tickerSK = <localDate>#<id>`; `#INV` sums; `PRICE#<ticker>` with `SK = LATEST` | R1, R4, R9 |
-| `architecture.md` | The Data stack note: feature 007 adds `InvestmentTransactions` and the TTL on `Aggregates`. The market price note: the Twelve Data key is read with `GetParameter`, and the refresh budget and pause | R1, R6, R7 |
+| `class-diagram.md` | §1b: `quantityMicro` → `quantityE8` on `InvestmentTransaction` and `Holding`; `InvestmentTransaction` gains `createdAt`; `InvestmentMonthRollup` loses `realizedGainCents`; the "Prices" note says `PK = PRICE#<ticker>`, `SK = LATEST`. §2a: `InvestmentActions` gains `removeInvestment(id, version)`. §2c: `HoldingsTable` gains the per-holding breakdown, and a `InvestmentRowActions` client component (Edit, Remove). §2d Portfolio: the reads (valuation, then liquidation), the holding breakdown and its wording, Remove and its confirmation on the Transactions tab, the asset class fixed on the form, the date limit, the error state. §3a: `InvestmentsRouter` gains `DELETE /api/investments/transactions/{id}?version=n`; `SaleTooLargeError` in the error hierarchy; request bodies use `quantityE8` and define `InvestmentChanges`. §3c: `InvestmentTxRepository` replaces `listByTicker` with `listTrades(userId, brokerId, ticker)` (consistent query) and gains `listAll(userId)`, `deleteItem`, and the moved-date put/delete; `DynamoStore.query` gains a `consistent` option; `AggregateRepository` gains `holdingItem`, `deleteHoldingItem`, `cashDelta`, `investMonthDelta`, `getPrices`, `putPrice`, `markPriceFailure`, `claimPriceRefresh`; `getInvestmentMonths` stays. §10a: `InvestmentService.remove`; every buy or sell write replays the holding (buys before sells on one date) and refuses a sale larger than the units held on its date; the fee on a correction (R5). §10b: the value formula with `quantityE8 ÷ 10¹²`; the refresh claim, 7-second budget, and 2-minute pause; a price over 30 days old is missing; `HoldingValue.trades`; the Twelve Data key read with `GetParameter` | R2–R5, R7, R9–R11, R14 |
+| `sequences/07-investments-and-net-worth.md` | Intro: `quantityE8` (8 decimals); holdings written as a whole from a replay; `MONTH#…#INV` without realized gain. 07-S01: quantities in `quantityE8` (`65330000`); the replay on the first save as well as on the correction, reading the trades with a consistent query of `INV#` (filter broker and ticker) in place of "Query ticker GSI"; a back-dated sale refused. 07-S02: the value formula, the claim and budget. 07-S02a: valuation then liquidation, brokers and flows in parallel with both; the page's error state. 07-S04: `quantityE8 271234` for the BTC buy. A new **07-S07 — Remove an investment transaction** diagram, with the confirmation, the replay, the refused removal naming the sale, and the success | R2–R4, R7, R9 |
+| `sequences/README.md` | Index: 07-S07 "Remove an investment transaction (backlog feature change on 07-S01)". Keys: `InvestmentTx` loses its GSI **ticker** (trades are read with a consistent query of `INV#`); `#INV` sums; `PRICE#<ticker>` with `SK = LATEST` | R1, R4, R9 |
+| `architecture.md` | The Data stack note: feature 007 adds `InvestmentTransactions` (without an index) and the TTL on `Aggregates`. The market price note: the Twelve Data key is read with `GetParameter`, and the refresh budget and pause | R1, R6, R7 |
 
 `context.md` does not change: module 07 is already listed with its price APIs.
 
@@ -162,7 +162,8 @@ api/
 │   │   ├── broker-service.ts
 │   │   └── valuation-service.ts          # value, liquidation, quote
 │   ├── repositories/
-│   │   ├── investment-tx-repository.ts   # new
+│   │   ├── investment-tx-repository.ts   # new: listTrades and get with consistent reads (R1)
+│   │   ├── dynamo-store.ts               # query: + consistent option
 │   │   ├── aggregate-repository.ts       # + holdings, cash, investment months, prices
 │   │   ├── reference-repository.ts       # + brokers
 │   │   └── keys.ts                       # + inv, holding, cash, investMonth, price, broker
@@ -175,7 +176,7 @@ api/
     ├── helpers/fake-investments.ts, fake-prices.ts
     └── unit/                             # one file per class above
 infra/
-├── lib/data-stack.ts    # + InvestmentTransactions with the ticker GSI; Aggregates TTL 'ttl'
+├── lib/data-stack.ts    # + InvestmentTransactions (no GSI); Aggregates TTL 'ttl'
 ├── lib/api-stack.ts     # + table env and grant; ssm:GetParameter on the prices key
 └── test/synth.test.ts   # + the assertions of quickstart §1
 ```

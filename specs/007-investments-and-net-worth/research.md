@@ -13,24 +13,31 @@ fifth table, "arrives with the features that use it"), with the same shape as th
 
 - `PK = USER#<sub>`, `SK = INV#<localDate>#<id>`, where `id` is a ULID, as every other id in
   the API (`ulid` in `BudgetService`, `TransactionService`).
-- GSI **ticker** on buys and sells only (sparse): `tickerPK = USER#<sub>#<ticker>`,
-  `tickerSK = <localDate>#<id>`. A query returns a ticker's trades in date order, and the ULID
-  orders trades of the same date by when they were recorded. Trades of one ticker at another
-  broker are filtered out after the query (a user holds a ticker at one or two brokers).
+- No secondary index. A holding's trades are read with a **strongly consistent** query of
+  the user's `INV#` items, filtered to the broker and ticker
+  (`InvestmentTxRepository.listTrades(userId, brokerId, ticker)`), and ordered as R3 says.
+  `DynamoStore.query` gains a `consistent` option for it.
 
-`get(userId, id)` queries the partition's `INV#` items with a filter on `id`. A user's
-investment transactions number in the hundreds (one or two a month per holding), so one
-query is a page or two. A corrected date changes the sort key, so a correction that moves the
-date deletes the old item and puts the new one in the same `TransactWriteItems`.
+`get(userId, id)` is the same consistent query of the partition's `INV#` items, filtered on
+`id`. A user's investment transactions number in the hundreds (one or two a month per
+holding), so each query is a page or two. A corrected date changes the sort key, so a
+correction that moves the date deletes the old item and puts the new one in the same
+`TransactWriteItems`.
 
-**Rationale.** It is the design (sequences README: `InvestmentTx`, `INV#<date>#<id>`, GSI
-**ticker** `USER#id#<ticker>`), with the sort key of the index made explicit. Keeping the id
-lookup as a filtered query avoids a second index for a list that stays small.
+**Rationale.** The replay (R3) writes the holding from the trades it read, guarded only by
+the holding's `version`. A global secondary index is read only eventually consistently, so a
+trade written a moment earlier could be missing from it while the holding already carries
+that trade's `version`; the condition would pass and the holding would be rewritten without
+the trade. A consistent read of the table always includes every committed trade. With the
+replay reading the table, the design's **ticker** index (sequences README: GSI **ticker**
+`USER#id#<ticker>`) has no reader left, so it is not built (constitution V).
 
-**Alternatives considered.** An `INVID#<id>` lookup item per transaction: one more item in
-every write, for a lookup that a small query already answers. Putting the transactions in
-`Transactions`: they would share partitions and indexes with spending, which must never count
-them (FR-012).
+**Alternatives considered.** Keeping the index and storing a trade count on the holding that
+the replay must match before writing: it detects the gap but then has to retry until the
+index catches up, and it adds a field every write must keep right. An `INVID#<id>` lookup
+item per transaction: one more item in every write, for a lookup that a small query already
+answers. Putting the transactions in `Transactions`: they would share partitions and indexes
+with spending, which must never count them (FR-012).
 
 ## R2 — Units to 8 decimal places
 
@@ -58,8 +65,8 @@ already held (constitution VI).
 holding from its trades in date order, with `HoldingCalculator.replay`, and writes the
 result in one `TransactWriteItems`:
 
-1. Query the ticker index for the holding's trades, keep those of the broker, and apply the
-   change (add, replace, or drop the trade).
+1. Read the holding's trades with the consistent query of R1, and apply the change (add,
+   replace, or drop the trade).
 2. Replay in date order. On one date, buys are applied before sells, then each by its ULID,
    so a sale is checked against everything bought that day. Each buy adds its units and
    `grossCents + commissionCents` of cost. Each sell removes

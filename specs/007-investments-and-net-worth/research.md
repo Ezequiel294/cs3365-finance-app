@@ -152,7 +152,10 @@ parsing of the user's text.
 
 **Decision.** `YahooChartPriceProvider` is the only provider, behind the design's
 `MarketPriceProvider` interface (class diagram §10b), with `User-Agent: Mozilla/5.0` and a
-4-second timeout. The design's `TwelveDataPriceProvider` and `FallbackPriceProvider` are not
+4-second timeout. A `404` is `NOT_FOUND`, and so is a `200` whose result carries no
+`regularMarketPrice`: Yahoo lists some symbols it has no quote for (VTX answers `200` with
+`currency: null` and no price), and for the user that is a ticker Yahoo cannot price, not an
+outage. A `429`, a `5xx`, a timeout, and a body with no result are `UNAVAILABLE`. The design's `TwelveDataPriceProvider` and `FallbackPriceProvider` are not
 built, and `ApiFn` reads no price parameter. Quotes in another currency are converted with
 Yahoo's `USD{CUR}=X` pair, itself cached as a `PRICE#` item; `GBp`, `ZAc`, and `ILA` are
 divided by 100 first. A currency with no pair gives `UNSUPPORTED_CURRENCY`. When Yahoo cannot

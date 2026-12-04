@@ -42,8 +42,8 @@ Expected (every external call mocked; constitution IV):
   claim uses the stored price; the 7-second budget leaves the rest stale; a CAD quote
   converted with `USDCAD=X`; a `GBp` quote divided by 100; a price over 30 days old treated as
   missing (R6, R7).
-- `YahooChartPriceProvider` on mocked responses: 200, 404, 429, 5xx, a timeout, and a body
-  without `regularMarketPrice`.
+- `YahooChartPriceProvider` on mocked responses: 200, 404, a 200 without
+  `regularMarketPrice` (`NOT_FOUND`), 429, 5xx, a timeout, and a body with no result.
 - `ValuationService`: values with `BigInt` for half a bitcoin; `priceTime` is the oldest
   market time; unpriced holdings out of the totals; the selling estimate's per-broker
   invariant; no withdrawal fee at zero or less; 100 holdings valued well under 1 second

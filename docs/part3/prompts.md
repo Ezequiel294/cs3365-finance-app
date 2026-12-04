@@ -1562,3 +1562,14 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 - `docs/personas.md` — the people the stories name
 - Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (the investment notes of §1b, the Portfolio page of §2d, and §10), and the raw `spec.md` of feature 006 for its format
 - Answered during the command: two [NEEDS CLARIFICATION] questions, on unit precision (8 decimal places, as the 1-pager says, rather than the design's 6) and on the deposit fee (kept out of every holding's cost, as the design does)
+
+#### clarify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-clarify
+
+**Context**
+
+- None. No files were referenced; the command read the active feature's `spec.md` and the constitution
+- Four questions asked and answered: a back-dated sale is checked against the units held on its date (the holding is replayed in date order, for recording, correcting, and removing); correcting the amount of a transaction whose fee was suggested suggests the fee again from the broker's current schedule, still overridable; a holding's asset class is set by its first buy; and a transaction cannot be dated after today's Costa Rica date

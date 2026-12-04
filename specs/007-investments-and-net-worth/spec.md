@@ -57,6 +57,10 @@ transaction (07-S07)").
 
 - Q: 1-pager 07 requires at least 8 decimal places for units, but the design stores 6. Which does the spec use? → A: 8 decimal places, as the 1-pager says; the design is changed to match.
 - Q: 1-pager 07 assumes a position's cost includes every fee paid to acquire it, but the design keeps the deposit fee out of every holding's cost. How is the deposit fee treated? → A: As the design does: it is not part of any holding's cost or gain; it lowers the cash that reaches the broker (and so the selling estimate) and counts among the fees paid. The change is recorded in `docs/requirements-changes.md`.
+- Q: When a sale is recorded or corrected with a date earlier than some buys, is it checked against the units held on that date? → A: Yes. The holding is replayed in date order, and a sale larger than the units held on its date is refused, naming that sale; the same rule applies when recording, correcting, and removing.
+- Q: When the user corrects the amount or gross value of a transaction whose fee came from the broker's schedule, what happens to its fee? → A: The correction form suggests the fee again from the broker's current schedule as the amount changes, as when recording, and the user can override it; a correction that leaves the amounts alone keeps the stored fee, and a fee the user typed is kept until the user changes it.
+- Q: If a later buy of a ticker the user already holds at the same broker picks a different asset class, what happens? → A: A holding's asset class is set by its first buy; later buys and sells of that ticker at that broker use it, and the form shows it pre-selected and not editable.
+- Q: Can an investment transaction be dated in the future? → A: No. The date is today or earlier, by the Costa Rica date; a later date is refused with a message, and the form defaults to today.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -86,7 +90,9 @@ the units go down. No connection to any broker is asked for at any step.
 3. **Given** the buy form, **When** the user leaves the ticker field with a ticker the price
    source knows, **Then** the form shows the instrument's name, type, and current price,
    pre-selects its asset class (crypto for a cryptocurrency, stocks and ETFs otherwise), and
-   pre-fills the gross value as units × price, all of which the user can change.
+   pre-fills the gross value as units × price, all of which the user can change. When the
+   user already holds that ticker at that broker, the asset class is the holding's and
+   cannot be changed.
 4. **Given** a ticker the price source does not know, **When** the user records a buy of it,
    **Then** the ticker is flagged on the form and the buy is still saved; the holding is
    shown without a price and with the reason. *(criterion 3: nothing requires an external
@@ -98,16 +104,22 @@ the units go down. No connection to any broker is asked for at any step.
    **Then** the holding's units and cost are recomputed from all of that holding's trades in
    date order, so the cost removed by every later sale reflects the correction, and the
    portfolio's figures change at once. *(criterion 3: holdings can be corrected)*
+   If the corrected gross value changes and the fee was suggested, the fee is suggested
+   again from Hapi's current fees and can be overridden; correcting only the date or units
+   with the same gross value keeps the stored fee.
 7. **Given** a holding of 0.6534 units, **When** the user records a sale of 0.3 units with a
    gross value, **Then** the holding's units go down by 0.3, its cost goes down by the
    average cost of the units sold, and the gain realized on that sale is kept with it.
 8. **Given** a holding of 0.6534 units, **When** the user records a sale of 1 unit, **Then**
    the sale is refused with a message that it is larger than the holding, and nothing
    changes.
-9. **Given** the price source cannot be reached, **When** the user records, corrects, or
-   removes an investment transaction, or adds or edits a broker, **Then** the action
-   succeeds as it would with the source reachable. *(criterion 3)*
-10. **Given** buys recorded at a broker without the deposits that paid for them, **When**
+9. **Given** a buy of 1 unit on March 1 and a buy of 1 unit on May 1, **When** the user
+   records a sale of 1.5 units dated April 1, **Then** the sale is refused because only 1
+   unit was held on April 1, even though 2 are held today, and nothing changes.
+10. **Given** the price source cannot be reached, **When** the user records, corrects, or
+    removes an investment transaction, or adds or edits a broker, **Then** the action
+    succeeds as it would with the source reachable. *(criterion 3)*
+11. **Given** buys recorded at a broker without the deposits that paid for them, **When**
     the user opens Portfolio, **Then** the buys are kept and a warning says "Cash at
     {broker} is {negative amount}. Record the deposits that paid for these buys."
 
@@ -349,6 +361,8 @@ with a message naming that sale.
   among the holdings, and its realized gain stays with its sales.
 - **A correction that would make a later sale larger than the holding.** Refused, with a
   message naming that sale, as for a removal (07-S07 scenario 3).
+- **A date in the future.** Refused when recording or correcting, with a message; the
+  latest date allowed is today's Costa Rica date.
 - **Two edits of the same investment transaction at once.** The second is refused with a
   message to reload and try again.
 - **A buy of a ticker the user does not hold at another broker.** Holdings are kept per
@@ -382,14 +396,21 @@ with a message naming that sale.
 - **FR-002**: Users MUST be able to record four kinds of investment transaction at a broker:
   deposit, buy, sell, and withdrawal. Each records its date, its amount, and its fee; a buy
   or sell also records the ticker, the asset class (stocks and ETFs, or crypto), the units,
-  and the gross value (units × price, before fees).
+  and the gross value (units × price, before fees). The date MUST be today or earlier, by
+  the Costa Rica date, and defaults to today; a later date MUST be refused with a message,
+  when recording and when correcting.
 - **FR-003**: The system MUST keep one holding per broker and ticker, with its units, its
-  instrument name, its cost, and its realized gain, built from that holding's buys and sells.
+  instrument name, its asset class, its cost, and its realized gain, built from that
+  holding's buys and sells. The asset class MUST be set by the holding's first buy, and
+  every later buy and sell of that ticker at that broker MUST use it.
 - **FR-004**: The system MUST store and compute units to 8 decimal places without loss.
 - **FR-005**: A buy MUST add its units and its gross value plus fee to the holding's cost. A
   sell MUST remove the average cost of the units sold (cost × units sold ÷ units held) and
   record the gain realized (gross − fee − cost removed).
-- **FR-006**: The system MUST refuse a sale larger than the holding at that broker.
+- **FR-006**: The system MUST refuse a sale larger than the units of that holding held on
+  the sale's date, counting the holding's trades in date order, and the message MUST name
+  the sale by its date and units. The same check applies when a sale is recorded, when any
+  trade is corrected (FR-009), and when a trade is removed (FR-038).
 - **FR-007**: The system MUST keep each broker's cash: deposits add what arrived (amount −
   fee), buys subtract gross + fee, sells add gross − fee, and withdrawals subtract the amount.
   Cash MAY go below zero; the portfolio then shows the negative cash warning.
@@ -399,8 +420,11 @@ with a message naming that sale.
   MUST NOT block saving.
 - **FR-009**: Users MUST be able to correct the date, units, gross value or amount, and fee of
   a recorded investment transaction. A correction MUST rebuild the holding from all of its
-  trades in date order and MUST be refused when it would make a later sale larger than the
-  holding.
+  trades in date order and MUST be refused when it would make a sale larger than the units
+  held on its date (FR-006). When the amount or gross value of a transaction whose fee was
+  suggested changes, the form MUST suggest the fee again from the broker's current schedule,
+  which the user can override; a correction that changes neither keeps the stored fee, and
+  a fee the user typed stays as typed unless the user changes it.
 - **FR-010**: The list of investment transactions MUST show every one, newest first, with its
   date, type, broker, holding, units, amount, and fee, marking a fee the user typed as
   "edited".

@@ -1544,3 +1544,21 @@ Implement spec-kit feature 005 (Multi-currency and FX) of the CS3365 finance app
 **Context**
 
 - None. No files were referenced; the command read the active feature's `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md`, and the constitution, and followed the format of `specs/005-multi-currency-and-fx/tasks.md`. The agent also used what it had read of the code during the plan step (the connection service, router, repositories, `ReviewService.retry`, the Connections page and its actions, and the API stack) to name the files each task changes
+
+### 007-investments-and-net-worth
+
+#### specify — 2026-12-03 — Ezequiel Buck, Claude Code (Claude Opus 5.5)
+
+**Prompt**
+
+    /speckit-specify SPECIFY_FEATURE_DIRECTORY=specs/007-investments-and-net-worth Investments and net worth (1-pager 07) @docs/one-pagers/07-investments-and-net-worth.md @docs/requirements-changes.md @docs/backlog.md @docs/diagrams/sequences/07-investments-and-net-worth.md @docs/personas.md
+
+**Context**
+
+- `docs/one-pagers/07-investments-and-net-worth.md` — the stories and acceptance criteria
+- `docs/requirements-changes.md` — overrides the 1-pager (four investment transaction types and a fee schedule per broker; the extra portfolio views; market time as the price time; prices kept 30 days; 07-S06 removed with account balances)
+- `docs/backlog.md` — 07-S07 (remove an investment transaction), the backlog feature change on 07-S01, brought into this feature as 01-S10 and 03-S15 were brought into theirs; 07-S06 ranked 4th, after 01-S06, and left out
+- `docs/diagrams/sequences/07-investments-and-net-worth.md` — the flows for 07-S01 to 07-S05 and the portfolio overview (07-S02a)
+- `docs/personas.md` — the people the stories name
+- Also read by the agent on its own: the constitution, `docs/diagrams/class-diagram.md` (the investment notes of §1b, the Portfolio page of §2d, and §10), and the raw `spec.md` of feature 006 for its format
+- Answered during the command: two [NEEDS CLARIFICATION] questions, on unit precision (8 decimal places, as the 1-pager says, rather than the design's 6) and on the deposit fee (kept out of every holding's cost, as the design does)

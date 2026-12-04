@@ -87,7 +87,9 @@ function cashDelta(tx: InvestmentTransaction): number {
   const gross = tx.grossCents ?? 0;
   if (tx.type === "BUY") return -(gross + tx.commissionCents);
   if (tx.type === "SELL") return gross - tx.commissionCents;
-  throw new Error(`No cash rule for ${tx.type}`);
+  if (tx.type === "DEPOSIT") return (tx.amountCents ?? 0) - tx.commissionCents;
+  // A withdrawal's fee comes out of the amount taken out (data-model.md).
+  return -(tx.amountCents ?? 0);
 }
 
 /** What one transaction adds to its month's `MONTH#<yyyy-mm>#INV` sums (research R4). */
@@ -95,7 +97,8 @@ function monthDelta(tx: InvestmentTransaction): InvestmentMonth {
   const delta: InvestmentMonth = { month: tx.localDate.slice(0, 7), depositedCents: 0, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: tx.commissionCents };
   if (tx.type === "BUY") delta.boughtCents = tx.grossCents ?? 0;
   else if (tx.type === "SELL") delta.soldCents = tx.grossCents ?? 0;
-  else throw new Error(`No month rule for ${tx.type}`);
+  else if (tx.type === "DEPOSIT") delta.depositedCents = tx.amountCents ?? 0;
+  else delta.withdrawnCents = tx.amountCents ?? 0;
   return delta;
 }
 

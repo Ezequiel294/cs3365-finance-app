@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { explain, fee, parsePercent, suggest } from "./fees";
+import { explain, fee, grossUp, parsePercent, suggest } from "./fees";
 
 // 007 T008: a fee is its flat part plus its percentage of the base, rounded half to even once
 // (FR-024, SC-002; research R5; data-model.md Broker.fees).
@@ -65,5 +65,20 @@ describe("parsePercent", () => {
     expect(parsePercent("1.555")).toBeNull();
     expect(parsePercent("-1")).toBeNull();
     expect(parsePercent("abc")).toBeNull();
+  });
+});
+
+// 007 T062: a deposit entered as the amount that arrived (S4.2, FR-027, SC-002; research R5).
+describe("grossUp", () => {
+  it("works out the amount sent and the fee from what arrived", () => {
+    expect(grossUp({ flatCents: 0, percentBps: 155 }, 29_535)).toEqual({ sentCents: 30_000, feeCents: 465 });
+    expect(fee({ flatCents: 0, percentBps: 155 }, 30_000)).toBe(465);
+  });
+
+  it("adds the flat part before grossing up", () => {
+    // (1000 + 25) × 10000 ÷ 9900 = 1035.35 → 1035; its fee 25 + 10.35 → 35; 1035 − 35 = 1000.
+    expect(grossUp({ flatCents: 25, percentBps: 100 }, 1_000)).toEqual({ sentCents: 1_035, feeCents: 35 });
+    expect(grossUp({ flatCents: 500, percentBps: 0 }, 1_000)).toEqual({ sentCents: 1_500, feeCents: 500 });
+    expect(grossUp({ flatCents: 0, percentBps: 0 }, 1_000)).toEqual({ sentCents: 1_000, feeCents: 0 });
   });
 });

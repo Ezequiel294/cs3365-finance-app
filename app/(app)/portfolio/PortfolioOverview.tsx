@@ -1,14 +1,22 @@
-import type { Valuation } from "@shared/types";
-import { TILES, holdingsCaption, onlyHolding, shareText, usd } from "@/app/lib/portfolio-labels";
+import type { InvestmentMonth, Valuation } from "@shared/types";
+import { FLOWS, TILES, flowMonths, flowsSentence, holdingsCaption, onlyHolding, paidMarker, shareText, usd } from "@/app/lib/portfolio-labels";
+import { BarList } from "@/app/ui/charts/BarList";
+import { ColumnChart } from "@/app/ui/charts/ColumnChart";
 import { SegmentedBar } from "@/app/ui/charts/SegmentedBar";
 import { Delta } from "@/app/ui/Delta";
 import { Section } from "@/app/ui/Section";
 import { StatTile } from "@/app/ui/StatTile";
 import { HoldingsTable } from "./HoldingsTable";
 
-/** The Overview tab: the tiles, "What I hold", and the holdings (class diagram §2d rows 3, 4, 6). */
-export function PortfolioOverview({ valuation, brokerCount }: { valuation: Valuation; brokerCount: number }) {
+const signed = (cents: number) => `${cents < 0 ? "−" : "+"}${usd(Math.abs(cents))}`;
+
+/**
+ * The Overview tab: the tiles, "What I hold", "Value against what I paid", "What I have put in",
+ * and the holdings (class diagram §2d rows 3, 4, 6; S4.9, S4.10).
+ */
+export function PortfolioOverview({ valuation, brokerCount, flows }: { valuation: Valuation; brokerCount: number; flows: InvestmentMonth[] }) {
   const priced = valuation.holdings.filter((h) => h.marketValueCents !== null);
+  const put = flowMonths(flows);
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -30,6 +38,43 @@ export function PortfolioOverview({ valuation, brokerCount }: { valuation: Valua
                 figures: `${usd(h.marketValueCents!)} · ${shareText(h.shareBps ?? 0)}`,
               }))}
             />
+          )}
+        </Section>
+      ) : null}
+      {priced.length ? (
+        <Section title="Value against what I paid">
+          <BarList
+            rows={priced.map((h) => ({
+              key: `${h.holding.brokerId}#${h.holding.ticker}`,
+              label: h.holding.ticker,
+              valueMinor: h.marketValueCents!,
+              amount: usd(h.marketValueCents!),
+              share: signed(h.unrealizedGainCents ?? 0),
+              muted: false,
+              noBar: h.marketValueCents! < 0,
+              markerMinor: h.holding.costBasisCents,
+              markerLabel: paidMarker(h.holding.costBasisCents),
+            }))}
+          />
+        </Section>
+      ) : null}
+      {put.active ? (
+        <Section title="What I have put in">
+          {put.active < 3 ? (
+            <p className="text-sm">{flowsSentence(put.depositedCents, put.feesCents)}</p>
+          ) : (
+            <>
+              <ColumnChart
+                ariaLabel={FLOWS.title}
+                currency="USD"
+                months={put.months.map((m) => m.month)}
+                series={[
+                  { label: "Deposited", seriesSlot: 1, valuesMinor: put.months.map((m) => m.depositedCents) },
+                  { label: "Withdrawn", seriesSlot: 2, valuesMinor: put.months.map((m) => m.withdrawnCents) },
+                ]}
+              />
+              <p className="mt-2 text-sm text-text-secondary">{FLOWS.caption(put.feesCents)}</p>
+            </>
           )}
         </Section>
       ) : null}

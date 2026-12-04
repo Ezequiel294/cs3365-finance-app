@@ -342,3 +342,105 @@ Lambda times: add a broker 8 ms, record a buy 39–40 ms, edit fees 10 ms.
 
 Needs a person: the form's suggestion and its sentence as the gross is typed, the fee table,
 and the named field error in a browser.
+
+## Phase 6: US4 (07-S04) Record a contribution with the fees it incurred
+
+What it shows: deposits (entered as the amount sent or the amount that arrived) and
+withdrawals with their fees; the deposit fee stays out of every holding's cost; the
+deposits and withdrawals by month; each holding's value against what it cost; and how each
+holding's cost and gain are worked out.
+
+### Demo steps (in a browser, as a person would)
+
+1. At Hapi, open "Record a transaction" on the Deposit tab, keep "The amount I sent from my
+   bank" and enter $300.00: the fee shows $4.65 with "Hapi deposit fee: 1.55% of $300.00 =
+   $4.65 · $295.35 arrives at Hapi". Save: "Deposit saved: $300.00 sent, $4.65 fee, $295.35
+   now in cash at Hapi".
+2. Deposit again with "The amount that arrived at Hapi" and $295.35: "$300.00 sent" under the
+   amount and a $4.65 fee.
+3. Buy BTC-USD for $200.00 with the fee changed to $3.00: Transactions shows $3.00, edited.
+4. Withdraw $500.00 from Hapi: "Withdrawal saved: $500.00 taken out, $25.00 fee, $475.00 to
+   your bank"; cash at Hapi goes down by $500.00.
+5. On Overview, read "Value against what I paid" (a bar per holding with its "Paid {amount}"
+   marker and gain) and "What I have put in" (the sentence with fewer than three months of
+   deposits or withdrawals, the "Deposits and withdrawals by month" chart from three). Open
+   VT's "How this is worked out" in Holdings: its buy with units, gross, fee and its rule,
+   and cost added, then value − paid = gain.
+
+### Tests first (T062–T068)
+
+Extended: `shared/fees.test.ts` (`grossUp`), `shared/schemas/investment.test.ts` (the
+`DEPOSIT` and `WITHDRAWAL` arms), `holding-calculator.test.ts`, `investment-service.test.ts`,
+`aggregate-repository.investments.test.ts` (`getInvestmentMonths`),
+`valuation-service.value.test.ts` (`HoldingValue.trades`), `investments-router.test.ts`, and
+`portfolio-labels.test.ts`; `api/test/helpers/fake-investments.ts` and
+`portfolio-router.test.ts` were adjusted for the new store methods. Run before any code
+(`~/tmp/p007/us4-red.log`): 8 of 8 files failed, 20 of the 21 new tests.
+
+| Test file | Seen failing first |
+|---|---|
+| `fees` | 2 of 2 new failed (no `grossUp`) |
+| `schemas/investment` | 2 of 2 new failed (no deposit or withdrawal arm) |
+| `holding-calculator` | 2 of 3 new failed (no cash or month rule); "a deposit's fee is in no holding's cost: the replay ignores deposits and withdrawals" passed at once, since the replay already kept only buys and sells |
+| `investment-service` | 4 of 4 new failed |
+| `aggregate-repository.investments` | 1 of 1 new failed (no `getInvestmentMonths`) |
+| `valuation-service.value` | 2 of 2 new failed (`trades` was empty) |
+| `investments-router` | 2 of 2 new failed (no deposit arm, no `GET /flows`) |
+| `portfolio-labels` | 5 of 5 new failed |
+
+The replay test was proved able to fail with a scratch break that let deposits and
+withdrawals into the replay (3 failed, 10 passed; `~/tmp/p007/us4-break.log`), and the file
+was restored from a copy (`~/tmp/p007/bak/holding-calculator.ts`).
+
+While the code was written, the deposit test caught a bug of the refactor: the transaction's
+item was built before its rule fee was set, so a deposit was stored with a $0.00 fee. The
+item is now built last. The breakdown test's expected cost removed was corrected from
+−$46.69 to −$46.94 (11787 × 30000000 ÷ 75330000 = 4694.15), an arithmetic slip in the test.
+
+### Implementation (T069–T073)
+
+`grossUp` in `shared/fees.ts`; the `DEPOSIT` and `WITHDRAWAL` arms of
+`NewInvestmentTransaction`; the cash and month deltas of a deposit (amount − fee to cash) and
+a withdrawal (the amount from cash; its fee comes out of the amount) in `HoldingCalculator`;
+`InvestmentService.record` for deposits and withdrawals, whose result carries the broker's
+cash (read with a consistent get after the write), and `monthlyFlows`;
+`AggregateRepository.getCashBalance` and `getInvestmentMonths` (one `BatchGet`);
+`GET /api/investments/flows?months=` (1–24, 12 by default); `HoldingValue.trades` from one
+query of the user's `INV#` items, replayed per holding, each rule fee with its explanation
+(or "Suggested from Hapi's fees when it was recorded" when the schedule has changed since);
+`getFlows`; the Deposit and Withdrawal tabs of `InvestmentForm` with the two deposit
+choices, the gross-up, the fee and "{net} arrives at {broker}", and the type's toast;
+"Value against what I paid" and "What I have put in" in `PortfolioOverview`; and "How this
+is worked out" per holding in `HoldingsTable`.
+
+`npx vitest run`: 134 files, 1070 tests, all pass. `npm run typecheck`: clean.
+
+### Deploy
+
+`~/tmp/p007/deploy.sh us4`: Data no changes; `FinanceAppP3Api` and `FinanceAppP3Web`
+`UPDATE_COMPLETE`. No resource or grant added.
+
+### Verified on the deployed app (quickstart.md §3 rows 3, 4, 10, 12, 26–28)
+
+`~/tmp/p007/verify-us4.mjs`, user `synthetic-p3-007f`: 12 of 12.
+
+| Row | Result |
+|---|---|
+| 3 | $300.00 sent: fee $4.65 `rule`; the result's cash at Hapi $295.35 ✅ |
+| 4 | The amount sent the form works out from $295.35 ($300.00, unit-tested `grossUp`) gives a $4.65 fee and $590.70 of cash ✅ |
+| S4.3, S4.4 | VT bought after the deposits: cost $101.37, no deposit fee in it ✅ |
+| 12 | A crypto buy with the fee changed to $3.00: stored $3.00, `manual`, cost $203.00 ✅ |
+| 26 | The VT row: today's date, 0.6533 units, $101.22, and the stored fee $0.15 equal to the suggestion ✅ |
+| 10 | VT's `trades`: one buy, 0.6533 units, $101.22, $0.15, `rule`, "Hapi buy fee, stocks and ETFs: $0.15 flat", cost + $101.37; value $98.71 − paid $101.37 = −$2.66 (Yahoo answered) ✅ |
+| 27 | $500.00 withdrawn: fee $25.00; cash at Hapi down by exactly $500.00 ✅ |
+| S4.10 | `GET /flows?months=12`: 12 months ending with 2026-12; this month $600.00 deposited, $500.00 withdrawn, $37.45 of fees ✅ |
+| 28 | A deposit dated two months back: two months with activity (the sentence); one dated last month: three (the chart) ✅ |
+| — | `months=25` is `400` ✅ |
+
+Lambda times: deposit 60–186 ms (the first one cold), buy 44–100 ms, withdrawal 63 ms,
+valuation 416 ms (with a price refresh), flows 53 ms.
+
+Needs a person: in a browser, the two deposit choices and the gross-up as the amount is
+typed, the fee's explanation and "{net} arrives at {broker}" under it, the three toasts, the
+"Value against what I paid" bars and markers, the sentence and then the chart under "What I
+have put in", and the "How this is worked out" disclosure.

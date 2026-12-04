@@ -55,3 +55,13 @@ export function parsePercent(text: string): number | null {
   if (!m) return null;
   return Number(m[1]) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
 }
+
+/**
+ * A deposit entered as the amount that arrived: the amount sent is
+ * `roundHalfEven((net + flat) × 10000 ÷ (10000 − percentBps))`, and its fee is sent − net
+ * (FR-027; 1.55% on $295.35 arriving gives $300.00 sent and $4.65).
+ */
+export function grossUp(f: Fee, netCents: number): { sentCents: number; feeCents: number } {
+  const sentCents = Number(roundHalfEven(BigInt(netCents + f.flatCents) * BigInt(10_000), BigInt(10_000 - f.percentBps)));
+  return { sentCents, feeCents: sentCents - netCents };
+}

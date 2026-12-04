@@ -88,9 +88,7 @@ export class InvestmentService {
       brokerId: input.brokerId,
       type: input.type,
       localDate: input.localDate,
-      ticker: input.ticker,
-      quantityE8: input.quantityE8,
-      grossCents: input.grossCents,
+      ...(input.type === "DEPOSIT" || input.type === "WITHDRAWAL" ? { amountCents: input.amountCents } : { ticker: input.ticker, quantityE8: input.quantityE8, grossCents: input.grossCents }),
       ...(input.type === "BUY" ? { assetClass: input.assetClass, ...(input.name ? { name: input.name } : {}) } : {}),
       commissionCents: typed ? input.commissionCents! : 0,
       commissionSource: typed ? "manual" : "rule",
@@ -99,23 +97,33 @@ export class InvestmentService {
       version: 1,
     };
     const result = await this.withRetry(async () => {
-      const current = await this.deps.holdings.getHolding(userId, tx.brokerId, tx.ticker!);
-      if (tx.type === "BUY" && current && current.assetClass !== tx.assetClass) {
-        throw new ValidationError(assetClassFixedMessage(tx.ticker!, broker.name, current.assetClass), { assetClass: assetClassFixedMessage(tx.ticker!, broker.name, current.assetClass) });
+      // The transaction's item is built last, once its fee and asset class are settled.
+      const items: TransactItem[] = [];
+      let holding: Holding | null | undefined;
+      if (tx.type === "BUY" || tx.type === "SELL") {
+        const current = await this.deps.holdings.getHolding(userId, tx.brokerId, tx.ticker!);
+        if (tx.type === "BUY" && current && current.assetClass !== tx.assetClass) {
+          throw new ValidationError(assetClassFixedMessage(tx.ticker!, broker.name, current.assetClass), { assetClass: assetClassFixedMessage(tx.ticker!, broker.name, current.assetClass) });
+        }
+        if (tx.type === "SELL") {
+          if (current) tx.assetClass = current.assetClass;
+          else delete tx.assetClass;
+        }
+        // An omitted fee is the broker's fee for the type and asset class (research R5).
+        if (!typed) tx.commissionCents = fee(feeFor(broker.fees, tx.type, tx.assetClass), feeBase(tx));
+        const trades = await this.deps.investments.listTrades(userId, tx.brokerId, tx.ticker!);
+        holding = this.replayed(trades.concat(tx), tx, current);
+        items.push(this.holdingWrite(userId, holding, current));
+      } else if (!typed) {
+        tx.commissionCents = fee(feeFor(broker.fees, tx.type, undefined), feeBase(tx));
       }
-      if (tx.type === "SELL") {
-        if (current) tx.assetClass = current.assetClass;
-        else delete tx.assetClass;
-      }
-      // An omitted fee is the broker's fee for the type and asset class (research R5).
-      if (!typed) tx.commissionCents = fee(feeFor(broker.fees, tx.type, tx.assetClass), feeBase(tx));
-      const trades = await this.deps.investments.listTrades(userId, tx.brokerId, tx.ticker!);
-      const holding = this.replayed(trades.concat(tx), tx, current);
-      const items: TransactItem[] = [this.deps.investments.putItem(userId, tx), this.holdingWrite(userId, holding, current)];
+      items.unshift(this.deps.investments.putItem(userId, tx));
       items.push(this.deps.holdings.cashDelta(userId, tx.brokerId, HoldingCalculator.cashDelta(tx)));
       items.push(this.deps.holdings.investMonthDelta(userId, HoldingCalculator.monthDelta(tx)));
       await this.deps.writer.transactWrite(items);
-      return { transaction: tx, holding };
+      if (holding !== undefined) return { transaction: tx, holding };
+      // What is now in cash at the broker, for the deposit and withdrawal toasts (FR-030).
+      return { transaction: tx, cashCents: await this.deps.holdings.getCashBalance(userId, tx.brokerId) };
     });
     this.logger.info("investment recorded", { transactionId: tx.id, type: tx.type });
     return result;
@@ -159,6 +167,20 @@ export class InvestmentService {
     });
     this.logger.info("investment corrected", { transactionId: id, type: result.transaction.type });
     return result;
+  }
+
+  /**
+   * The investment sums of the last `months` months, ending with the current Costa Rica month,
+   * oldest first; a month without activity is zeros (07-S04, research R4).
+   */
+  async monthlyFlows(userId: string, months: number): Promise<InvestmentMonth[]> {
+    const [y, m] = this.deps.clock.today().substring(0, 7).split("-").map(Number);
+    const keys = Array.from({ length: months }, (_, i) => {
+      const d = new Date(Date.UTC(y, m - 1 - (months - 1 - i), 1));
+      return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
+    });
+    const found = new Map((await this.deps.holdings.getInvestmentMonths(userId, keys)).map((r) => [r.month, r]));
+    return keys.map((month) => found.get(month) ?? { month, depositedCents: 0, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 0 });
   }
 
   /** The cash difference and the month differences between two versions of a transaction. */

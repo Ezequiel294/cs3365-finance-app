@@ -202,3 +202,50 @@ describe("fees from the schedule", () => {
     expect((await svc.correct("u1", m.id, { grossCents: 20_000, version: 1 })).transaction).toMatchObject({ commissionCents: 300, commissionSource: "manual" });
   });
 });
+
+// 007 T064: recording, correcting, and listing deposits and withdrawals, and the monthly flows
+// (S4.3, S4.4, S4.6, S4.7, S4.10, FR-007, FR-030–FR-032; research R4).
+describe("deposits, withdrawals, and monthly flows", () => {
+  const HAPI_FEES = { deposit: { flatCents: 0, percentBps: 155 }, withdrawal: { flatCents: 2_500, percentBps: 0 }, buy: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } }, sell: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } } };
+  beforeEach(() => db.seedBroker("u1", broker("b1", "Hapi", HAPI_FEES)));
+  const deposit = (over: Record<string, unknown> = {}) => ({ type: "DEPOSIT" as const, brokerId: "b1", localDate: "2026-11-02", amountCents: 30_000, ...over });
+
+  it("a deposit writes the transaction, the cash delta, and the month delta, and its result carries the broker's cash", async () => {
+    const r = await svc.record("u1", deposit());
+    expect(ops()).toEqual(["putTx", "cash", "month"]);
+    expect(r.transaction).toMatchObject({ type: "DEPOSIT", amountCents: 30_000, commissionCents: 465, commissionSource: "rule" });
+    expect(r.cashCents).toBe(29_535);
+    expect(r.holding).toBeUndefined();
+    expect(db.months.get("u1|2026-11")).toMatchObject({ depositedCents: 30_000, commissionsCents: 465 });
+    const w = await svc.record("u1", { type: "WITHDRAWAL", brokerId: "b1", localDate: "2026-11-05", amountCents: 10_000 });
+    expect(w.transaction).toMatchObject({ commissionCents: 2_500, commissionSource: "rule" });
+    expect(w.cashCents).toBe(19_535);
+    expect(db.months.get("u1|2026-11")).toMatchObject({ withdrawnCents: 10_000, commissionsCents: 2_965 });
+  });
+
+  it("the deposit fee is in no holding's cost", async () => {
+    await svc.record("u1", deposit());
+    await svc.record("u1", buy());
+    expect(db.holdings.get("u1|b1|VT")).toMatchObject({ costBasisCents: 10_137 });
+  });
+
+  it("a correction of a deposit re-derives a rule fee when the amount changes and moves its month", async () => {
+    const { transaction: d } = await svc.record("u1", deposit());
+    const r = await svc.correct("u1", d.id, { amountCents: 20_000, localDate: "2026-10-30", version: 1 });
+    expect(r.transaction).toMatchObject({ amountCents: 20_000, commissionCents: 310 });
+    expect(ops()).toEqual(["deleteTx", "putTx", "cash", "month", "month"]);
+    expect(db.cash.get("u1|b1")).toBe(19_690);
+    expect(db.months.get("u1|2026-11")).toMatchObject({ depositedCents: 0, commissionsCents: 0 });
+    expect(db.months.get("u1|2026-10")).toMatchObject({ depositedCents: 20_000, commissionsCents: 310 });
+  });
+
+  it("monthlyFlows gives 12 months ending with the current one, oldest first, a month without activity as zeros", async () => {
+    await svc.record("u1", deposit({ localDate: "2026-11-02" }));
+    await svc.record("u1", deposit({ localDate: "2026-02-10", amountCents: 10_000 }));
+    const flows = await svc.monthlyFlows("u1", 12);
+    expect(flows.map((m) => m.month)).toEqual(["2026-01", "2026-02", "2026-03", "2026-04", "2026-05", "2026-06", "2026-07", "2026-08", "2026-09", "2026-10", "2026-11", "2026-12"]);
+    expect(flows[1]).toEqual({ month: "2026-02", depositedCents: 10_000, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 155 });
+    expect(flows[11]).toEqual({ month: "2026-12", depositedCents: 0, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 0 });
+    expect((await svc.monthlyFlows("u1", 1)).map((m) => m.month)).toEqual(["2026-12"]);
+  });
+});

@@ -19,7 +19,7 @@ let n = 0;
 
 function services() {
   const priceClient = new PriceClient({ store: prices, provider, clock, logger: silent });
-  const valuationService = new ValuationService({ holdings: db, brokers: db, prices: priceClient, clock });
+  const valuationService = new ValuationService({ holdings: db, brokers: db, prices: priceClient, investments: db, clock });
   const investmentService = new InvestmentService({ brokers: db, investments: db, holdings: db, writer: db, clock, newId: () => `01T${String(++n).padStart(3, "0")}` });
   return { priceClient, valuationService, investmentService };
 }

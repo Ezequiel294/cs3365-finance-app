@@ -1,5 +1,8 @@
+import { suggest } from "@shared/fees";
 import { roundHalfEven } from "@shared/money";
-import type { CashBalance, Holding, HoldingValue, PriceErrorCode, Quote, StoredPrice, Valuation } from "@shared/types";
+import type { Broker, CashBalance, Holding, HoldingStep, HoldingValue, InvestmentTransaction, PriceErrorCode, Quote, StoredPrice, Valuation } from "@shared/types";
+import { HoldingCalculator } from "../investments/holding-calculator";
+import type { InvestmentTxStore } from "../repositories/investment-tx-repository";
 import type { Clock } from "../clock";
 import { NotFoundError, PriceUnavailableError } from "../errors";
 import { PriceError } from "../prices/market-price-provider";
@@ -11,6 +14,7 @@ export interface ValuationServiceDeps {
   holdings: Pick<HoldingStore, "getHoldings" | "getCash">;
   brokers: Pick<BrokerStore, "listBrokers">;
   prices: Pick<PriceClient, "quote" | "prices">;
+  investments: Pick<InvestmentTxStore, "listAll">;
   clock: Clock;
 }
 
@@ -47,22 +51,37 @@ export class ValuationService {
   }
 
   async value(userId: string): Promise<Valuation> {
-    const [all, cash, brokers] = await Promise.all([this.deps.holdings.getHoldings(userId), this.deps.holdings.getCash(userId), this.deps.brokers.listBrokers(userId)]);
+    const [all, cash, brokers, txs] = await Promise.all([this.deps.holdings.getHoldings(userId), this.deps.holdings.getCash(userId), this.deps.brokers.listBrokers(userId), this.deps.investments.listAll(userId)]);
     const holdings = all.filter((h) => h.quantityE8 > 0);
     const prices = await this.deps.prices.prices(holdings.map((h) => h.ticker));
-    return this.build(holdings, prices, cash, brokers);
+    return this.build(holdings, prices, cash, brokers, txs);
+  }
+
+  /**
+   * Each holding's breakdown (research R10): its trades, from the one query of the user's INV#
+   * items, replayed as the write did, with each rule fee explained from the broker's fees.
+   */
+  private steps(holding: Holding, txs: InvestmentTransaction[], broker: Broker | undefined): HoldingStep[] {
+    const trades = txs.filter((t) => t.brokerId === holding.brokerId && t.ticker === holding.ticker);
+    const { steps } = HoldingCalculator.replay(trades, holding);
+    return steps.map((step) => {
+      if (step.commissionSource !== "rule" || !broker) return step;
+      const s = suggest(broker, step.type, holding.assetClass, step.grossCents);
+      return { ...step, feeExplained: s.commissionCents === step.commissionCents ? s.explanation : `Suggested from ${broker.name}'s fees when it was recorded` };
+    });
   }
 
   /** The valuation of `holdings` at `prices` (pure integer arithmetic, SC-006). */
-  build(holdings: Holding[], prices: Map<string, StoredPrice>, cash: { brokerId: string; balanceCents: number }[], brokers: { id: string; name: string }[]): Valuation {
+  build(holdings: Holding[], prices: Map<string, StoredPrice>, cash: { brokerId: string; balanceCents: number }[], brokers: Broker[], txs: InvestmentTransaction[] = []): Valuation {
     const now = this.deps.clock.now().getTime();
     const names = new Map(brokers.map((b) => [b.id, b.name]));
+    const byId = new Map(brokers.map((b) => [b.id, b]));
     const rows: HoldingValue[] = holdings
       .filter((h) => h.quantityE8 > 0)
       .sort((a, b) => a.ticker.localeCompare(b.ticker) || (names.get(a.brokerId) ?? "").localeCompare(names.get(b.brokerId) ?? ""))
       .map((holding) => {
         const p = prices.get(holding.ticker);
-        const base = { holding, brokerName: names.get(holding.brokerId) ?? "", trades: [] };
+        const base = { holding, brokerName: names.get(holding.brokerId) ?? "", trades: this.steps(holding, txs, byId.get(holding.brokerId)) };
         if (p?.priceMicros === undefined || !p.marketTime || !p.retrievedAt) {
           const reason: PriceErrorCode | "MISSING" = p?.lastError ?? "MISSING";
           return { ...base, price: null, marketValueCents: null, unrealizedGainCents: null, gainBps: null, shareBps: null, priceTime: null, stale: false, staleAgeMinutes: null, unpricedReason: reason, ...(p?.nativeCurrency ? { currency: p.nativeCurrency } : {}) };

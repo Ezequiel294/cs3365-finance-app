@@ -1,6 +1,18 @@
 import { describe, expect, it } from "vitest";
 import {
   ASSET_CLASS_NAMES,
+  BREAKDOWN_TITLE,
+  FLOWS,
+  breakdownRow,
+  breakdownTotal,
+  depositChoices,
+  depositSaved,
+  flowMonths,
+  flowsSentence,
+  netArrives,
+  paidMarker,
+  saleSaved,
+  withdrawalSaved,
   BROKER_ADDED,
   FEE_COLUMNS,
   FEE_LABEL,
@@ -143,5 +155,45 @@ describe("portfolio labels, US3", () => {
     expect(FEES_SAVED).toBe("Fees saved");
     expect(feeError("fees.sell.crypto.percentBps")).toBe("Sell crypto: enter a percentage from 0 to 99.99.");
     expect(feeError("fees.withdrawal.flatCents")).toBe("Withdrawal: enter an amount of zero or more.");
+  });
+});
+
+// 007 T068: the US4 lines (S4.1, S4.6, S4.7, S4.9–S4.11).
+describe("portfolio labels, US4", () => {
+  const month = (m: string, d = 0, w = 0, c = 0) => ({ month: m, depositedCents: d, withdrawnCents: w, boughtCents: 0, soldCents: 0, commissionsCents: c });
+
+  it("the deposit choices and the line under the fee", () => {
+    expect(depositChoices("Hapi")).toEqual({ sent: "The amount I sent from my bank", arrived: "The amount that arrived at Hapi" });
+    expect(netArrives(29_535, "Hapi")).toBe("$295.35 arrives at Hapi");
+  });
+
+  it("the deposit, withdrawal, and sale toasts", () => {
+    expect(depositSaved({ amountCents: 30_000, commissionCents: 465, cashCents: 29_535, brokerName: "Hapi" })).toBe("Deposit saved: $300.00 sent, $4.65 fee, $295.35 now in cash at Hapi");
+    expect(withdrawalSaved({ amountCents: 50_000, commissionCents: 2_500 })).toBe("Withdrawal saved: $500.00 taken out, $25.00 fee, $475.00 to your bank");
+    expect(saleSaved({ ticker: "VT", quantityE8: 30_000_000, grossCents: 4_800, commissionCents: 15 })).toBe("VT: sold 0.3 units for $48.00, $0.15 fee");
+  });
+
+  it("'Deposits and withdrawals by month', its caption, and the sentence under three months", () => {
+    expect(FLOWS.title).toBe("Deposits and withdrawals by month");
+    expect(FLOWS.caption(2_965)).toBe("Fees paid in this period: $29.65");
+    expect(flowsSentence(40_000, 620)).toBe("You deposited $400.00 and paid $6.20 in fees so far. A chart appears after three months.");
+  });
+
+  it("flowMonths keeps the months from the first with a deposit or withdrawal and counts those with activity", () => {
+    const r = flowMonths([month("2026-08"), month("2026-09", 0, 0, 15), month("2026-10", 10_000, 0, 155), month("2026-11"), month("2026-12", 0, 5_000, 2_500)]);
+    expect(r.months.map((m) => m.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(r.active).toBe(2);
+    expect(r.depositedCents).toBe(10_000);
+    expect(r.feesCents).toBe(2_655);
+    expect(flowMonths([month("2026-11"), month("2026-12")])).toEqual({ months: [], active: 0, depositedCents: 0, feesCents: 0 });
+  });
+
+  it("the 'Paid {amount}' marker and the breakdown's title, rows, and total", () => {
+    expect(paidMarker(10_137)).toBe("Paid $101.37");
+    expect(BREAKDOWN_TITLE).toBe("How this is worked out");
+    expect(breakdownRow({ type: "BUY", quantityE8: 65_330_000, grossCents: 10_122, commissionCents: 15, costChangeCents: 10_137 })).toBe("Bought 0.6533 for $101.22 + $0.15 fee: cost + $101.37");
+    expect(breakdownRow({ type: "SELL", quantityE8: 30_000_000, grossCents: 4_800, commissionCents: 15, costChangeCents: -4_669, realizedGainCents: 116 })).toBe("Sold 0.3 for $48.00 − $0.15 fee: cost − $46.69, gain $1.16");
+    expect(breakdownTotal(12_000, 10_137)).toBe("Value $120.00 − paid $101.37 = $18.63");
+    expect(breakdownTotal(9_000, 10_137)).toBe("Value $90.00 − paid $101.37 = −$11.37");
   });
 });

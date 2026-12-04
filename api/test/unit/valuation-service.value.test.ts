@@ -2,6 +2,7 @@ import type { Holding } from "@shared/types";
 import { beforeEach, describe, expect, it } from "vitest";
 import { AppLogger } from "../../src/logger";
 import { PriceClient } from "../../src/prices/price-client";
+import { InvestmentService } from "../../src/services/investment-service";
 import { ValuationService } from "../../src/services/valuation-service";
 import { broker, FakeInvestmentDb } from "../helpers/fake-investments";
 import { FakePriceStore, FakeProvider } from "../helpers/fake-prices";
@@ -30,7 +31,7 @@ beforeEach(() => {
   db.seedBroker("u1", broker("b1", "Hapi"));
   store = new FakePriceStore();
   provider = new FakeProvider();
-  svc = new ValuationService({ holdings: db, brokers: db, prices: new PriceClient({ store, provider, clock, logger: silent }), clock });
+  svc = new ValuationService({ holdings: db, brokers: db, prices: new PriceClient({ store, provider, clock, logger: silent }), investments: db, clock });
 });
 
 describe("ValuationService.value", () => {
@@ -120,5 +121,49 @@ describe("ValuationService.value", () => {
     expect(performance.now() - started).toBeLessThan(250);
     expect(v.holdings).toHaveLength(100);
     expect(v.holdings.reduce((s, h) => s + h.shareBps!, 0)).toBeGreaterThan(9_990);
+  });
+});
+
+// 007 T066: each holding's breakdown, from one query of the user's INV# items replayed per
+// holding (S4.11, FR-039; research R10; data-model.md HoldingStep).
+describe("HoldingValue.trades", () => {
+  const HAPI = { deposit: { flatCents: 0, percentBps: 155 }, withdrawal: { flatCents: 2_500, percentBps: 0 }, buy: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } }, sell: { security: { flatCents: 15, percentBps: 0 }, crypto: { flatCents: 0, percentBps: 100 } } };
+
+  it("lists the holding's buys and sells with fees, rules, cost added or removed, and gain, adding up to the stored holding", async () => {
+    db.seedBroker("u1", broker("b1", "Hapi", HAPI));
+    let n = 0;
+    const inv = new InvestmentService({ brokers: db, investments: db, holdings: db, writer: db, clock, newId: () => `01T${++n}` });
+    await inv.record("u1", { type: "DEPOSIT", brokerId: "b1", localDate: "2026-11-01", amountCents: 50_000 });
+    await inv.record("u1", { type: "BUY", brokerId: "b1", localDate: "2026-11-02", ticker: "VT", assetClass: "SECURITY", quantityE8: 65_330_000, grossCents: 10_122 });
+    await inv.record("u1", { type: "BUY", brokerId: "b1", localDate: "2026-11-03", ticker: "VT", assetClass: "SECURITY", quantityE8: 10_000_000, grossCents: 1_600, commissionCents: 50 });
+    await inv.record("u1", { type: "SELL", brokerId: "b1", localDate: "2026-11-04", ticker: "VT", quantityE8: 30_000_000, grossCents: 4_800 });
+    await inv.record("u1", { type: "BUY", brokerId: "b1", localDate: "2026-11-04", ticker: "BTC-USD", assetClass: "CRYPTO", quantityE8: 271_234, grossCents: 20_000 });
+    price("VT", 160_000_000);
+    price("BTC-USD", 90_000_000_000);
+    const v = await svc.value("u1");
+    const vt = v.holdings.find((h) => h.holding.ticker === "VT")!;
+    expect(vt.trades.map((t) => [t.type, t.quantityE8, t.grossCents, t.commissionCents, t.commissionSource, t.costChangeCents])).toEqual([
+      ["BUY", 65_330_000, 10_122, 15, "rule", 10_137],
+      ["BUY", 10_000_000, 1_600, 50, "manual", 1_650],
+      ["SELL", 30_000_000, 4_800, 15, "rule", -4_694],
+    ]);
+    expect(vt.trades[0].feeExplained).toBe("Hapi buy fee, stocks and ETFs: $0.15 flat");
+    expect(vt.trades[1].feeExplained).toBeUndefined();
+    expect(vt.trades[2]).toMatchObject({ realizedGainCents: 4_800 - 15 - 4_694, feeExplained: "Hapi sell fee, stocks and ETFs: $0.15 flat" });
+    expect(vt.trades.reduce((s, t) => s + t.costChangeCents, 0)).toBe(vt.holding.costBasisCents);
+    expect(vt.trades.reduce((s, t) => s + (t.realizedGainCents ?? 0), 0)).toBe(vt.holding.realizedGainCents);
+    const btc = v.holdings.find((h) => h.holding.ticker === "BTC-USD")!;
+    expect(btc.trades).toHaveLength(1);
+    expect(btc.trades[0].feeExplained).toBe("Hapi buy fee, crypto: 1% of $200.00 = $2.00");
+  });
+
+  it("says a rule fee was suggested from older fees when the schedule has changed since", async () => {
+    db.seedBroker("u1", broker("b1", "Hapi", HAPI));
+    const inv = new InvestmentService({ brokers: db, investments: db, holdings: db, writer: db, clock, newId: () => "01T1" });
+    await inv.record("u1", { type: "BUY", brokerId: "b1", localDate: "2026-11-02", ticker: "BTC-USD", assetClass: "CRYPTO", quantityE8: 271_234, grossCents: 20_000 });
+    db.brokers.get("u1|b1")!.fees.buy.crypto = { flatCents: 0, percentBps: 200 };
+    price("BTC-USD", 90_000_000_000);
+    const btc = (await svc.value("u1")).holdings[0];
+    expect(btc.trades[0]).toMatchObject({ commissionCents: 200, feeExplained: "Suggested from Hapi's fees when it was recorded" });
   });
 });

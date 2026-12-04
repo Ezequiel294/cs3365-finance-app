@@ -1,10 +1,29 @@
 import type { CashBalance, HoldingValue } from "@shared/types";
-import { marketTimeText, priceText, reasonText, staleAge, unitsText, usd } from "@/app/lib/portfolio-labels";
+import { BREAKDOWN_TITLE, breakdownRow, breakdownTotal, marketTimeText, priceText, reasonText, staleAge, unitsText, usd } from "@/app/lib/portfolio-labels";
 import { DataTable } from "@/app/ui/DataTable";
+import { Disclosure } from "@/app/ui/Disclosure";
 import { Delta } from "@/app/ui/Delta";
 import { StatusBadge } from "@/app/ui/StatusBadge";
 
 type Row = { key: string; holding?: HoldingValue; cash?: CashBalance };
+
+/** "How this is worked out" (S4.11, research R10): each trade, its fee and why, and the total. */
+function Breakdown({ h }: { h: HoldingValue }) {
+  if (!h.trades.length) return null;
+  return (
+    <Disclosure summary={BREAKDOWN_TITLE}>
+      <ul className="flex flex-col gap-1 text-xs">
+        {h.trades.map((t) => (
+          <li key={t.transactionId}>
+            {t.localDate}: {breakdownRow(t)}
+            {t.feeExplained ? <span className="block text-text-secondary">{t.feeExplained}</span> : null}
+          </li>
+        ))}
+      </ul>
+      {h.marketValueCents !== null ? <p className="mt-2 text-xs font-medium">{breakdownTotal(h.marketValueCents, h.holding.costBasisCents)}</p> : null}
+    </Disclosure>
+  );
+}
 
 function PriceCell({ h }: { h: HoldingValue }) {
   if (!h.price) return <span className="text-text-secondary">{reasonText({ ticker: h.holding.ticker, reason: h.unpricedReason ?? "MISSING" })}</span>;
@@ -40,6 +59,7 @@ export function HoldingsTable({ holdings, cash }: { holdings: HoldingValue[]; ca
               <span>
                 <span className="font-semibold">{r.holding.holding.ticker}</span>
                 {r.holding.holding.name ? <span className="block text-xs text-text-secondary">{r.holding.holding.name}</span> : null}
+                <Breakdown h={r.holding} />
               </span>
             ) : (
               <span>Cash at {r.cash!.brokerName}</span>

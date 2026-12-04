@@ -205,6 +205,7 @@ export class ServiceFactory {
       holdings: this.aggregateRepository(),
       brokers: this.referenceRepository(),
       prices: this.priceClient(),
+      investments: this.investmentTxRepository(),
       clock: this.clock,
     }));
   }

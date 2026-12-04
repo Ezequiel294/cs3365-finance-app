@@ -1,7 +1,7 @@
 "use server";
 
 import type { FeeSchedule, InvestmentChanges, NewBroker, NewInvestmentTransaction } from "@shared/schemas/investment";
-import type { Broker, InvestmentTransaction, InvestmentWriteResult, Quote, Valuation } from "@shared/types";
+import type { Broker, InvestmentMonth, InvestmentTransaction, InvestmentWriteResult, Quote, Valuation } from "@shared/types";
 import { revalidatePath } from "next/cache";
 import type { ActionResult } from "@/app/lib/action-result";
 import type { ApiResult } from "@/app/lib/api-client";
@@ -62,4 +62,10 @@ export async function quote(ticker: string): Promise<ActionResult<Quote>> {
 export async function getValuation(): Promise<Valuation> {
   const { client, token } = await api();
   return loaded(await client.get<Valuation>("/api/portfolio/valuation", token));
+}
+
+/** The investment sums of the last `months` months, oldest first (07-S04). */
+export async function getFlows(months = 12): Promise<InvestmentMonth[]> {
+  const { client, token } = await api();
+  return loaded(await client.get<InvestmentMonth[]>(`/api/investments/flows?months=${months}`, token));
 }

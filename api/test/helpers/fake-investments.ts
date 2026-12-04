@@ -98,6 +98,9 @@ export class FakeInvestmentDb {
   async getCash(userId: string) {
     return [...this.cash.entries()].filter(([k]) => k.startsWith(`${userId}|`)).map(([k, balanceCents]) => ({ brokerId: k.split("|")[1], balanceCents }));
   }
+  async getCashBalance(userId: string, brokerId: string) {
+    return this.cash.get(this.k(userId, brokerId)) ?? 0;
+  }
   async getInvestmentMonths(userId: string, months: string[]) {
     return months.flatMap((m) => {
       const item = this.months.get(this.k(userId, m));

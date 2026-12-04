@@ -2,6 +2,7 @@ import { Router } from "@aws-lambda-powertools/event-handler/http";
 import { InvestmentChanges, NewInvestmentTransaction } from "@shared/schemas/investment";
 import { AuthContext } from "../auth-context";
 import type { ServiceFactory } from "../factory";
+import { ValidationError } from "../errors";
 import { json, readJson } from "../http";
 import { parse } from "../validation";
 
@@ -18,6 +19,14 @@ export function investmentsRouter(factory: ServiceFactory): Router {
     const { userId } = AuthContext.fromEvent(event);
     const input = parse(NewInvestmentTransaction, await readJson(req));
     return json(201, await factory.investmentService().record(userId, input));
+  });
+
+  r.get("/api/investments/flows", async ({ event }) => {
+    const { userId } = AuthContext.fromEvent(event);
+    const raw = (event as { queryStringParameters?: Record<string, string> }).queryStringParameters?.months;
+    const months = raw === undefined ? 12 : Number(raw);
+    if (!Number.isInteger(months) || months < 1 || months > 24) throw new ValidationError("Choose 1 to 24 months.", { months: "Choose 1 to 24 months." });
+    return json(200, await factory.investmentService().monthlyFlows(userId, months));
   });
 
   r.patch("/api/investments/transactions/:id", async ({ event, req, params }) => {

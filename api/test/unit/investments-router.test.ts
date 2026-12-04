@@ -92,3 +92,27 @@ describe("PATCH /api/investments/transactions/{id}", () => {
     expect(tooLarge.body).toMatchObject({ code: "SALE_TOO_LARGE", sale: { id: "01T002", localDate: "2026-11-20", quantityE8: 30_000_000 } });
   });
 });
+
+// 007 T067: deposits and withdrawals on POST, and the monthly flows.
+describe("deposits, withdrawals, and GET /api/investments/flows", () => {
+  it("POST a deposit and a withdrawal: 201 with the broker's cash", async () => {
+    const d = await call({ method: "POST", path: "/api/investments/transactions", body: { type: "DEPOSIT", brokerId: "b1", localDate: "2026-11-02", amountCents: 30_000 } });
+    expect(d.status).toBe(201);
+    expect(d.body).toMatchObject({ transaction: { type: "DEPOSIT", amountCents: 30_000 }, cashCents: 30_000 });
+    const w = await call({ method: "POST", path: "/api/investments/transactions", body: { type: "WITHDRAWAL", brokerId: "b1", localDate: "2026-11-03", amountCents: 10_000, commissionCents: 500 } });
+    expect(w.status).toBe(201);
+    expect(w.body).toMatchObject({ transaction: { type: "WITHDRAWAL", commissionCents: 500, commissionSource: "manual" }, cashCents: 20_000 });
+    expect((await call({ method: "POST", path: "/api/investments/transactions", body: { type: "DEPOSIT", brokerId: "b1", localDate: "2026-11-02", amountCents: 0 } })).status).toBe(400);
+  });
+
+  it("GET flows: 200 with one month per month ending with the current one; 400 outside 1–24", async () => {
+    await call({ method: "POST", path: "/api/investments/transactions", body: { type: "DEPOSIT", brokerId: "b1", localDate: "2026-11-02", amountCents: 30_000 } });
+    const r = await call({ method: "GET", path: "/api/investments/flows", query: { months: "3" } });
+    expect(r.status).toBe(200);
+    expect(r.body.map((m: any) => m.month)).toEqual(["2026-10", "2026-11", "2026-12"]);
+    expect(r.body[1]).toMatchObject({ depositedCents: 30_000 });
+    expect((await call({ method: "GET", path: "/api/investments/flows" })).body).toHaveLength(12);
+    for (const months of ["0", "25", "x", "1.5"]) expect((await call({ method: "GET", path: "/api/investments/flows", query: { months } })).status, months).toBe(400);
+    expect((await call({ method: "GET", path: "/api/investments/flows", sub: null })).status).toBe(401);
+  });
+});

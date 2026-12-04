@@ -119,3 +119,27 @@ describe("HoldingCalculator.cashDelta and monthDelta (research R4)", () => {
     expect(HoldingCalculator.monthDelta(s)).toEqual({ month: "2026-12", depositedCents: 0, withdrawnCents: 0, boughtCents: 0, soldCents: 5_000, commissionsCents: 15 });
   });
 });
+
+// 007 T064: deposits and withdrawals (S4.3, S4.4, S4.6, S4.7, FR-007, FR-032; research R4).
+describe("deposits and withdrawals", () => {
+  const flow = (type: "DEPOSIT" | "WITHDRAWAL", amountCents: number, commissionCents: number): InvestmentTransaction => ({
+    id: `01F${++n}`, brokerId: "b1", type, localDate: "2026-11-03", amountCents, commissionCents, commissionSource: "rule", createdAt: "x", updatedAt: "x", version: 1,
+  });
+
+  it("a deposit adds amount − fee to cash and its amount and fee to its month", () => {
+    const d = flow("DEPOSIT", 30_000, 465);
+    expect(HoldingCalculator.cashDelta(d)).toBe(29_535);
+    expect(HoldingCalculator.monthDelta(d)).toEqual({ month: "2026-11", depositedCents: 30_000, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 465 });
+  });
+
+  it("a withdrawal takes its amount from cash and adds it and its fee to its month", () => {
+    const w = flow("WITHDRAWAL", 50_000, 2_500);
+    expect(HoldingCalculator.cashDelta(w)).toBe(-50_000);
+    expect(HoldingCalculator.monthDelta(w)).toEqual({ month: "2026-11", depositedCents: 0, withdrawnCents: 50_000, boughtCents: 0, soldCents: 0, commissionsCents: 2_500 });
+  });
+
+  it("a deposit's fee is in no holding's cost: the replay ignores deposits and withdrawals", () => {
+    const { holding } = HoldingCalculator.replay([flow("DEPOSIT", 30_000, 465), trade("BUY", "2026-11-04", 100_000_000, 20_000, 200), flow("WITHDRAWAL", 100, 0)], KEY);
+    expect(holding).toMatchObject({ costBasisCents: 20_200, quantityE8: 100_000_000 });
+  });
+});

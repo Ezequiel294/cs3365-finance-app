@@ -60,6 +60,8 @@ export interface HoldingStore {
   getHolding(userId: string, brokerId: string, ticker: string): Promise<Holding | undefined>;
   getHoldings(userId: string): Promise<Holding[]>;
   getCash(userId: string): Promise<{ brokerId: string; balanceCents: number }[]>;
+  getCashBalance(userId: string, brokerId: string): Promise<number>;
+  getInvestmentMonths(userId: string, months: string[]): Promise<InvestmentMonth[]>;
   holdingItem(userId: string, holding: Holding, expectedVersion: number | null): TransactItem;
   deleteHoldingItem(userId: string, brokerId: string, ticker: string, expectedVersion: number): TransactItem;
   cashDelta(userId: string, brokerId: string, cents: number): TransactItem;
@@ -316,5 +318,21 @@ export class AggregateRepository implements AggregateStore, SliceStore, MonthSto
       names: { "#e": "lastError", "#a": "lastAttemptAt", "#ttl": "ttl", "#t": "ticker" },
       values: { ":e": code, ":a": at, ":ttl": Math.floor(Date.parse(at) / 1000) + PRICE_TTL_SECONDS, ":ticker": ticker },
     });
+  }
+
+  /** One broker's cash, read consistently right after a write (the deposit toast, FR-030). */
+  async getCashBalance(userId: string, brokerId: string): Promise<number> {
+    const item = await this.reader().get(this.table, { PK: Keys.user(userId), SK: Keys.cash(brokerId) }, { consistent: true });
+    return Number(item?.balanceCents ?? 0);
+  }
+
+  /** The `MONTH#<yyyy-mm>#INV` items of these months that exist, in one BatchGetItem (at most 100). */
+  async getInvestmentMonths(userId: string, months: string[]): Promise<InvestmentMonth[]> {
+    if (!months.length) return [];
+    const items = await this.reader().batchGet(this.table, months.map((m) => ({ PK: Keys.user(userId), SK: Keys.investMonth(m) })));
+    const n = (v: unknown) => Number(v ?? 0);
+    return items
+      .map((i) => ({ month: String(i.month), depositedCents: n(i.depositedCents), withdrawnCents: n(i.withdrawnCents), boughtCents: n(i.boughtCents), soldCents: n(i.soldCents), commissionsCents: n(i.commissionsCents) }))
+      .sort((a, b) => a.month.localeCompare(b.month));
   }
 }

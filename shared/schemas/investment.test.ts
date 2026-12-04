@@ -94,3 +94,19 @@ describe("FeeSchedule and BrokerFees", () => {
     expect(BrokerFees.safeParse({ fees }).success).toBe(false);
   });
 });
+
+// 007 T063: the DEPOSIT and WITHDRAWAL arms (FR-002; data-model.md InvestmentTransaction.amountCents).
+describe("NewInvestmentTransaction DEPOSIT and WITHDRAWAL", () => {
+  it("accept an amount above zero and an optional fee", () => {
+    expect(NewInvestmentTransaction.parse({ type: "DEPOSIT", brokerId: "b1", localDate: "2026-12-01", amountCents: 30_000 })).toEqual({ type: "DEPOSIT", brokerId: "b1", localDate: "2026-12-01", amountCents: 30_000 });
+    expect(NewInvestmentTransaction.parse({ type: "WITHDRAWAL", brokerId: "b1", localDate: "2026-12-01", amountCents: 50_000, commissionCents: 2_500 })).toMatchObject({ amountCents: 50_000, commissionCents: 2_500 });
+  });
+
+  it("refuse an amount of zero or less, or a missing one", () => {
+    for (const amountCents of [0, -1, undefined]) {
+      const r = NewInvestmentTransaction.safeParse({ type: "DEPOSIT", brokerId: "b1", localDate: "2026-12-01", amountCents });
+      expect(fields(r)).toHaveProperty("amountCents");
+    }
+    expect(fields(NewInvestmentTransaction.safeParse({ type: "WITHDRAWAL", brokerId: "b1", localDate: "2026-12-01", amountCents: 0 }))).toHaveProperty("amountCents");
+  });
+});

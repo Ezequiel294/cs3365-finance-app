@@ -144,3 +144,15 @@ describe("price batch, claim, and failure (research R7)", () => {
     expect(input.ExpressionAttributeValues).toEqual({ ":e": "UNAVAILABLE", ":a": "2026-12-01T22:00:00.000Z", ":ttl": Date.parse("2026-12-01T22:00:00.000Z") / 1000 + 30 * 86_400, ":ticker": "VT" });
   });
 });
+
+// 007 T065: the months of the flows chart, in one BatchGet.
+describe("getInvestmentMonths", () => {
+  it("reads MONTH#<yyyy-mm>#INV of the months asked for in one BatchGet", async () => {
+    const { BatchGetCommand } = await import("@aws-sdk/lib-dynamodb");
+    ddb.on(BatchGetCommand).resolves({ Responses: { Aggregates: [{ PK: "USER#u1", SK: "MONTH#2026-11#INV", month: "2026-11", depositedCents: 30_000, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 465 }] } });
+    expect(await repo().getInvestmentMonths("u1", ["2026-10", "2026-11"])).toEqual([{ month: "2026-11", depositedCents: 30_000, withdrawnCents: 0, boughtCents: 0, soldCents: 0, commissionsCents: 465 }]);
+    const calls = ddb.commandCalls(BatchGetCommand);
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args[0].input.RequestItems!.Aggregates.Keys).toEqual([{ PK: "USER#u1", SK: "MONTH#2026-10#INV" }, { PK: "USER#u1", SK: "MONTH#2026-11#INV" }]);
+  });
+});

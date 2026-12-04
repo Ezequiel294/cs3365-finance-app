@@ -1,7 +1,7 @@
 import { FUTURE_DATE_MESSAGE, assetClassFixedMessage, saleTooLargeMessage } from "@shared/investments";
 import { formatMoney } from "@shared/money";
 import { percentText } from "@shared/fees";
-import type { AssetClass, CommissionSource, Fee, FeeSchedule } from "@shared/types";
+import type { AssetClass, CommissionSource, Fee, FeeSchedule, InvestmentMonth } from "@shared/types";
 import { formatUnits } from "@shared/units";
 
 /**
@@ -155,3 +155,66 @@ export function feeError(path: string): string {
   const label = FEE_KINDS.find((k) => k.key === key)?.label ?? "This fee";
   return path.endsWith("percentBps") ? `${label}: enter a percentage from 0 to 99.99.` : `${label}: enter an amount of zero or more.`;
 }
+
+// US4 (07-S04): deposits, withdrawals, the monthly flows, and each holding's breakdown.
+
+/** The two ways to enter a deposit (FR-027). */
+export function depositChoices(brokerName: string): { sent: string; arrived: string } {
+  return { sent: "The amount I sent from my bank", arrived: `The amount that arrived at ${brokerName}` };
+}
+
+/** Under the deposit fee: "{net} arrives at {broker}". */
+export const netArrives = (netCents: number, brokerName: string) => `${usd(netCents)} arrives at ${brokerName}`;
+
+/** "Deposit saved: {sent} sent, {fee} fee, {net} now in cash at {broker}" (FR-030). */
+export function depositSaved(d: { amountCents: number; commissionCents: number; cashCents: number; brokerName: string }): string {
+  return `Deposit saved: ${usd(d.amountCents)} sent, ${usd(d.commissionCents)} fee, ${usd(d.cashCents)} now in cash at ${d.brokerName}`;
+}
+
+/** "Withdrawal saved: {amount} taken out, {fee} fee, {net} to your bank". */
+export function withdrawalSaved(w: { amountCents: number; commissionCents: number }): string {
+  return `Withdrawal saved: ${usd(w.amountCents)} taken out, ${usd(w.commissionCents)} fee, ${usd(w.amountCents - w.commissionCents)} to your bank`;
+}
+
+/** "{ticker}: sold {units} units for {gross}, {fee} fee". */
+export function saleSaved(t: { ticker: string; quantityE8: number; grossCents: number; commissionCents: number }): string {
+  return `${t.ticker}: sold ${unitsText(t.quantityE8)} units for ${usd(t.grossCents)}, ${usd(t.commissionCents)} fee`;
+}
+
+export const FLOWS = {
+  title: "Deposits and withdrawals by month",
+  caption: (feesCents: number) => `Fees paid in this period: ${usd(feesCents)}`,
+};
+
+/** With fewer than three months of activity, a sentence in place of the chart (FR-031). */
+export const flowsSentence = (depositedCents: number, feesCents: number) => `You deposited ${usd(depositedCents)} and paid ${usd(feesCents)} in fees so far. A chart appears after three months.`;
+
+/**
+ * The months the flows chart shows: from the first month with a deposit or withdrawal, with the
+ * number of months that had one, and the deposits and fees of those months.
+ */
+export function flowMonths(rollups: InvestmentMonth[]): { months: InvestmentMonth[]; active: number; depositedCents: number; feesCents: number } {
+  const has = (m: InvestmentMonth) => m.depositedCents > 0 || m.withdrawnCents > 0;
+  const first = rollups.findIndex(has);
+  const months = first < 0 ? [] : rollups.slice(first);
+  return {
+    months,
+    active: months.filter(has).length,
+    depositedCents: months.reduce((s, m) => s + m.depositedCents, 0),
+    feesCents: months.reduce((s, m) => s + m.commissionsCents, 0),
+  };
+}
+
+/** The cost marker of "Value against what I paid". */
+export const paidMarker = (costCents: number) => `Paid ${usd(costCents)}`;
+
+export const BREAKDOWN_TITLE = "How this is worked out";
+
+/** One trade of a holding's breakdown (research R10). */
+export function breakdownRow(s: { type: "BUY" | "SELL"; quantityE8: number; grossCents: number; commissionCents: number; costChangeCents: number; realizedGainCents?: number }): string {
+  if (s.type === "BUY") return `Bought ${unitsText(s.quantityE8)} for ${usd(s.grossCents)} + ${usd(s.commissionCents)} fee: cost + ${usd(s.costChangeCents)}`;
+  return `Sold ${unitsText(s.quantityE8)} for ${usd(s.grossCents)} − ${usd(s.commissionCents)} fee: cost − ${usd(-s.costChangeCents)}, gain ${usd(s.realizedGainCents ?? 0)}`;
+}
+
+/** "Value {value} − paid {cost} = {gain}". */
+export const breakdownTotal = (valueCents: number, costCents: number) => `Value ${usd(valueCents)} − paid ${usd(costCents)} = ${usd(valueCents - costCents)}`;

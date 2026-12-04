@@ -84,8 +84,11 @@ export const NewSell = z.object({
   grossCents: Cents(MESSAGES.gross, 1),
 });
 
+export const NewDeposit = z.object({ type: z.literal("DEPOSIT"), ...common, amountCents: Cents(MESSAGES.amount, 1) });
+export const NewWithdrawal = z.object({ type: z.literal("WITHDRAWAL"), ...common, amountCents: Cents(MESSAGES.amount, 1) });
+
 /** Discriminated on `type` (contracts/api.md). */
-export const NewInvestmentTransaction = z.discriminatedUnion("type", [NewBuy, NewSell]);
+export const NewInvestmentTransaction = z.discriminatedUnion("type", [NewDeposit, NewBuy, NewSell, NewWithdrawal]);
 export type NewInvestmentTransaction = z.infer<typeof NewInvestmentTransaction>;
 
 /** A correction: at least one field besides `version`; type, broker, and ticker cannot change. */

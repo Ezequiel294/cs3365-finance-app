@@ -232,8 +232,10 @@ second deposit entering only the $295.35 that arrived and see $300.00 sent.
    $300.00 and the fee as $4.65. *(criterion 2: grossing up the deposit fee from the net
    amount)*
 3. **Given** a deposit or a buy, **When** the user saves it, **Then** it records its date and
-   its amount, and a buy also records the units acquired and the gross value from which its
-   price is shown (gross ÷ units). *(criterion 1: date, amount, units, and price)*
+   its amount, and a buy also records the units acquired and the price paid, kept as the
+   gross value (units × price, pre-filled from the current price and editable), so the
+   price can always be worked out exactly from what is stored. *(criterion 1: date, amount,
+   units, and price)*
 4. **Given** a buy of BTC-USD at Hapi with a gross value of $200.00, **When** the user saves
    it with the suggested fee, **Then** the fee stored is $2.00, the holding's cost goes up by
    $202.00, Hapi's cash goes down by $202.00, and a message says "BTC-USD: {units} units, cost

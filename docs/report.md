@@ -31,7 +31,7 @@ specified. Each Kiro sub-agent worked on its own in a separate worktree, from a 
 is copied in full in [`prompts.md`](part3/prompts.md).
 
 **Commit rule.** Since the brief grades the changes we make to what spec-kit generates, every
-step is committed twice ([`process.md`](process.md) §3). The raw output is committed first,
+step is committed twice (section 3 of [`process.md`](process.md)). The raw output is committed first,
 unedited, as `speckit(<step>): generated <artifact>`, and each change follows as
 `revise(<step>): <what changed>`, with a body that gives the reason. The prompt of a step is
 added to `prompts.md` in the same commit as its raw output. Pull requests are merged with
@@ -48,9 +48,12 @@ tasks, 23 analyze, 69 implement, 6 converge, and 9 constitution).
 | [#7](https://github.com/Ezequiel294/cs3365-finance-app/pull/7) | 003 Budgets and limits | 42 | 83 | +5,352/−245 | 576 |
 | [#8](https://github.com/Ezequiel294/cs3365-finance-app/pull/8) | 004 Dashboard and insights | 52 | 92 | +5,545/−229 | 696 |
 | [#9](https://github.com/Ezequiel294/cs3365-finance-app/pull/9) | 005 Multi-currency and FX | 42 | 74 | +4,707/−200 | 821 |
-| [#10](https://github.com/Ezequiel294/cs3365-finance-app/pull/10) | Docs only: the sub-agents' full prompts, the Mermaid rule in `process.md` §8, and a note on 004's backfill | 11 | 3 | +1,015/−3 | — |
+| [#10](https://github.com/Ezequiel294/cs3365-finance-app/pull/10) | Docs only: the sub-agents' full prompts, the Mermaid rule in section 8 of `process.md`, and a note on 004's backfill | 11 | 3 | +1,015/−3 | — |
 | [#11](https://github.com/Ezequiel294/cs3365-finance-app/pull/11) | 006 Security and data control | 35 | 44 | +3,116/−92 | 891 |
 | [#12](https://github.com/Ezequiel294/cs3365-finance-app/pull/12) | 007 Investments and net worth | 55 | 96 | +9,519/−163 | 1,102 |
+| [#13](https://github.com/Ezequiel294/cs3365-finance-app/pull/13) | Docs only: this report | 1 | 2 | +388/−1 | — |
+| [#14](https://github.com/Ezequiel294/cs3365-finance-app/pull/14) | Docs only: the demo video link | 1 | 1 | +1/−1 | — |
+| [#15](https://github.com/Ezequiel294/cs3365-finance-app/pull/15) | Docs only: why we stopped at constitution 1.1.0, the walkthrough video link, and the last three pull requests | 1 | 1 | +15/−7 | — |
 
 ---
 
@@ -75,7 +78,7 @@ it against `process.md`, `requirements-changes.md`, section 1 of `backlog.md`, a
 | Commit | What changed | Why |
 |---|---|---|
 | [`88be48d`](https://github.com/Ezequiel294/cs3365-finance-app/commit/88be48d) | VI: every amount is stored in its own currency, and a conversion is recorded only when money actually changes currency. Totals and budgets are kept per currency | The raw text said colones and dollars are "kept distinct", which contradicted `requirements-changes.md` (USD base). Neither matched how money moves, since converting money when it is received or spent records an exchange that never happened |
-| [`55cb5d6`](https://github.com/Ezequiel294/cs3365-finance-app/commit/55cb5d6) | Added page states and 360 px (III), integer minor units (VI), and no amounts, merchants, account numbers, or email bodies in logs (VII) | `backlog.md` §1 requires these on every item, and without them plans and tasks would not be checked against them |
+| [`55cb5d6`](https://github.com/Ezequiel294/cs3365-finance-app/commit/55cb5d6) | Added page states and 360 px (III), integer minor units (VI), and no amounts, merchants, account numbers, or email bodies in logs (VII) | Section 1 of `backlog.md` requires these on every item, and without them plans and tasks would not be checked against them |
 | [`5184b6b`](https://github.com/Ezequiel294/cs3365-finance-app/commit/5184b6b) | VI: only a transaction *recognized* as an own-account transfer is left out of income and spending | The raw text promised more than the design does, since pairing the two sides of a transfer is in the backlog |
 | [`b717c87`](https://github.com/Ezequiel294/cs3365-finance-app/commit/b717c87) | VII: the global category catalog is the one shared exception to per-user scoping | The architecture seeds sixteen global categories that every user reads, so the raw rule broke the design |
 | [`78dd05a`](https://github.com/Ezequiel294/cs3365-finance-app/commit/78dd05a) | III: the statement upload by presigned POST is the one direct write from the browser | The architecture sends statements to S3 this way, so a plan that follows it would otherwise fail the Constitution Check |
@@ -92,11 +95,13 @@ from the 1-pagers. The diagrams in [`docs/diagrams/`](diagrams/) are fixed by pr
 and each feature updated the ones its plan changed in the same pull request. The only later
 change to these files that came from the constitution is
 [`2cea7c8`](https://github.com/Ezequiel294/cs3365-finance-app/commit/2cea7c8), which copied
-the Mermaid rule into `process.md` §8 so the two lists of the Definition of Done agree.
+the Mermaid rule into section 8 of `process.md` so the two lists of the Definition of Done agree.
 
 ### Why we stopped
 
-**[TO FILL IN: why we considered version 1.1.0 good enough]** No amendment was needed after
+We considered version 1.1.0 good enough because, before any feature was specified, we went
+back and forth between it and the design documents, the diagrams, the personas, and the rest
+of its inputs until we judged that it matched them. No amendment was needed after
 [`dd0602b`](https://github.com/Ezequiel294/cs3365-finance-app/commit/dd0602b): all seven
 features were specified, planned, built, and merged under version 1.1.0, and no later commit
 touches `.specify/memory/`. The constitution was still used as a check in every step. The
@@ -332,7 +337,7 @@ LOW ones to the backlog, as described above.
 ## 7. Implementation and Gaps
 
 The brief expects that tasks may need changes during implementation. Our rule
-([`AGENTS.md`](../AGENTS.md), [`process.md`](process.md) §7) is that when implementing shows
+([`AGENTS.md`](../AGENTS.md), section 7 of [`process.md`](process.md)) is that when implementing shows
 an artifact is wrong, the artifact is fixed in a `revise(implement)` commit before the code
 goes beyond it. The most important cases are below.
 
@@ -369,7 +374,7 @@ or real data are left for a person, and the demo video covers them.
 
 - Repository: <https://github.com/Ezequiel294/cs3365-finance-app>
 - Deployed app (all seven features): <https://d1e1bv50ijakn8.cloudfront.net>
-- Walkthrough video: **[TO FILL IN: walkthrough video link]**
+- Walkthrough video: <https://drive.google.com/file/d/1Ion-HZrYRM9yGBZt_oqEgH5shYDG0x-6/view?usp=sharing>
 - Demo video: <https://drive.google.com/file/d/1dF7fiek7LmeC2chHNIiqv1ZSyx8VDQQ1/view?usp=sharing>
 - Prompts: [`docs/part3/prompts.md`](part3/prompts.md)
 - Constitution: [`.specify/memory/constitution.md`](../.specify/memory/constitution.md)
@@ -385,3 +390,6 @@ or real data are left for a person, and the demo video covers them.
   - [PR #10](https://github.com/Ezequiel294/cs3365-finance-app/pull/10) Part 3 records: sub-agent prompts and two doc fixes
   - [PR #11](https://github.com/Ezequiel294/cs3365-finance-app/pull/11) 006 Security and data control
   - [PR #12](https://github.com/Ezequiel294/cs3365-finance-app/pull/12) 007 Investments and net worth
+  - [PR #13](https://github.com/Ezequiel294/cs3365-finance-app/pull/13) Part 3 report
+  - [PR #14](https://github.com/Ezequiel294/cs3365-finance-app/pull/14) Report: demo video link
+  - [PR #15](https://github.com/Ezequiel294/cs3365-finance-app/pull/15) Report: walkthrough video link and the constitution's stopping point

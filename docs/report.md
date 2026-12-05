@@ -370,7 +370,7 @@ or real data are left for a person, and the demo video covers them.
 - Repository: <https://github.com/Ezequiel294/cs3365-finance-app>
 - Deployed app (all seven features): <https://d1e1bv50ijakn8.cloudfront.net>
 - Walkthrough video: **[TO FILL IN: walkthrough video link]**
-- Demo video: **[TO FILL IN: demo video link]**
+- Demo video: <https://drive.google.com/file/d/1dF7fiek7LmeC2chHNIiqv1ZSyx8VDQQ1/view?usp=sharing>
 - Prompts: [`docs/part3/prompts.md`](part3/prompts.md)
 - Constitution: [`.specify/memory/constitution.md`](../.specify/memory/constitution.md)
 - Feature artifacts: [`specs/`](../specs/)
